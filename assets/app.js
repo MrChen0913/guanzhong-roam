@@ -904,14 +904,16 @@
     var exhausted = !referenceOpen && u.exhausted;
     var statusText = matrixUsageText(a, u, referenceOpen);
     var distLabel = dist.kind === 'ok' ? '距家 ' + dist.text : (dist.kind === 'none' ? '距离未知' : dist.text);
-    var nature = freeOpen ? ' · 免费开放景点' : (paidOpen ? ' · 付费景点（参考）' : '');
+    var discount = !referenceOpen && a.cardPrice > 0;
+    var nature = freeOpen ? ' · 免费开放景点' : (paidOpen ? ' · 付费景点（参考）' : (discount ? ' · 补贴票' : ''));
     var aria = a.name + nature + ' · 推荐游玩：' + month.text + ' · ' + distLabel + ' · ' + statusText;
-    var cls = 'mx-chip' + (month.highlight ? ' is-season' : '') + (freeOpen ? ' is-free-open' : '') + (paidOpen ? ' is-paid-open' : '') + (visited ? ' is-visited' : '') + (exhausted ? ' is-exhausted' : '');
+    var cls = 'mx-chip' + (month.highlight ? ' is-season' : '') + (freeOpen ? ' is-free-open' : '') + (paidOpen ? ' is-paid-open' : '') + (discount ? ' is-discount' : '') + (visited ? ' is-visited' : '') + (exhausted ? ' is-exhausted' : '');
     var mark = '';
     if (visited || exhausted) mark = '<span class="mx-chip-mark" aria-hidden="true">' + (exhausted ? '×' : '✓') + '</span>';
     var tag = '';
     if (freeOpen) tag = '<span class="mx-chip-tag">免</span>';
     else if (paidOpen) tag = '<span class="mx-chip-tag mx-chip-tag--paid">付</span>';
+    else if (discount) tag = '<span class="mx-chip-tag mx-chip-tag--discount">折</span>';
     return (
       '<button class="' + cls + '" type="button" data-action="open-attraction" data-id="' + a.id + '" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">' +
         tag +

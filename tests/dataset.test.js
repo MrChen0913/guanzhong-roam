@@ -82,7 +82,12 @@ assert.strictEqual(byId[1].limit, 1);
 assert.strictEqual(byId[1].rule, '法定节假日不可用');
 assert.strictEqual(byId[1].reservationDays, 1);
 assert.ok(byId[1].blurb.includes('免门票') && byId[1].blurb.includes('景交车'), '武当山需说明免门票与景交车自理');
-assert.strictEqual(byId[2].name, '金丝峡折扣票');
+assert.strictEqual(byId[2].name, '金丝峡');
+assert.strictEqual(byId[3].name, '西安城墙');
+assert.strictEqual(byId[4].name, '大唐芙蓉园');
+[...attractions, ...freeSpots, ...paidSpots].forEach((a) => {
+  assert.ok(a.name.indexOf('折扣票') === -1, `#${a.id} 名称不应包含「折扣票」：${a.name}`);
+});
 assert.strictEqual(byId[2].city, '商洛');
 assert.strictEqual(byId[2].area, '商南县');
 assert.strictEqual(byId[2].gatePrice, 100);
