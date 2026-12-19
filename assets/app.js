@@ -15,6 +15,8 @@
 
   var META = DATA.meta;
   var ATTRACTIONS = DATA.attractions;
+  var FREE_SPOTS = DATA.freeSpots || [];
+  var ALL_SPOTS = ATTRACTIONS.concat(FREE_SPOTS);
   var CITIES = DATA.cities;
   var ROUTES = DATA.routes;
   var STORAGE_KEY = 'guanzhong-roam-v1';
@@ -37,7 +39,7 @@
 
   var ATTR_BY_ID = {};
   var ROUTE_BY_ID = {};
-  ATTRACTIONS.forEach(function (a) { ATTR_BY_ID[a.id] = a; });
+  ALL_SPOTS.forEach(function (a) { ATTR_BY_ID[a.id] = a; });
   ROUTES.forEach(function (r) { ROUTE_BY_ID[r.id] = r; });
 
   var esc = Core.escapeHTML;
@@ -91,7 +93,12 @@
   function benefitOptionsHTML(current) {
     return filterOptionHTML('all', '全部权益', current) +
       filterOptionHTML('free', '免费权益', current) +
-      filterOptionHTML('discount', '补贴票（卡内补差）', current);
+      filterOptionHTML('discount', '补贴票（卡内补差）', current) +
+      filterOptionHTML('freeOpen', '免费开放景点', current);
+  }
+
+  function isFreeOpen(a) {
+    return Core.isFreeSpot(a);
   }
 
   function statusOptionsHTML(current) {
@@ -191,7 +198,7 @@
         parsed = sanitized.state;
         droppedLocations = sanitized.dropped;
       }
-      var res = Core.validateImport(JSON.stringify({ schemaVersion: SCHEMA_VERSION, state: parsed }), ATTRACTIONS);
+      var res = Core.validateImport(JSON.stringify({ schemaVersion: SCHEMA_VERSION, state: parsed }), ALL_SPOTS);
       if (res.ok) {
         state = res.state;
         if ((isLegacy || droppedLocations) && storageOk) {
@@ -306,7 +313,7 @@
     var entries = [];
     state.plans.forEach(function (plan) {
       try {
-        entries.push({ plan: plan, summary: Core.getPlanSummary(plan, ATTRACTIONS, today, state) });
+        entries.push({ plan: plan, summary: Core.getPlanSummary(plan, ALL_SPOTS, today, state) });
       } catch (e) {
         // 损坏的行程（正常不会出现）直接跳过，不影响其余手帖
       }
@@ -806,7 +813,7 @@
         '</section>' +
         '<div class="scope-strip">' +
           icon('info') +
-          '<p><strong>先说清楚：</strong>本册不是官方应用，不提供购卡、预约或核销。目录按最新签约资源整理为 ' + ATTRACTIONS.length + ' 项；一切景区名单、价格、次数、预约及节假日规则，以「畅游西安 / 陕西旅游年票」官方小程序实时展示为准。</p>' +
+          '<p><strong>先说清楚：</strong>本册不是官方应用，不提供购卡、预约或核销。目录按最新签约资源整理为 ' + ATTRACTIONS.length + ' 项年卡权益，另收 ' + FREE_SPOTS.length + ' 处免费开放景点（非年卡，开放与收费以景区公告为准）；一切景区名单、价格、次数、预约及节假日规则，以「畅游西安 / 陕西旅游年票」官方小程序实时展示为准。</p>' +
         '</div>' +
       '</div>'
     );
@@ -820,11 +827,17 @@
   }
 
   function renderBenefitResults() {
-    var today = Core.todayISO();
-    var filtered = Core.filterAttractions(ATTRACTIONS, ui.filters, state.visits);
+    var filtered = Core.filterAttractions(ALL_SPOTS, ui.filters, state.visits);
     var stats = Core.getStats(ATTRACTIONS, state.visits, state.cardPrice);
     var waitingFree = 0;
+    var cardCount = 0;
+    var freeOpenCount = 0;
     filtered.forEach(function (a) {
+      if (isFreeOpen(a)) {
+        freeOpenCount += 1;
+        return;
+      }
+      cardCount += 1;
       if (a.cardPrice === 0) {
         var u = Core.usageOf(a, state.visits);
         waitingFree += (u.remaining || 0) * a.gatePrice;
@@ -837,13 +850,15 @@
         '<div class="filter-summary">' +
           '<span>筛出 <strong>' + filtered.length + '</strong> 项</span>' +
           '<span class="sep" aria-hidden="true">·</span>' +
+          '<span class="filter-breakdown">年卡 ' + cardCount + ' · 免费景点 ' + freeOpenCount + '</span>' +
+          '<span class="sep" aria-hidden="true">·</span>' +
           '<span>其中待用免费价值 <strong>¥' + money(waitingFree) + '</strong></span>' +
           '<span class="sep" aria-hidden="true">·</span>' +
-          '<span class="filter-count">已记录 ' + stats.totalVisits + ' 次</span>' +
+          '<span class="filter-count">年卡已记录 ' + stats.totalVisits + ' 次</span>' +
         '</div>' +
         (hasActiveFilters()
           ? '<button class="link-btn" type="button" data-action="clear-filters">清空筛选</button>'
-          : '<span class="muted-line">全册 ' + ATTRACTIONS.length + ' 项 · 10 城</span>') +
+          : '<span class="muted-line">全册 ' + ATTRACTIONS.length + ' 项年卡权益 + ' + FREE_SPOTS.length + ' 处免费开放景点 · 10 城</span>') +
       '</div>';
 
     if (!filtered.length) {
@@ -851,7 +866,7 @@
         '<div class="empty-state empty-state--ledger">' +
           '<span class="empty-seal" aria-hidden="true">无</span>' +
           '<h3>没有符合条件的权益</h3>' +
-          '<p>换个关键词，或者放宽城市、等级、类别、状态与预约要求筛选。搜索支持名称、别名、区域和标签，多个词用空格分开。</p>' +
+          '<p>换个关键词，或者放宽城市、等级、类别、状态与预约要求筛选。搜索支持名称、别名、区域、标签与开放提示，多个词用空格分开。</p>' +
           '<button class="btn btn--primary" type="button" data-action="clear-filters">清空全部筛选</button>' +
         '</div>';
       return html;
@@ -865,21 +880,39 @@
 
     filtered.forEach(function (a) {
       var u = Core.usageOf(a, state.visits);
-      var save = Core.round2(a.gatePrice - a.cardPrice);
-      var free = a.cardPrice === 0;
+      var freeOpen = isFreeOpen(a);
+      var save = freeOpen ? 0 : Core.round2(a.gatePrice - a.cardPrice);
+      var free = !freeOpen && a.cardPrice === 0;
       var tags = (a.tags || []).slice(0, 3).join(' · ');
-      var meta = a.city + ' · ' + a.area + ' · ' + a.category;
       var usageText;
-      if (u.exhausted) {
-        usageText = '次数已用完';
-      } else if (u.used === 0) {
-        usageText = '未使用';
+      var usageCls = 'usage-text';
+      if (freeOpen) {
+        usageText = u.used > 0 ? '已到访 ' + u.used + ' 次' : '未到访';
+        if (u.used === 0) usageCls += ' is-unused';
       } else {
-        usageText = '已用 ' + u.used + ' / ' + u.limit + ' 次';
+        if (u.exhausted) {
+          usageText = '次数已用完';
+        } else if (u.used === 0) {
+          usageText = '未使用';
+        } else {
+          usageText = '已用 ' + u.used + ' / ' + u.limit + ' 次';
+        }
+        usageCls += (u.exhausted ? ' is-exhausted' : (u.used === 0 ? ' is-unused' : ''));
       }
-      var usageCls = 'usage-text' + (u.exhausted ? ' is-exhausted' : (u.used === 0 ? ' is-unused' : ''));
       var season = seasonInfoFor(a);
-      var rowCls = 'ledger-row' + (season.highlight ? ' is-season' : '');
+      var rowCls = 'ledger-row' + (season.highlight ? ' is-season' : '') + (freeOpen ? ' is-free-open' : '');
+      var benefitHTML;
+      if (freeOpen) {
+        benefitHTML = '<span class="pay-tag pay-tag--open">免费开放</span><span class="lr-sub lr-open-note">非年卡权益</span>';
+      } else if (free) {
+        benefitHTML = '<span class="pay-tag pay-tag--free">免费权益</span><span class="lr-sub">限 ' + a.limit + ' 次</span>';
+      } else {
+        benefitHTML = '<span class="pay-tag pay-tag--discount">卡内 ¥' + money(a.cardPrice) + '</span><span class="lr-sub">补贴票 · 限 ' + a.limit + ' 次</span>';
+      }
+      var priceHTML = freeOpen
+        ? '<strong>免费</strong><small>常年开放</small>'
+        : '<strong>¥' + money(a.gatePrice) + '</strong><small>单次省 ¥' + money(save) + '</small>';
+      var ruleLine = freeOpen ? '开放提示：' + a.freeNote : '使用规则：' + a.rule;
 
       html +=
         '<button class="' + rowCls + '" type="button" role="listitem" data-action="open-attraction" data-id="' + a.id + '">' +
@@ -891,18 +924,14 @@
             '<span class="lr-meta"><span>' + esc(a.city) + '</span><span>' + esc(a.area) + '</span><span>' + esc(a.category) + '</span></span>' +
             (tags ? '<span class="lr-tags">' + esc(tags) + '</span>' : '') +
             '<span class="lr-season' + (season.highlight ? ' is-season' : '') + '"><span>推荐游玩：' + esc(season.text) + '</span>' + (season.highlight ? ' <span class="season-flag">当季推荐</span>' : '') + '</span>' +
-            '<span class="lr-rule">使用规则：' + esc(a.rule) + '</span>' +
+            '<span class="lr-rule">' + esc(ruleLine) + '</span>' +
           '</span>' +
-          '<span class="lr-benefit">' +
-            (free
-              ? '<span class="pay-tag pay-tag--free">免费权益</span><span class="lr-sub">限 ' + a.limit + ' 次</span>'
-              : '<span class="pay-tag pay-tag--discount">卡内 ¥' + money(a.cardPrice) + '</span><span class="lr-sub">补贴票 · 限 ' + a.limit + ' 次</span>') +
-          '</span>' +
+          '<span class="lr-benefit">' + benefitHTML + '</span>' +
           '<span class="lr-usage">' +
-            dotsHTML(a, u, false) +
-            '<span class="' + usageCls + '">' + usageText + '</span>' +
+            (freeOpen ? '' : dotsHTML(a, u, false)) +
+            '<span class="' + usageCls + '">' + esc(usageText) + '</span>' +
           '</span>' +
-          '<span class="lr-price"><strong>¥' + money(a.gatePrice) + '</strong><small>单次省 ¥' + money(save) + '</small></span>' +
+          '<span class="lr-price">' + priceHTML + '</span>' +
           '<span class="lr-go" aria-hidden="true">' + icon('arrow') + '</span>' +
         '</button>';
     });
@@ -937,7 +966,7 @@
         '<header class="page-head">' +
           '<div class="page-head-copy">' +
             '<h1 class="page-title"><span class="title-seal" aria-hidden="true">册</span>权益清单</h1>' +
-            '<p class="page-lead">' + ATTRACTIONS.length + ' 项权益按最新签约资源整理成一本台账：每项标出可用次数与使用规则，补贴票另标卡内价与差价。点任意一行，记入园、写备注或加进行程。</p>' +
+            '<p class="page-lead">' + ATTRACTIONS.length + ' 项年卡权益与 ' + FREE_SPOTS.length + ' 处免费开放景点按最新签约资源整理成一本台账：每项标出可用次数与使用规则，补贴票另标卡内价与差价；免费开放景点为非年卡参考，可记录到访与加入行程，不计入年卡总账。点任意一行，记入园、写备注或加进行程。</p>' +
           '</div>' +
           '<div class="page-head-aside">' +
             '<button class="btn btn--ghost" type="button" data-action="new-plan">' + icon('plus') + '规划行程</button>' +
@@ -962,7 +991,7 @@
         '<section id="benefit-results" aria-label="筛选结果" aria-live="polite">' + renderBenefitResults() + '</section>' +
         '<div class="scope-strip">' +
           icon('info') +
-          '<p><strong>口径提示：</strong>这里收录的是按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项，可能随季节与运营调整。使用进度只来自你的手动记录，预约、场次、闭园与节假日规则请以「畅游西安 / 陕西旅游年票」官方小程序为准。</p>' +
+          '<p><strong>口径提示：</strong>这里收录按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项年卡权益，以及 ' + FREE_SPOTS.length + ' 处年卡之外的免费开放景点（参考清单，非年卡权益，开放与收费以景区官方公告为准）。年卡使用进度、待用免费价值与回本只统计年卡权益；预约、场次、闭园与节假日规则请以「畅游西安 / 陕西旅游年票」官方小程序为准。</p>' +
         '</div>' +
       '</div>'
     );
@@ -993,6 +1022,7 @@
     summary.items.forEach(function (it, idx) {
       var a = it.attraction;
       var badge = reservationBadge(it);
+      var freeOpen = isFreeOpen(a);
       var detail = '';
       if (it.reservation.status === 'none') detail = '行程日期已过';
       else if (it.reservation.status === 'late') detail = it.reservation.text;
@@ -1003,7 +1033,7 @@
           '<span class="stop-dot" aria-hidden="true">' + (idx + 1) + '</span>' +
           '<div class="stop-info">' +
             '<span class="stop-name">' + esc(a.shortName || a.name) + '</span>' +
-            '<span class="stop-meta">' + esc(a.city + ' · ' + a.area + ' · ' + a.category) + '</span>' +
+            '<span class="stop-meta">' + esc(a.city + ' · ' + a.area + ' · ' + a.category + (freeOpen ? ' · 免费开放' : '')) + '</span>' +
             '<div class="stop-badges">' +
               '<span class="res-badge res-badge--' + badge.cls + '">' + badge.label + '</span>' +
               '<span class="res-detail">' + esc(detail) + '</span>' +
@@ -1233,7 +1263,11 @@
         var a = ATTR_BY_ID[v.attractionId];
         if (!a) return;
         var p = dateParts(v.date);
-        var save = Core.round2(a.gatePrice - a.cardPrice);
+        var freeOpen = isFreeOpen(a);
+        var save = freeOpen ? 0 : Core.round2(a.gatePrice - a.cardPrice);
+        var metaLine = freeOpen
+          ? (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 免费开放景点（非年卡）')
+          : (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 门票 ¥' + money(a.gatePrice) + (a.cardPrice === 0 ? ' · 免费权益' : ' · 卡内 ¥' + money(a.cardPrice)));
         timelineHTML +=
           '<div class="timeline-item">' +
             '<div class="tl-date" aria-hidden="true"><strong>' + p.day + '</strong><span>' + p.month + '月 ' + esc(p.weekday) + '</span></div>' +
@@ -1241,11 +1275,11 @@
               '<div class="tl-head">' +
                 '<strong>' + esc(a.shortName || a.name) + '</strong>' +
                 '<div class="tl-head-right">' +
-                  '<span class="tl-save">' + signedMoney(save) + '</span>' +
+                  (freeOpen ? '<span class="tl-save tl-save--free">免费景点</span>' : '<span class="tl-save">' + signedMoney(save) + '</span>') +
                   '<button class="icon-btn icon-btn--danger" type="button" data-action="delete-visit" data-visit-id="' + esc(v.id) + '" data-source="timeline" aria-label="删除 ' + esc(v.date) + ' 在' + esc(a.shortName || a.name) + '的入园记录" title="删除这条记录">' + icon('trash') + '</button>' +
                 '</div>' +
               '</div>' +
-              '<div class="tl-meta">' + esc(v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area) + ' · 门票 ¥' + money(a.gatePrice) + (a.cardPrice === 0 ? ' · 免费权益' : ' · 卡内 ¥' + money(a.cardPrice)) + '</div>' +
+              '<div class="tl-meta">' + esc(metaLine) + '</div>' +
               (v.note ? '<div class="tl-note">' + esc(v.note) + '</div>' : '') +
             '</div>' +
           '</div>';
@@ -1345,7 +1379,7 @@
             msgHTML +
             '<ul class="backup-notes">' +
               '<li>记录存在浏览器 localStorage（键名 <code>guanzhong-roam-v1</code>），不上传服务器，也不跨设备同步；家的位置与我的位置也只保存在本机。</li>' +
-              '<li>备份文件含设置、入园记录、全部行程，以及你设置过的家的位置与我的位置（如有）；不含地图 Key 与安全密钥。分享备份前请留意其中的位置信息。导入成功会替换当前内容，文件有问题时原记录保持不动。</li>' +
+              '<li>备份文件含设置、入园/到访记录、全部行程（含免费开放景点站点），以及你设置过的家的位置与我的位置（如有）；不含地图 Key 与安全密钥。分享备份前请留意其中的位置信息。导入成功会替换当前内容，文件有问题时原记录保持不动。</li>' +
               '<li>直接双击 index.html 与通过本地服务器打开属于不同存储位置，数据不互通，迁移请用导出 / 导入。</li>' +
               '<li>清空需要连续确认两次，且无法撤销；操作前建议先导出备份。</li>' +
             '</ul>' +
@@ -1354,15 +1388,16 @@
         '<section class="paper-panel scope-panel" aria-labelledby="scope-title">' +
           '<h2 class="section-title" id="scope-title">数据口径与版本</h2>' +
           '<dl class="scope-list">' +
-            '<div><dt>权益目录</dt><dd>按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项 · 目录版本 ' + esc(META.catalogVersion) + ' · 核对日期 ' + esc(META.checkedAt) + '</dd></div>' +
+            '<div><dt>权益目录</dt><dd>按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项年卡权益 + ' + FREE_SPOTS.length + ' 处免费开放景点（非年卡参考）· 目录版本 ' + esc(META.catalogVersion) + ' · 核对日期 ' + esc(META.checkedAt) + '</dd></div>' +
             '<div><dt>运营方</dt><dd>' + esc(META.operator) + '</dd></div>' +
             '<div><dt>参考卡价</dt><dd>市场参考价 ¥' + money(META.cardPrice) + ' / 面价 ¥' + money(META.facePrice) + '，以你实际购卡渠道为准</dd></div>' +
             '<div><dt>有效期</dt><dd>激活日起 ' + META.validDays + ' 天（含激活日）；入园记录须在激活日至到期日之间</dd></div>' +
             '<div><dt>主要来源</dt><dd><a href="' + esc(META.sourceUrl) + '" target="_blank" rel="noopener noreferrer">畅游西安 · 年票专区（公开页面）</a></dd></div>' +
-            '<div><dt>地图服务</dt><dd>高德地图 JS API 2.0 · 只在打开「漫游地图」时联网加载；坐标来自高德 POI 检索，仅作位置参考；「我的位置」仅在你点击后由浏览器定位（换算为高德坐标），「家」由你在地图上点选；Key 与安全密钥只保存在本机（assets/map-config.js 或本机浏览器设置），不写入导出备份</dd></div>' +
+            '<div><dt>地图服务</dt><dd>高德地图 JS API 2.0 · 只在打开「漫游地图」时联网加载；年卡坐标来自高德 POI 检索，免费开放景点为近似参考坐标；进入地图后由浏览器自动实时定位（换算为高德坐标），「家」由你在地图上点选；Key 与安全密钥只保存在本机（assets/map-config.js 或本机浏览器设置），不写入导出备份</dd></div>' +
             '<div><dt>备份格式</dt><dd><code>schemaVersion: 1</code> · 本地存储键 <code>guanzhong-roam-v1</code> · 手册版本 2027.3</dd></div>' +
           '</dl>' +
           '<p class="scope-disclaimer">' + esc(META.disclaimer) + '</p>' +
+          '<p class="scope-disclaimer">漫游总账、累计省下、回本率与待用免费价值只统计 100 项年卡权益；免费景点（免费开放景点）到访仅作足迹记录，不计入年卡次数、回本与待用免费价值。</p>' +
           '<p class="scope-disclaimer">所有金额与次数只基于你在这本手帖里的手动记录，不代表官方核销数据；景区临时闭园、演出场次、节假日加价与预约规则，请出发前在官方小程序再次确认。</p>' +
         '</section>' +
       '</div>'
@@ -1502,7 +1537,7 @@
   function renderMapPage() {
     var mv = ui.mapView;
     var cityCounts = {};
-    ATTRACTIONS.forEach(function (a) { cityCounts[a.city] = (cityCounts[a.city] || 0) + 1; });
+    ALL_SPOTS.forEach(function (a) { cityCounts[a.city] = (cityCounts[a.city] || 0) + 1; });
     var cityOpts = '<option value="全部"' + (mv.city === '全部' ? ' selected' : '') + '>全部城市</option>';
     CITIES.forEach(function (c) {
       cityOpts += '<option value="' + esc(c.name) + '"' + (mv.city === c.name ? ' selected' : '') + '>' + esc(c.name) + '（' + (cityCounts[c.name] || 0) + '）</option>';
@@ -1541,7 +1576,7 @@
           '<div class="map-trip-tools" id="map-trip-tools"' + (mv.mode === 'trips' ? '' : ' hidden') + '>' +
             '<label class="map-select-wrap"><span class="visually-hidden">选择行程</span><select id="map-plan-select" aria-label="选择行程"></select></label>' +
           '</div>' +
-          '<div class="map-count" id="map-count" aria-live="polite">' + (mv.mode === 'benefits' ? '显示 ' + ATTRACTIONS.length + ' / ' + ATTRACTIONS.length + ' 处权益' : '行程地图') + '</div>' +
+          '<div class="map-count" id="map-count" aria-live="polite">' + (mv.mode === 'benefits' ? '显示 ' + ALL_SPOTS.length + ' / ' + ALL_SPOTS.length + ' 处权益' : '行程地图') + '</div>' +
         '</div>' +
         '<div class="map-stage" id="map-stage">' +
           '<div class="map-canvas" id="map-canvas" role="region" aria-label="' + (mv.mode === 'trips' ? '高德地图 · 行程示意' : '高德地图 · 权益分布') + '"></div>' +
@@ -1595,8 +1630,9 @@
     var gk = Core.gradeKey(a);
     var region = Core.regionOf(a);
     var size = MAP_PIN_SIZES[gk] || 24;
-    var gradeText = gk === 'none' ? '演' : gk.toUpperCase();
-    var gradeLabel = gk === 'none' ? '演艺' : gradeText;
+    var freeOpen = isFreeOpen(a);
+    var gradeText = freeOpen ? '免' : (gk === 'none' ? '演' : gk.toUpperCase());
+    var gradeLabel = freeOpen ? '免费开放' : (gk === 'none' ? '演艺' : gradeText);
     var short = a.shortName || a.name;
     var seasonInfo = season || seasonInfoFor(a);
     var dist = distKm === undefined ? pinDistanceKm(a) : distKm;
@@ -1604,6 +1640,7 @@
     var title = short + ' · ' + gradeLabel + ' · ' + seasonInfo.text;
     if (distCompact) title += ' · 距家 ' + Core.formatDistance(dist, false);
     var cls = 'map-pin map-pin--grade-' + gk + ' map-pin--region-' + region;
+    if (freeOpen) cls += ' map-pin--free';
     if (status === 'visited') cls += ' map-pin--visited';
     if (status === 'exhausted') cls += ' map-pin--exhausted';
     if (seasonInfo.highlight) cls += ' is-season';
@@ -1642,6 +1679,10 @@
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">距家</span>' +
         '<span class="map-legend-item">' + (hasHome ? '图钉下方数字 = 距家直线距离' : '设置家后显示距家直线距离') + '</span>' +
+      '</div>' +
+      '<div class="map-legend-row">' +
+        '<span class="map-legend-label">免费</span>' +
+        '<span class="map-legend-item"><i class="map-legend-pin" aria-hidden="true">免</i>非年卡 · 免费开放景点</span>' +
       '</div>'
     );
   }
@@ -1894,20 +1935,24 @@
 
   function mapPreviewInnerHTML(a, tripInfo) {
     var coord = COORDS[String(a.id)];
+    var freeOpen = isFreeOpen(a);
     var st = Core.mapStatusOf(a, state.visits);
     var u = Core.usageOf(a, state.visits);
-    var free = a.cardPrice === 0;
+    var free = !freeOpen && a.cardPrice === 0;
     var short = a.shortName || a.name;
-    var kicker = a.city + ' · ' + a.area + (a.grade && a.grade !== '—' ? ' · ' + a.grade : '') + ' · ' + a.category;
+    var kicker = a.city + ' · ' + a.area + (a.grade && a.grade !== '—' ? ' · ' + a.grade : '') + ' · ' + a.category + (freeOpen ? ' · 免费开放' : '');
+    var statusText = freeOpen ? (u.used > 0 ? '已到访' : '未到访') : mapStatusLabel(st);
     var benefitLine;
-    if (free) {
+    if (freeOpen) {
+      benefitLine = '免费开放 · 非年卡 · ' + (u.used > 0 ? '已到访 ' + u.used + ' 次' : '未到访') + ' · 不限次数';
+    } else if (free) {
       benefitLine = u.exhausted
         ? ('免费权益 · 限 ' + a.limit + ' 次 · 已用尽')
         : ('免费权益 · 限 ' + a.limit + ' 次 · 还剩 ' + u.remaining + ' 次');
     } else {
       benefitLine = '补贴票 · 卡内 ¥' + money(a.cardPrice) + ' · 限 ' + a.limit + ' 次';
     }
-    var save = Core.round2(a.gatePrice - a.cardPrice);
+    var save = freeOpen ? 0 : Core.round2(a.gatePrice - a.cardPrice);
     var navUrl = Core.buildAmapNavUrl(coord, a.name);
     var tripLine = '';
     if (tripInfo && tripInfo.plan) {
@@ -1915,14 +1960,22 @@
     }
     var season = seasonInfoFor(a);
     var distKm = pinDistanceKm(a);
+    var seasonFlag = season.highlight
+      ? (freeOpen ? '<span class="season-flag">当季推荐</span>' : '<span class="season-flag">当季推荐 · 还有 ' + esc(String(season.remaining)) + ' 次</span>')
+      : '';
     var seasonHTML =
       '<p class="map-card-season' + (season.highlight ? ' is-season' : '') + '">' +
         '<span class="map-card-season-text">推荐游玩：' + esc(season.text) + '</span>' +
-        (season.highlight ? '<span class="season-flag">当季推荐 · 还有 ' + esc(String(season.remaining)) + ' 次</span>' : '') +
+        seasonFlag +
       '</p>';
     var distanceHTML = distKm != null
       ? '<p class="map-card-distance">' + icon('pin') + '<span>距家约 ' + esc(Core.formatDistance(distKm, false)) + '（直线）</span></p>'
       : '';
+    var benefitBadgeCls = freeOpen ? (u.used > 0 ? 'map-status-badge--visited' : 'map-status-badge--unvisited') : st;
+    var ruleLine = freeOpen ? ('开放提示：' + a.freeNote) : ('使用规则：' + a.rule);
+    var priceHTML = freeOpen
+      ? '<p class="map-card-price"><span>门票参考价 <strong>免费</strong></span><span>非年卡权益 <strong>不计入</strong></span></p>'
+      : '<p class="map-card-price"><span>门票参考价 <strong>¥' + money(a.gatePrice) + '</strong></span><span>最高可省 <strong>¥' + money(save) + '</strong></span></p>';
     return (
       '<div class="map-card-head">' +
         '<div>' +
@@ -1932,11 +1985,11 @@
         '</div>' +
         '<button class="icon-btn map-card-close" type="button" data-action="map-close-card" aria-label="关闭预览卡" title="关闭">' + icon('close') + '</button>' +
       '</div>' +
-      '<p class="map-card-benefit"><span class="map-status-badge map-status-badge--' + st + '">' + esc(mapStatusLabel(st)) + '</span><span>' + esc(benefitLine) + '</span></p>' +
+      '<p class="map-card-benefit"><span class="map-status-badge map-status-badge--' + benefitBadgeCls + '">' + esc(statusText) + '</span><span>' + esc(benefitLine) + '</span></p>' +
       seasonHTML +
       distanceHTML +
-      '<p class="map-card-rule">使用规则：' + esc(a.rule) + '</p>' +
-      '<p class="map-card-price"><span>门票参考价 <strong>¥' + money(a.gatePrice) + '</strong></span><span>最高可省 <strong>¥' + money(save) + '</strong></span></p>' +
+      '<p class="map-card-rule">' + esc(ruleLine) + '</p>' +
+      priceHTML +
       (coord && coord.precision === 'approx' ? '<p class="map-card-approx">位置为近似参考</p>' : '') +
       '<div class="map-card-actions">' +
         '<button class="btn btn--cinnabar" type="button" data-action="open-attraction" data-id="' + a.id + '">' + icon('stamp') + '详情与打卡</button>' +
@@ -2011,7 +2064,7 @@
     if (!a) return;
     var mv = ui.mapView;
     if (mv.mode === 'benefits') {
-      var res = Core.selectMapAttractions(ATTRACTIONS, state.visits, mv);
+      var res = Core.selectMapAttractions(ALL_SPOTS, state.visits, mv);
       var visible = res.items.some(function (x) { return x.id === n; });
       if (!visible) return;
     } else {
@@ -2587,20 +2640,20 @@
     if (fallback) { fallback.hidden = true; fallback.innerHTML = ''; }
 
     if (mv.mode === 'benefits') {
-      var res = Core.selectMapAttractions(ATTRACTIONS, state.visits, mv);
+      var res = Core.selectMapAttractions(ALL_SPOTS, state.visits, mv);
       var ids = {};
       res.items.forEach(function (a) { ids[a.id] = true; });
       if (mv.selectedId != null && !ids[Number(mv.selectedId)]) mv.selectedId = null;
       renderBenefitOverlays(res.items);
       var countEl = $('#map-count', page);
-      if (countEl) countEl.textContent = '显示 ' + res.items.length + ' / ' + ATTRACTIONS.length + ' 处权益';
+      if (countEl) countEl.textContent = '显示 ' + res.items.length + ' / ' + ALL_SPOTS.length + ' 处权益';
       if (!res.items.length) {
         if (emptyEl) {
           emptyEl.innerHTML =
             '<div class="map-empty-card">' +
               '<span class="empty-seal" aria-hidden="true">寻</span>' +
               '<h2>没有符合条件的权益</h2>' +
-              '<p>换个城市、等级、类别、权益类型、状态、预约要求或关键词试试；也可以清除筛选，重新看全部 ' + ATTRACTIONS.length + ' 处权益。</p>' +
+              '<p>换个城市、等级、类别、权益类型、状态、预约要求或关键词试试；也可以清除筛选，重新看全部 ' + ALL_SPOTS.length + ' 处权益。</p>' +
               '<button class="btn btn--primary" type="button" data-action="map-clear-filters">清除筛选</button>' +
             '</div>';
           emptyEl.hidden = false;
@@ -2837,50 +2890,35 @@
     var u = Core.usageOf(a, state.visits);
     var season = seasonInfoFor(a);
     var visits = visitsFor(a.id);
-    var save = Core.round2(a.gatePrice - a.cardPrice);
-    var free = a.cardPrice === 0;
-    var kicker = a.city + ' · ' + a.area + (a.grade && a.grade !== '—' ? ' · ' + a.grade : '') + ' · ' + a.category;
+    var freeOpen = isFreeOpen(a);
+    var save = freeOpen ? 0 : Core.round2(a.gatePrice - a.cardPrice);
+    var free = !freeOpen && a.cardPrice === 0;
+    var kicker = a.city + ' · ' + a.area + (a.grade && a.grade !== '—' ? ' · ' + a.grade : '') + ' · ' + a.category + (freeOpen ? ' · 免费开放' : '');
+    var seasonDetailFlag = season.highlight
+      ? (freeOpen ? '<span class="season-flag detail-season-flag">当季推荐</span>' : '<span class="season-flag detail-season-flag">当季推荐 · 还有 ' + esc(String(season.remaining)) + ' 次</span>')
+      : '';
 
     var usageTitle;
     var usageDesc;
-    if (u.exhausted) usageTitle = '已用完';
-    else usageTitle = '还剩 ' + (u.remaining || 0) + ' 次';
-    usageDesc = free
-      ? '共 ' + a.limit + ' 次免费权益，已记录 ' + u.used + ' 次' + (u.exhausted ? '，可用次数已全部用完。' : '。')
-      : '共 ' + a.limit + ' 次补贴票入园权益，已记录 ' + u.used + ' 次' + (u.exhausted ? '，可用次数已全部用完。' : '。') + '每次入园按卡内价 ¥' + money(a.cardPrice) + ' 补差，本册按门票差价累计节省。';
-    if (info.activationDate) {
-      usageDesc += ' 卡片有效期为 ' + info.activationDate + ' 至 ' + info.expiryDate + (info.status === 'expired' ? '（已到期）' : '') + '。';
-    } else {
-      usageDesc += ' 尚未设置激活日，记录时不会校验 365 天有效期。';
-    }
-
-    var usagePanel =
-      '<section class="usage-panel" aria-labelledby="usage-heading">' +
-        '<div class="usage-head">' +
-          '<div><span class="mini-label">我的使用进度</span><strong class="usage-title" id="usage-heading">' + esc(usageTitle) + '</strong></div>' +
-          dotsHTML(a, u, true) +
-        '</div>' +
-        '<p class="usage-desc">' + esc(usageDesc) + '</p>' +
-      '</section>';
-
+    var usagePanel;
     var logPanel = '';
-    if (u.exhausted) {
-      logPanel =
-        '<div class="notice notice--warn">这项权益的 ' + a.limit + ' 次可用次数已经全部记录完毕，不能继续打卡。若记录有误，可在入园历史里删除对应记录后再记。</div>';
-    } else if (info.activationDate && info.status === 'unactivated') {
-      logPanel =
-        '<div class="notice notice--warn">卡片将于 ' + esc(info.activationDate) + ' 激活；激活日之前还不能记录入园。请先在「我的行囊」核对激活日。<br><button class="link-btn" type="button" data-action="go-settings">去修改激活日</button></div>';
-    } else {
+
+    if (freeOpen) {
+      usagePanel =
+        '<section class="usage-panel usage-panel--free" aria-labelledby="usage-heading">' +
+          '<div class="usage-head">' +
+            '<div><span class="mini-label">到访记录</span><strong class="usage-title" id="usage-heading">已到访 ' + u.used + ' 次</strong></div>' +
+          '</div>' +
+          '<p class="usage-desc">免费开放景点，不计入年卡次数、回本与待用免费价值；每次到访都可记录日期与备注，不限次数。</p>' +
+        '</section>';
       logPanel =
         '<section class="log-panel" aria-labelledby="log-heading">' +
-          '<h3 class="panel-title" id="log-heading">记一次入园 <small>只用于个人统计</small></h3>' +
-          (!info.activationDate ? '<div class="notice notice--info">还没有设置激活日：记录可以先保存，但不会校验 365 天有效期，补填后更准确。</div>' : '') +
-          (info.activationDate && info.status === 'expired' ? '<div class="notice notice--warn">卡片已于 ' + esc(info.expiryDate) + ' 到期；这里只能补记有效期内的入园日期。</div>' : '') +
+          '<h3 class="panel-title" id="log-heading">记一次到访 <small>免费开放 · 不计入年卡</small></h3>' +
           '<form class="log-form" data-form="log-visit" id="log-visit-form" novalidate>' +
             '<input type="hidden" name="attractionId" value="' + a.id + '">' +
             '<div class="form-grid">' +
               '<div class="field">' +
-                '<label for="log-visit-date">入园日期 <span class="label-hint">可选今天或之前</span></label>' +
+                '<label for="log-visit-date">到访日期 <span class="label-hint">可选今天或之前</span></label>' +
                 '<input id="log-visit-date" name="date" type="date" value="' + today + '" max="' + today + '" required>' +
               '</div>' +
               '<div class="field">' +
@@ -2891,16 +2929,72 @@
             '</div>' +
             '<p class="form-error" id="log-error" role="alert" tabindex="-1" hidden></p>' +
             '<div class="form-actions">' +
-              '<button class="btn btn--cinnabar" type="submit">' + icon('stamp') + '记一次入园</button>' +
-              '<span class="form-hint">本次预计省下 ¥' + money(save) + ' · 将扣 1 次可用次数</span>' +
+              '<button class="btn btn--cinnabar" type="submit">' + icon('stamp') + '记一次到访</button>' +
+              '<span class="form-hint">不限次数 · 不计入年卡次数与省钱统计</span>' +
             '</div>' +
           '</form>' +
         '</section>';
+    } else {
+      if (u.exhausted) usageTitle = '已用完';
+      else usageTitle = '还剩 ' + (u.remaining || 0) + ' 次';
+      usageDesc = free
+        ? '共 ' + a.limit + ' 次免费权益，已记录 ' + u.used + ' 次' + (u.exhausted ? '，可用次数已全部用完。' : '。')
+        : '共 ' + a.limit + ' 次补贴票入园权益，已记录 ' + u.used + ' 次' + (u.exhausted ? '，可用次数已全部用完。' : '。') + '每次入园按卡内价 ¥' + money(a.cardPrice) + ' 补差，本册按门票差价累计节省。';
+      if (info.activationDate) {
+        usageDesc += ' 卡片有效期为 ' + info.activationDate + ' 至 ' + info.expiryDate + (info.status === 'expired' ? '（已到期）' : '') + '。';
+      } else {
+        usageDesc += ' 尚未设置激活日，记录时不会校验 365 天有效期。';
+      }
+
+      usagePanel =
+        '<section class="usage-panel" aria-labelledby="usage-heading">' +
+          '<div class="usage-head">' +
+            '<div><span class="mini-label">我的使用进度</span><strong class="usage-title" id="usage-heading">' + esc(usageTitle) + '</strong></div>' +
+            dotsHTML(a, u, true) +
+          '</div>' +
+          '<p class="usage-desc">' + esc(usageDesc) + '</p>' +
+        '</section>';
+
+      if (u.exhausted) {
+        logPanel =
+          '<div class="notice notice--warn">这项权益的 ' + a.limit + ' 次可用次数已经全部记录完毕，不能继续打卡。若记录有误，可在入园历史里删除对应记录后再记。</div>';
+      } else if (info.activationDate && info.status === 'unactivated') {
+        logPanel =
+          '<div class="notice notice--warn">卡片将于 ' + esc(info.activationDate) + ' 激活；激活日之前还不能记录入园。请先在「我的行囊」核对激活日。<br><button class="link-btn" type="button" data-action="go-settings">去修改激活日</button></div>';
+      } else {
+        logPanel =
+          '<section class="log-panel" aria-labelledby="log-heading">' +
+            '<h3 class="panel-title" id="log-heading">记一次入园 <small>只用于个人统计</small></h3>' +
+            (!info.activationDate ? '<div class="notice notice--info">还没有设置激活日：记录可以先保存，但不会校验 365 天有效期，补填后更准确。</div>' : '') +
+            (info.activationDate && info.status === 'expired' ? '<div class="notice notice--warn">卡片已于 ' + esc(info.expiryDate) + ' 到期；这里只能补记有效期内的入园日期。</div>' : '') +
+            '<form class="log-form" data-form="log-visit" id="log-visit-form" novalidate>' +
+              '<input type="hidden" name="attractionId" value="' + a.id + '">' +
+              '<div class="form-grid">' +
+                '<div class="field">' +
+                  '<label for="log-visit-date">入园日期 <span class="label-hint">可选今天或之前</span></label>' +
+                  '<input id="log-visit-date" name="date" type="date" value="' + today + '" max="' + today + '" required>' +
+                '</div>' +
+                '<div class="field">' +
+                  '<label for="log-visit-note">备注 <span class="label-hint">选填，最多 60 字</span></label>' +
+                  '<textarea id="log-visit-note" name="note" maxlength="60" rows="2" placeholder="和谁一起、看了什么、下次还想再来吗"></textarea>' +
+                  '<span class="char-count" id="log-note-count" aria-hidden="true">0/60</span>' +
+                '</div>' +
+              '</div>' +
+              '<p class="form-error" id="log-error" role="alert" tabindex="-1" hidden></p>' +
+              '<div class="form-actions">' +
+                '<button class="btn btn--cinnabar" type="submit">' + icon('stamp') + '记一次入园</button>' +
+                '<span class="form-hint">本次预计省下 ¥' + money(save) + ' · 将扣 1 次可用次数</span>' +
+              '</div>' +
+            '</form>' +
+          '</section>';
+      }
     }
 
     var historyHTML = '';
     if (!visits.length) {
-      historyHTML = '<p class="muted-line">还没有记录。每次入园后记一笔，剩余次数与回本进度会自动更新。</p>';
+      historyHTML = freeOpen
+        ? '<p class="muted-line">还没有到访记录。每次到访后记一笔，日期与备注会保存在本机。</p>'
+        : '<p class="muted-line">还没有记录。每次入园后记一笔，剩余次数与回本进度会自动更新。</p>';
     } else {
       historyHTML = '<ul class="visit-history">';
       visits.forEach(function (v) {
@@ -2909,9 +3003,9 @@
             '<span class="vh-date">' + esc(v.date) + '<small>' + esc(Core.weekdayCN(v.date)) + '</small></span>' +
             '<span class="vh-main">' +
               (v.note ? '<span class="vh-note">' + esc(v.note) + '</span>' : '<span class="vh-note vh-note--empty">未写备注</span>') +
-              '<small>本次节省 +¥' + money(save) + '</small>' +
+              (freeOpen ? '<small>免费开放 · 不计入省钱统计</small>' : '<small>本次节省 +¥' + money(save) + '</small>') +
             '</span>' +
-            '<button class="icon-btn icon-btn--danger" type="button" data-action="delete-visit" data-visit-id="' + esc(v.id) + '" data-source="detail" aria-label="删除 ' + esc(v.date) + ' 的入园记录" title="删除这条记录">' + icon('trash') + '</button>' +
+            '<button class="icon-btn icon-btn--danger" type="button" data-action="delete-visit" data-visit-id="' + esc(v.id) + '" data-source="detail" aria-label="删除 ' + esc(v.date) + ' 的' + (freeOpen ? '到访' : '入园') + '记录" title="删除这条记录">' + icon('trash') + '</button>' +
           '</li>';
       });
       historyHTML += '</ul>';
@@ -2953,36 +3047,67 @@
         '</form>' +
       '</section>';
 
-    var noteHTML =
-      '<section class="detail-note">' +
-        '<h3 class="detail-note-title">行前须知</h3>' +
-        '<p>预约：' + (a.reservationDays > 0 ? '本册目录标注需提前 ' + a.reservationDays + ' 天预约，行程页会按出发日倒推出最晚预约日；请以官方小程序实际可约场次为准。' : '本册目录标注为当天可约；周末与节假日仍建议提前在官方小程序确认。') + '</p>' +
-        '<p>次数：本卡权益限 ' + a.limit + ' 次' + (free ? '，免费权益。' : '，补贴票每次入园按卡内价 ¥' + money(a.cardPrice) + ' 补差。') + '本册只统计你手动记录的入园次数。</p>' +
-        '<p>使用规则：' + esc(a.rule) + '。具体以官方小程序当日展示为准。</p>' +
-        '<p>以上按最新签约资源（2027.3）整理；场次、闭园、节假日加价与预约规则以「畅游西安 / 陕西旅游年票」官方小程序实时展示为准。</p>' +
-      '</section>';
+    var noteHTML;
+    if (freeOpen) {
+      noteHTML =
+        '<section class="detail-note">' +
+          '<h3 class="detail-note-title">行前须知</h3>' +
+          '<p>预约：' + (a.reservationDays > 0 ? '本册参考清单标注通常需提前 ' + a.reservationDays + ' 天预约；请以景区官方公告与官方小程序实际预约为准。' : '本册参考清单标注为无需提前预约；周末与节假日仍建议出发前确认开放与预约要求。') + '</p>' +
+          '<p>性质：免费开放景点（非年卡权益），不计入年卡次数、回本与待用免费价值；到访记录不限次数，仅作为你的个人足迹。</p>' +
+          '<p>开放提示：' + esc(a.freeNote) + '</p>' +
+          '<p>以上为年卡之外的免费开放景点参考清单（目录版本 ' + esc(META.catalogVersion) + '）；开放时间、预约、闭园与园内另收费项目均以景区官方公告为准。</p>' +
+        '</section>';
+    } else {
+      noteHTML =
+        '<section class="detail-note">' +
+          '<h3 class="detail-note-title">行前须知</h3>' +
+          '<p>预约：' + (a.reservationDays > 0 ? '本册目录标注需提前 ' + a.reservationDays + ' 天预约，行程页会按出发日倒推出最晚预约日；请以官方小程序实际可约场次为准。' : '本册目录标注为当天可约；周末与节假日仍建议提前在官方小程序确认。') + '</p>' +
+          '<p>次数：本卡权益限 ' + a.limit + ' 次' + (free ? '，免费权益。' : '，补贴票每次入园按卡内价 ¥' + money(a.cardPrice) + ' 补差。') + '本册只统计你手动记录的入园次数。</p>' +
+          '<p>使用规则：' + esc(a.rule) + '。具体以官方小程序当日展示为准。</p>' +
+          '<p>以上按最新签约资源（2027.3）整理；场次、闭园、节假日加价与预约规则以「畅游西安 / 陕西旅游年票」官方小程序实时展示为准。</p>' +
+        '</section>';
+    }
+
+    var bannerHTML = freeOpen
+      ? '<div class="detail-banner detail-banner--free">' +
+          '<div class="detail-banner-cell"><span>门票参考价</span><strong>免费</strong></div>' +
+          '<div class="detail-banner-cell"><span>年卡统计</span><strong>不计入</strong></div>' +
+          '<div class="detail-banner-cell detail-banner-cell--save"><span>已到访</span><strong>' + u.used + ' 次</strong></div>' +
+        '</div>'
+      : '<div class="detail-banner">' +
+          '<div class="detail-banner-cell"><span>门票参考价</span><strong>¥' + money(a.gatePrice) + '</strong></div>' +
+          '<div class="detail-banner-cell"><span>卡内权益</span><strong>' + (free ? '免费' : '补 ¥' + money(a.cardPrice)) + '</strong></div>' +
+          '<div class="detail-banner-cell detail-banner-cell--save"><span>单次省下</span><strong>+¥' + money(save) + '</strong></div>' +
+        '</div>';
+
+    var factsHTML = freeOpen
+      ? '<div class="detail-facts">' +
+          '<div class="detail-fact">' + icon('pin') + '<div><span>所在城市</span><strong>' + esc(a.city + ' · ' + a.area) + '</strong><small>' + esc(a.category) + '</small></div></div>' +
+          '<div class="detail-fact">' + icon('info') + '<div><span>景点性质</span><strong>免费开放（非年卡权益）</strong><small>可记录到访与加入行程</small></div></div>' +
+          '<div class="detail-fact">' + icon('clock') + '<div><span>开放/预约提示</span><strong>' + (a.reservationDays > 0 ? '建议提前 ' + a.reservationDays + ' 天预约' : '无需提前预约') + '</strong><small>以景区官方公告为准</small></div></div>' +
+          '<div class="detail-fact detail-fact--season' + (season.highlight ? ' is-season' : '') + '">' + icon('calendar') + '<div><span>推荐游玩</span><strong>' + esc(season.text) + '</strong>' + seasonDetailFlag + '</div></div>' +
+        '</div>'
+      : '<div class="detail-facts">' +
+          '<div class="detail-fact">' + icon('pin') + '<div><span>所在城市</span><strong>' + esc(a.city + ' · ' + a.area) + '</strong><small>' + esc(a.category) + '</small></div></div>' +
+          '<div class="detail-fact">' + icon('clock') + '<div><span>预约规则</span><strong>' + (a.reservationDays > 0 ? '需提前 ' + a.reservationDays + ' 天预约' : '当天可约') + '</strong><small>按行程日倒推预约截止日</small></div></div>' +
+          '<div class="detail-fact">' + icon('ticket') + '<div><span>权益次数</span><strong>' + (free ? '免费 · 限 ' + a.limit + ' 次' : '补贴票 · 限 ' + a.limit + ' 次') + '</strong><small>' + (free ? '有效期内可用' : '每次按卡内价补差') + '</small></div></div>' +
+          '<div class="detail-fact detail-fact--season' + (season.highlight ? ' is-season' : '') + '">' + icon('calendar') + '<div><span>推荐游玩</span><strong>' + esc(season.text) + '</strong>' + seasonDetailFlag + '</div></div>' +
+        '</div>';
 
     return (
       sheetHeadHTML(kicker, a.name, false) +
         '<p class="detail-blurb">' + esc(a.blurb || '') + '</p>' +
         '<div class="detail-tags">' + (a.tags || []).map(function (t) { return '<span class="detail-tag">' + esc(t) + '</span>'; }).join('') + '</div>' +
-        '<div class="detail-banner">' +
-          '<div class="detail-banner-cell"><span>门票参考价</span><strong>¥' + money(a.gatePrice) + '</strong></div>' +
-          '<div class="detail-banner-cell"><span>卡内权益</span><strong>' + (free ? '免费' : '补 ¥' + money(a.cardPrice)) + '</strong></div>' +
-          '<div class="detail-banner-cell detail-banner-cell--save"><span>单次省下</span><strong>+¥' + money(save) + '</strong></div>' +
-        '</div>' +
-        '<div class="detail-facts">' +
-          '<div class="detail-fact">' + icon('pin') + '<div><span>所在城市</span><strong>' + esc(a.city + ' · ' + a.area) + '</strong><small>' + esc(a.category) + '</small></div></div>' +
-          '<div class="detail-fact">' + icon('clock') + '<div><span>预约规则</span><strong>' + (a.reservationDays > 0 ? '需提前 ' + a.reservationDays + ' 天预约' : '当天可约') + '</strong><small>按行程日倒推预约截止日</small></div></div>' +
-          '<div class="detail-fact">' + icon('ticket') + '<div><span>权益次数</span><strong>' + (free ? '免费 · 限 ' + a.limit + ' 次' : '补贴票 · 限 ' + a.limit + ' 次') + '</strong><small>' + (free ? '有效期内可用' : '每次按卡内价补差') + '</small></div></div>' +
-          '<div class="detail-fact detail-fact--season' + (season.highlight ? ' is-season' : '') + '">' + icon('calendar') + '<div><span>推荐游玩</span><strong>' + esc(season.text) + '</strong>' + (season.highlight ? '<span class="season-flag detail-season-flag">当季推荐 · 还有 ' + esc(String(season.remaining)) + ' 次</span>' : '') + '</div></div>' +
-        '</div>' +
-        '<p class="detail-rule"><span>使用规则</span><strong>' + esc(a.rule) + '</strong></p>' +
+        bannerHTML +
+        factsHTML +
+        (freeOpen
+          ? '<p class="detail-rule detail-rule--free"><span>开放提示</span><strong>' + esc(a.freeNote) + '</strong></p>'
+          : '<p class="detail-rule"><span>使用规则</span><strong>' + esc(a.rule) + '</strong></p>') +
         '<div class="detail-grid">' +
           '<div class="detail-col">' + usagePanel + logPanel + '</div>' +
           '<div class="detail-col">' +
             '<section class="history-panel" aria-labelledby="history-heading">' +
-              '<h3 class="panel-title" id="history-heading">入园历史 <small>' + (visits.length ? '共 ' + visits.length + ' 条' : '暂无') + '</small></h3>' +
+              '<h3 class="panel-title" id="history-heading">' + (freeOpen ? '到访历史' : '入园历史') + ' <small>' + (visits.length ? '共 ' + visits.length + ' 条' : '暂无') + '</small></h3>' +
               historyHTML +
             '</section>' +
             planAddHTML +
@@ -3003,10 +3128,11 @@
     draft.stops.forEach(function (id, idx) {
       var a = ATTR_BY_ID[id];
       if (!a) return;
+      var freeOpen = isFreeOpen(a);
       html +=
         '<div class="selected-item">' +
           '<span class="sel-order" aria-hidden="true">' + (idx + 1) + '</span>' +
-          '<span class="sel-main"><strong>' + esc(a.shortName || a.name) + '</strong><small>' + esc(a.city + ' · ' + a.area + ' · ' + (a.cardPrice === 0 ? '免费 · 限 ' + a.limit + ' 次' : '卡内 ¥' + money(a.cardPrice) + ' · 限 ' + a.limit + ' 次')) + '</small></span>' +
+          '<span class="sel-main"><strong>' + esc(a.shortName || a.name) + '</strong><small>' + esc(a.city + ' · ' + a.area + ' · ' + (freeOpen ? '免费开放 · 非年卡' : (a.cardPrice === 0 ? '免费 · 限 ' + a.limit + ' 次' : '卡内 ¥' + money(a.cardPrice) + ' · 限 ' + a.limit + ' 次'))) + '</small></span>' +
           '<span class="sel-actions">' +
             '<button class="icon-btn icon-btn--sm" type="button" data-action="editor-move" data-dir="-1" data-index="' + idx + '" aria-label="上移「' + esc(a.shortName || a.name) + '」" title="上移"' + (idx === 0 ? ' disabled' : '') + '>' + icon('chevron', 'rot-180') + '</button>' +
             '<button class="icon-btn icon-btn--sm" type="button" data-action="editor-move" data-dir="1" data-index="' + idx + '" aria-label="下移「' + esc(a.shortName || a.name) + '」" title="下移"' + (idx === draft.stops.length - 1 ? ' disabled' : '') + '>' + icon('chevron') + '</button>' +
@@ -3018,7 +3144,7 @@
   }
 
   function editorCandidateList(draft) {
-    var list = Core.filterAttractions(ATTRACTIONS, {
+    var list = Core.filterAttractions(ALL_SPOTS, {
       city: draft.city,
       category: draft.category,
       query: draft.pickerQuery
@@ -3042,11 +3168,16 @@
     var html = '';
     candidates.forEach(function (a) {
       var u = Core.usageOf(a, state.visits);
+      var freeOpen = isFreeOpen(a);
       var selected = draft.stops.indexOf(a.id) !== -1;
-      var side = u.exhausted
-        ? '<em class="mini-warn">已用完</em>'
-        : (a.cardPrice === 0 ? '<em class="mini-free">免费</em>' : '<em class="mini-pay">补 ¥' + money(a.cardPrice) + '</em>');
-      var small = a.area + ' · ' + a.category + ' · ' + (a.cardPrice === 0 ? '限 ' + a.limit + ' 次' + (u.exhausted ? ' · 已用完' : ' · 剩 ' + (u.remaining || 0) + ' 次') : '门市 ¥' + money(a.gatePrice) + ' · 限 ' + a.limit + ' 次');
+      var side = freeOpen
+        ? '<em class="mini-free">免费开放</em>'
+        : (u.exhausted
+          ? '<em class="mini-warn">已用完</em>'
+          : (a.cardPrice === 0 ? '<em class="mini-free">免费</em>' : '<em class="mini-pay">补 ¥' + money(a.cardPrice) + '</em>'));
+      var small = freeOpen
+        ? (a.area + ' · ' + a.category + ' · 免费开放（非年卡）')
+        : (a.area + ' · ' + a.category + ' · ' + (a.cardPrice === 0 ? '限 ' + a.limit + ' 次' + (u.exhausted ? ' · 已用完' : ' · 剩 ' + (u.remaining || 0) + ' 次') : '门市 ¥' + money(a.gatePrice) + ' · 限 ' + a.limit + ' 次'));
       html +=
         '<label class="pick-option' + (selected ? ' is-checked' : '') + (u.exhausted ? ' is-exhausted' : '') + '">' +
           '<input type="checkbox" data-editor-check value="' + a.id + '"' + (selected ? ' checked' : '') + (u.exhausted ? ' disabled' : '') + '>' +
@@ -3344,12 +3475,17 @@
       setFormError('log-error', check.reason);
       return;
     }
-    var save = Core.round2(a.gatePrice - a.cardPrice);
+    var freeOpen = isFreeOpen(a);
+    var save = freeOpen ? 0 : Core.round2(a.gatePrice - a.cardPrice);
     state.visits.push({ id: genId('v'), attractionId: a.id, date: date, note: note });
     saveState();
     render();
     presentSheet({ keepScroll: true, focusSelector: '.log-panel button[type="submit"]' });
-    notifySaved('已记一次入园 · 本次省下 ¥' + money(save));
+    if (freeOpen) {
+      notifySaved('已记录到访 · ' + (a.shortName || a.name));
+    } else {
+      notifySaved('已记一次入园 · 本次省下 ¥' + money(save));
+    }
   }
 
   function handleDeleteVisit(visitId, source) {
@@ -3360,9 +3496,12 @@
     }
     var a = ATTR_BY_ID[v.attractionId];
     var label = a ? (a.shortName || a.name) : '未知景点';
+    var freeOpen = !!a && isFreeOpen(a);
     confirmAction({
-      title: '删除这条入园记录？',
-      message: '将删除 ' + v.date + ' 在「' + label + '」的入园记录与备注，剩余次数、累计省下和回本进度会一起重算。',
+      title: freeOpen ? '删除这条到访记录？' : '删除这条入园记录？',
+      message: freeOpen
+        ? '将删除 ' + v.date + ' 在「' + label + '」的到访记录与备注；免费开放景点到访不计入年卡总账。'
+        : '将删除 ' + v.date + ' 在「' + label + '」的入园记录与备注，剩余次数、累计省下和回本进度会一起重算。',
       confirmLabel: '删除记录',
       cancelLabel: '保留记录',
       danger: true,
@@ -3383,7 +3522,7 @@
       render();
       if (keepDetail) presentSheet({ keepScroll: true, focusSelector: '.sheet-close' });
       else focusMain();
-      notifySaved('已删除 ' + v.date + ' · ' + label + ' 的入园记录');
+      notifySaved('已删除 ' + v.date + ' · ' + label + ' 的' + (freeOpen ? '到访' : '入园') + '记录');
     });
   }
 
@@ -3810,7 +3949,7 @@
     };
     reader.onload = function () {
       var text = String(reader.result || '');
-      var res = Core.validateImport(text, ATTRACTIONS, {
+      var res = Core.validateImport(text, ALL_SPOTS, {
         catalogVersion: META.catalogVersion,
         legacyIdMap: DATA.legacyIdMap || null
       });
@@ -4318,7 +4457,7 @@
       }
       if (e.key === 'Enter' && e.target && e.target.id === 'map-search') {
         if (ui.currentRoute !== 'map' || !mapCtl.mounted || mapCtl.status !== 'ready') return;
-        var mapRes = Core.selectMapAttractions(ATTRACTIONS, state.visits, ui.mapView);
+        var mapRes = Core.selectMapAttractions(ALL_SPOTS, state.visits, ui.mapView);
         if (mapRes.items.length) {
           e.preventDefault();
           selectMapAttraction(mapRes.items[0].id, { pan: true });
