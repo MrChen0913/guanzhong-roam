@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="关中漫游册">
+  <rect width="512" height="512" fill="#102E29"/>
+  <circle cx="366" cy="150" r="78" fill="none" stroke="#D8A33E" stroke-opacity="0.35" stroke-width="3"/>
+  <circle cx="366" cy="150" r="58" fill="#D8A33E"/>
+  <path d="M0 370 96 286l70 34 88-92 72 64 76-44 110 70v194H0Z" fill="#1C4A41"/>
+  <path d="M0 418 84 366l78 22 80-70 80 58 76-34 114 56v114H0Z" fill="#0A211D"/>
+  <path d="M96 286l70 34 40-40M326 292l76 44 42-30" fill="none" stroke="#D8A33E" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round"/>
+  <g transform="rotate(-3 132 128)">
+    <rect x="78" y="72" width="108" height="112" rx="7" fill="#B8432E"/>
+    <rect x="84" y="78" width="96" height="100" rx="4" fill="none" stroke="#FBF6EA" stroke-opacity="0.55" stroke-width="3"/>
+    <g fill="#FBF6EA">
+      <rect x="101" y="98" width="8" height="45"/>
+      <rect x="128" y="92" width="8" height="58"/>
+      <rect x="155" y="98" width="8" height="45"/>
+      <rect x="94" y="148" width="76" height="8"/>
+    </g>
+  </g>
+  <path d="M72 466h368" stroke="#D8A33E" stroke-width="4" stroke-linecap="round"/>
+</svg>

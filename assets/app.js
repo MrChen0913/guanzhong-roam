@@ -1,0 +1,4344 @@
+/* 关中漫游册 · 应用层（经典脚本，无构建依赖） */
+(function () {
+  'use strict';
+
+  var DATA = window.CARD_DATA;
+  var Core = window.RoamCore;
+  var mainEl = document.getElementById('main');
+
+  if (!DATA || !Core) {
+    if (mainEl) {
+      mainEl.innerHTML = '<div class="noscript-card"><h1>手帖没能展开</h1><p>核心脚本没有加载成功。请确认 assets/data.js 与 assets/core.js 与 index.html 在同一个文件夹里，然后刷新页面。</p></div>';
+    }
+    return;
+  }
+
+  var META = DATA.meta;
+  var ATTRACTIONS = DATA.attractions;
+  var CITIES = DATA.cities;
+  var ROUTES = DATA.routes;
+  var STORAGE_KEY = 'guanzhong-roam-v1';
+  var SCHEMA_VERSION = 1;
+  var CATEGORIES = ['自然山水', '历史人文', '博物馆', '演艺演出', '亲子乐园', '冰雪运动', '红色旅游', '休闲度假'];
+  var GRADES = ['5A', '4A', '3A', '2A', 'A'];
+  var ROUTE_NAMES = ['home', 'map', 'benefits', 'trips', 'me'];
+  var ROUTE_META = {
+    home: { label: '漫游总览', short: '总览', doc: '漫游总览' },
+    map: { label: '漫游地图', short: '地图', doc: '漫游地图' },
+    benefits: { label: '权益清单', short: '权益', doc: '权益清单' },
+    trips: { label: '行程手帖', short: '行程', doc: '行程手帖' },
+    me: { label: '我的行囊', short: '行囊', doc: '我的行囊' }
+  };
+  var STORAGE_WARNING = '浏览器禁用了本地存储，本次记录只在当前页面有效，刷新后会丢失。请关闭无痕模式，或允许本站保存数据后再使用。';
+  var MAP_STORAGE_KEY = 'guanzhong-roam-map-v1';
+  var COORDS = window.ROAM_COORDS || {};
+  var FILE_MAP_CONFIG = window.ROAM_MAP_CONFIG || null;
+  var AMAP_LOAD_TIMEOUT = 12000;
+
+  var ATTR_BY_ID = {};
+  var ROUTE_BY_ID = {};
+  ATTRACTIONS.forEach(function (a) { ATTR_BY_ID[a.id] = a; });
+  ROUTES.forEach(function (r) { ROUTE_BY_ID[r.id] = r; });
+
+  var esc = Core.escapeHTML;
+  var money = Core.money;
+  var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function $(selector, root) {
+    return (root || document).querySelector(selector);
+  }
+
+  function $all(selector, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(selector));
+  }
+
+  function icon(name, cls) {
+    return '<svg class="' + (cls || '') + '" aria-hidden="true" focusable="false"><use href="#i-' + name + '"></use></svg>';
+  }
+
+  function pad2(n) {
+    return n < 10 ? '0' + n : String(n);
+  }
+
+  function genId(prefix) {
+    return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+  }
+
+  function defaultFilters() {
+    return { query: '', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all' };
+  }
+
+  function signedMoney(n) {
+    var v = Core.round2(Number(n) || 0);
+    if (v > 0) return '+¥' + money(v);
+    if (v < 0) return '−¥' + money(Math.abs(v));
+    return '¥0';
+  }
+
+  function dateParts(iso) {
+    var d = Core.toDate(iso);
+    return {
+      year: d.getUTCFullYear(),
+      month: d.getUTCMonth() + 1,
+      day: d.getUTCDate(),
+      weekday: Core.weekdayCN(iso)
+    };
+  }
+
+  function monthDayCN(iso) {
+    var p = dateParts(iso);
+    return p.month + '月' + p.day + '日';
+  }
+
+  function nextSaturday(today) {
+    var dow = Core.toDate(today).getUTCDay();
+    var add = (6 - dow + 7) % 7;
+    if (add === 0) add = 7;
+    return Core.addDays(today, add);
+  }
+
+  // ————————————————————— 状态与本地存储 —————————————————————
+
+  var storageOk = true;
+  var memRaw = null;
+  var state;
+  var initNotice = '';
+
+  // 版本号与状态同一次写入 localStorage，避免“状态写回失败 / 标记已写”或“状态已写 / 标记失败”造成跳过迁移或二次平移。
+  function stateForStorage(st) {
+    var out = {};
+    for (var k in st) {
+      if (Object.prototype.hasOwnProperty.call(st, k)) out[k] = st[k];
+    }
+    out.catalogVersion = META.catalogVersion;
+    return JSON.stringify(out);
+  }
+
+  function migrationNotice(mig, prefix) {
+    if (!mig || (!mig.changed && !mig.droppedVisits && !mig.droppedPlans)) return '';
+    var text = (prefix || '') + '已按 ' + META.catalogVersion + ' 新目录迁移旧记录';
+    var drops = [];
+    if (mig.droppedVisits) drops.push(mig.droppedVisits + ' 条入园记录');
+    if (mig.droppedPlans) drops.push(mig.droppedPlans + ' 条行程');
+    if (drops.length) text += '；平利桃花溪已不在新签约名单，移除 ' + drops.join('、');
+    return text + '。';
+  }
+
+  function loadInitialState() {
+    var raw = null;
+    try {
+      raw = window.localStorage.getItem(STORAGE_KEY);
+    } catch (e) {
+      storageOk = false;
+      raw = memRaw;
+    }
+    if (raw == null) {
+      state = Core.emptyState(META.cardPrice);
+      if (!storageOk) initNotice = STORAGE_WARNING;
+      return;
+    }
+    var mig = null;
+    var droppedLocations = false;
+    try {
+      var parsed = JSON.parse(raw);
+      var isLegacy = !parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.catalogVersion !== META.catalogVersion;
+      if (isLegacy) {
+        mig = Core.migrateLegacyState(parsed, DATA.legacyIdMap || null);
+        parsed = mig.state;
+      }
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        var sanitized = Core.sanitizeStoredLocations(parsed);
+        parsed = sanitized.state;
+        droppedLocations = sanitized.dropped;
+      }
+      var res = Core.validateImport(JSON.stringify({ schemaVersion: SCHEMA_VERSION, state: parsed }), ATTRACTIONS);
+      if (res.ok) {
+        state = res.state;
+        if ((isLegacy || droppedLocations) && storageOk) {
+          // 只有写回成功才落盘版本；失败时 storageOk 置 false，旧原始数据保持不变，下次启动重新迁移一次。
+          writeStorage(stateForStorage(state));
+        }
+        initNotice = migrationNotice(mig, '') + (droppedLocations ? '本机保存的位置信息无效，已忽略位置；其余记录保持不变。' : '');
+      } else {
+        state = Core.emptyState(META.cardPrice);
+        initNotice = '读取本地记录时遇到问题（' + res.error + '），当前已回到初始状态；下一次保存会覆盖旧数据。';
+      }
+    } catch (e2) {
+      state = Core.emptyState(META.cardPrice);
+      initNotice = '本地记录不是有效的 JSON，当前已回到初始状态；下一次保存会覆盖旧数据。';
+    }
+    if (!storageOk) initNotice = STORAGE_WARNING;
+  }
+
+  function writeStorage(raw) {
+    if (storageOk) {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, raw);
+        return true;
+      } catch (e) {
+        storageOk = false;
+      }
+    }
+    memRaw = raw;
+    return false;
+  }
+
+  function saveState() {
+    var ok = writeStorage(stateForStorage(state));
+    if (!ok) {
+      renderBanner();
+      return false;
+    }
+    if (ui.storageNotice && storageOk) {
+      ui.storageNotice = '';
+    }
+    renderBanner();
+    return true;
+  }
+
+  var ui = {
+    sheet: null,
+    planDraft: null,
+    routeDraft: null,
+    filters: defaultFilters(),
+    highlightPlan: null,
+    storageNotice: initNotice,
+    importMessage: null,
+    lastFocused: null,
+    currentRoute: 'home',
+    pendingRouteOpts: null,
+    mapView: { mode: 'benefits', city: '全部', status: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, pickNotice: '' }
+  };
+
+  // ————————————————————— 查询辅助 —————————————————————
+
+  function getCardInfo(today) {
+    today = today || Core.todayISO();
+    var act = state.activationDate;
+    if (act && !Core.isValidISO(act)) act = null;
+    var status = Core.cardStatus(act, today);
+    var exp = act ? Core.expiryDate(act) : null;
+    var remaining = Core.daysRemaining(act, today);
+    var label = '未激活';
+    var line = '未设置激活日，去「我的行囊」填上后开始计算 365 天有效期';
+    var shortLine = '激活后 365 天';
+    if (act && status === 'unactivated') {
+      var wait = Core.diffDays(today, act);
+      label = '待激活';
+      line = '将于 ' + act + ' 激活（还有 ' + wait + ' 天）';
+      shortLine = '待激活';
+    } else if (status === 'active') {
+      label = '生效中';
+      line = '生效中 · 至 ' + exp + ' · 剩余 ' + remaining + ' 天';
+      shortLine = '剩余 ' + remaining + ' 天';
+    } else if (status === 'expired') {
+      label = '已到期';
+      line = '已到期 · 到期日为 ' + exp;
+      shortLine = '已到期';
+    }
+    return {
+      status: status,
+      label: label,
+      line: line,
+      shortLine: shortLine,
+      activationDate: act,
+      expiryDate: exp,
+      remaining: remaining
+    };
+  }
+
+  function findPlan(planId) {
+    for (var i = 0; i < state.plans.length; i += 1) {
+      if (state.plans[i].id === planId) return state.plans[i];
+    }
+    return null;
+  }
+
+  function findVisit(visitId) {
+    for (var i = 0; i < state.visits.length; i += 1) {
+      if (state.visits[i].id === visitId) return state.visits[i];
+    }
+    return null;
+  }
+
+  function summarizePlans() {
+    var today = Core.todayISO();
+    var entries = [];
+    state.plans.forEach(function (plan) {
+      try {
+        entries.push({ plan: plan, summary: Core.getPlanSummary(plan, ATTRACTIONS, today, state) });
+      } catch (e) {
+        // 损坏的行程（正常不会出现）直接跳过，不影响其余手帖
+      }
+    });
+    var future = entries.filter(function (e) { return !e.summary.isPast; }).sort(function (a, b) {
+      return a.plan.date.localeCompare(b.plan.date) ||
+        String(a.plan.createdAt || '').localeCompare(String(b.plan.createdAt || '')) ||
+        String(a.plan.id).localeCompare(String(b.plan.id));
+    });
+    var past = entries.filter(function (e) { return e.summary.isPast; }).sort(function (a, b) {
+      return b.plan.date.localeCompare(a.plan.date) ||
+        String(b.plan.createdAt || '').localeCompare(String(a.plan.createdAt || ''));
+    });
+    return { future: future, past: past, all: future.concat(past) };
+  }
+
+  function sortedVisits() {
+    return state.visits.slice().sort(function (a, b) {
+      return b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id));
+    });
+  }
+
+  function visitsFor(attractionId) {
+    return state.visits.filter(function (v) { return v.attractionId === attractionId; }).sort(function (a, b) {
+      return b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id));
+    });
+  }
+
+  function reservedText(attraction) {
+    return attraction.reservationDays > 0 ? '需提前 ' + attraction.reservationDays + ' 天预约' : '当天可约';
+  }
+
+  function limitShort(attraction) {
+    return attraction.cardPrice > 0 ? '补贴票 · 限 ' + attraction.limit + ' 次' : '限 ' + attraction.limit + ' 次';
+  }
+
+  function benefitLabel(attraction) {
+    return attraction.cardPrice === 0 ? '免费' : '卡内 ¥' + money(attraction.cardPrice);
+  }
+
+  function dotsHTML(attraction, usage, large) {
+    var html = '<span class="quota-dots' + (large ? ' quota-dots--lg' : '') + '" aria-hidden="true">';
+    var used = Math.min(usage.used, attraction.limit);
+    for (var i = 0; i < attraction.limit; i += 1) {
+      html += '<i class="' + (i < used ? 'dot-used' : 'dot-left') + '"></i>';
+    }
+    return html + '</span>';
+  }
+
+  function usageInlineHTML(attraction, usage) {
+    var text;
+    var cls = '';
+    if (usage.exhausted) {
+      text = '已用完';
+      cls = ' is-exhausted';
+    } else if (usage.used === 0) {
+      text = '未用';
+      cls = ' is-unused';
+    } else {
+      text = '剩 ' + usage.remaining + ' / ' + usage.limit;
+    }
+    return dotsHTML(attraction, usage, false) + '<span class="usage-text' + cls + '">' + text + '</span>';
+  }
+
+  function countdownText(summary) {
+    if (summary.isPast) return '已结束';
+    if (summary.daysUntil === 0) return '今天出发';
+    if (summary.daysUntil === 1) return '明天出发';
+    return '还有 ' + summary.daysUntil + ' 天';
+  }
+
+  function reservationBadge(item) {
+    var r = item.reservation;
+    if (r.status === 'none') {
+      return { cls: 'none', label: '已结束', detail: '行程日期已过' };
+    }
+    if (r.status === 'late') {
+      return { cls: 'late', label: '已来不及', detail: r.text };
+    }
+    if (r.text === '今天最晚预约') {
+      return { cls: 'urgent', label: '今天必须约', detail: '今天是预约截止日' };
+    }
+    if (r.text === '可约当天') {
+      return { cls: 'ok', label: '来得及', detail: '当天可约' };
+    }
+    return { cls: 'ok', label: '来得及', detail: r.text };
+  }
+
+  function routeStats(route) {
+    var ids = [];
+    route.days.forEach(function (d) { ids = ids.concat(d.itemIds); });
+    var gate = 0;
+    var card = 0;
+    var exhausted = 0;
+    ids.forEach(function (id) {
+      var a = ATTR_BY_ID[id];
+      if (!a) return;
+      gate += a.gatePrice;
+      card += a.cardPrice;
+      if (Core.usageOf(a, state.visits).exhausted) exhausted += 1;
+    });
+    return { ids: ids, gate: Core.round2(gate), card: Core.round2(card), save: Core.round2(gate - card), exhausted: exhausted };
+  }
+
+  // ————————————————————— 导航与页面级重绘 —————————————————————
+
+  function routeFromHash() {
+    var name = String(location.hash || '').replace(/^#\/?/, '').split('?')[0];
+    return ROUTE_NAMES.indexOf(name) !== -1 ? name : 'home';
+  }
+
+  function updateNav() {
+    $all('.nav-item[data-nav], .tab-item[data-nav]').forEach(function (btn) {
+      var active = btn.getAttribute('data-nav') === ui.currentRoute;
+      btn.classList.toggle('is-active', active);
+      if (active) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+    });
+    var label = $('#mobile-page-label');
+    if (label) label.textContent = ROUTE_META[ui.currentRoute].short;
+  }
+
+  function scrollToTop() {
+    try {
+      window.scrollTo(0, 0);
+    } catch (e) {
+      // 忽略旧浏览器滚动异常
+    }
+  }
+
+  function applyRoute(name, opts) {
+    if (ROUTE_NAMES.indexOf(name) === -1) name = 'home';
+    var prevRoute = ui.currentRoute;
+    if (prevRoute === 'map' && name !== 'map') teardownMapPage();
+    ui.currentRoute = name;
+    document.body.classList.toggle('is-map-route', name === 'map');
+    opts = opts || {};
+    if (opts.city) {
+      ui.filters = defaultFilters();
+      ui.filters.city = opts.city;
+    }
+    if (opts.planId) ui.highlightPlan = opts.planId;
+    updateNav();
+    render();
+    if (name !== 'map') scrollToTop();
+    document.title = ROUTE_META[name].doc + ' · 关中漫游册';
+    if (opts.focus === 'activation') {
+      window.setTimeout(function () {
+        var target = $('#settings-activation');
+        if (target) {
+          target.focus();
+          if (target.scrollIntoView) target.scrollIntoView({ block: 'center' });
+        }
+      }, 50);
+    } else if (opts.focus === 'map-settings') {
+      window.setTimeout(function () {
+        var target = $('#map-key');
+        if (target) {
+          try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); }
+          if (target.scrollIntoView) {
+            try { target.scrollIntoView({ block: 'center' }); } catch (e2) { /* ignore */ }
+          }
+        }
+      }, 50);
+    } else if (opts.focus === 'search') {
+      window.setTimeout(function () {
+        var target = $('#benefit-search');
+        if (target) target.focus();
+      }, 50);
+    }
+    if (ui.highlightPlan) {
+      window.setTimeout(scrollToHighlightedPlan, 70);
+    }
+  }
+
+  function navigate(name, opts) {
+    if (ROUTE_NAMES.indexOf(name) === -1) name = 'home';
+    if (opts) ui.pendingRouteOpts = opts;
+    var target = '#/' + name;
+    if (location.hash === target) {
+      var pending = ui.pendingRouteOpts;
+      ui.pendingRouteOpts = null;
+      applyRoute(name, pending);
+    } else {
+      location.hash = target;
+    }
+  }
+
+  function render() {
+    if (!mainEl) return;
+    if (ui.currentRoute === 'home') mainEl.innerHTML = renderHome();
+    else if (ui.currentRoute === 'map') {
+      if (!mapCtl.mounted) {
+        mainEl.innerHTML = renderMapPage();
+        mapCtl.mounted = true;
+        initMapPage();
+      } else {
+        syncMapPage({ fit: false });
+      }
+    }
+    else if (ui.currentRoute === 'benefits') mainEl.innerHTML = renderBenefits();
+    else if (ui.currentRoute === 'trips') mainEl.innerHTML = renderTrips();
+    else mainEl.innerHTML = renderMe();
+    updateChrome();
+  }
+
+  function refreshAll() {
+    render();
+  }
+
+  function updateChrome() {
+    var stats = Core.getStats(ATTRACTIONS, state.visits, state.cardPrice);
+    var info = getCardInfo();
+    var pass = $('#spine-status');
+    if (pass) {
+      var headline = stats.totalVisits === 0 ? '尚未启程' : '已省 ¥' + money(stats.totalSaved);
+      pass.innerHTML =
+        '<div class="spine-pass-row"><span>' + esc(headline) + '</span><strong>' + stats.recoveryPct + '%</strong></div>' +
+        '<div class="spine-pass-bar"><i style="width:' + Math.min(100, stats.recoveryPct) + '%"></i></div>' +
+        '<p>' + esc(info.label) + (info.remaining != null ? ' · 剩 ' + info.remaining + ' 天' : '') + '</p>';
+    }
+    updateNav();
+    renderBanner();
+  }
+
+  function renderBanner() {
+    var el = $('#app-banner');
+    if (!el) return;
+    var msg = '';
+    if (!storageOk) msg = STORAGE_WARNING;
+    else if (ui.storageNotice) msg = ui.storageNotice;
+    if (msg) {
+      el.textContent = msg;
+      el.hidden = false;
+    } else {
+      el.textContent = '';
+      el.hidden = true;
+    }
+  }
+
+  // ————————————————————— 总览页 —————————————————————————
+
+  function heroArtHTML() {
+    return (
+      '<svg class="hero-art" viewBox="0 0 700 430" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" focusable="false">' +
+        '<defs>' +
+          '<linearGradient id="hero-sun" x1="0" y1="0" x2="0" y2="1">' +
+            '<stop offset="0" stop-color="#F1D28A"/><stop offset="1" stop-color="#C68B2C"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="hero-mist" x1="0" y1="0" x2="1" y2="0">' +
+            '<stop offset="0" stop-color="#F4ECDC" stop-opacity="0"/>' +
+            '<stop offset="0.5" stop-color="#F4ECDC" stop-opacity="0.18"/>' +
+            '<stop offset="1" stop-color="#F4ECDC" stop-opacity="0"/>' +
+          '</linearGradient>' +
+        '</defs>' +
+        '<circle cx="512" cy="124" r="82" fill="none" stroke="#D8A33E" stroke-opacity="0.28" stroke-width="1"/>' +
+        '<circle cx="512" cy="124" r="62" fill="url(#hero-sun)" opacity="0.94"/>' +
+        '<g class="hero-birds" fill="none" stroke="#EBC97F" stroke-width="2" stroke-linecap="round" opacity="0.78">' +
+          '<path d="M332 108c6-7 11-7 17 0 6-7 11-7 17 0"/>' +
+          '<path d="M382 86c4-5 8-5 12 0 4-5 8-5 12 0"/>' +
+          '<path d="M298 142c3-4 6-4 9 0 3-4 6-4 9 0"/>' +
+        '</g>' +
+        '<path d="M0 330 84 262l58 26 80-82 66 52 66-36 62 58 92-54 76 46 116-44v232H0Z" fill="#1C4A41" opacity="0.72"/>' +
+        '<path d="M0 363l72-48 68 20 72-62 72 52 66-32 84 52 74-34 86 42 106-42v111H0Z" fill="#123A33"/>' +
+        '<path d="M84 262l58 26 32-32M342 222l62 58 56-32M540 270l76 46" fill="none" stroke="#D8A33E" stroke-opacity="0.36" stroke-width="1.5" stroke-linecap="round"/>' +
+        '<rect x="0" y="296" width="700" height="26" fill="url(#hero-mist)"/>' +
+        '<g class="hero-pavilion" fill="none" stroke="#EBC97F" stroke-linejoin="round" stroke-linecap="round">' +
+          '<path d="M520 318h112M534 318v40M618 318v40M528 358h96" stroke-width="2" opacity="0.9"/>' +
+          '<path d="M548 318v-24M604 318v-24M540 294h72" stroke-width="1.8" opacity="0.85"/>' +
+          '<path d="M510 272c20 8 34 14 48 22h72c14-8 28-14 48-22-20 2-38-6-52-18h-64c-14 12-32 20-52 18Z" fill="#0D2A24" stroke-width="2.2"/>' +
+          '<path d="M558 250c2-8 8-12 16-16h10c8 4 14 8 16 16" stroke-width="2"/>' +
+          '<path d="M584 232v-12M578 226h12" stroke-width="1.8"/>' +
+          '<path d="M544 294v24M608 294v24M556 294v24M596 294v24" stroke-width="1.4" opacity="0.7"/>' +
+        '</g>' +
+        '<path d="M0 397l78-32 88 18 80-42 84 38 82-18 86 34 96-24 106 32v37H0Z" fill="#0A2520"/>' +
+        '<path d="M0 430h700" stroke="#D8A33E" stroke-opacity="0.35" stroke-width="1"/>' +
+      '</svg>'
+    );
+  }
+
+  function inviteArtHTML() {
+    return (
+      '<svg class="invite-art" viewBox="0 0 360 62" preserveAspectRatio="none" aria-hidden="true" focusable="false">' +
+        '<path d="M0 56 48 34l34 12 48-26 44 22 42-16 48 26 46-18 50 22v6H0Z" fill="currentColor" opacity="0.2"/>' +
+        '<path d="M0 56 48 34l34 12 48-26 44 22 42-16 48 26 46-18 50 22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<circle cx="276" cy="16" r="9" fill="#D8A33E" opacity="0.8"/>' +
+      '</svg>'
+    );
+  }
+
+  function ticketHTML(stats, info) {
+    var pct = stats.recoveryPct;
+    var ringPct = Math.min(100, pct);
+    var circumference = 351.86;
+    var offset = circumference * (1 - ringPct / 100);
+    var recovered = stats.totalSaved >= state.cardPrice && stats.totalSaved > 0;
+    var remainingToBreakEven = Math.max(0, Core.round2(state.cardPrice - stats.totalSaved));
+    var title = state.nickname ? esc(state.nickname) + '的漫游手帖' : '持卡人的漫游手帖';
+    var no = 'NO. ' + esc(META.edition) + ' · ' + ('000' + stats.totalVisits).slice(-3);
+
+    var expiryMain = '待激活';
+    var expirySmall = '激活后 365 天有效';
+    if (info.activationDate) {
+      expiryMain = monthDayCN(info.expiryDate) + ' 到期';
+      if (info.status === 'active') expirySmall = info.expiryDate + ' · 剩 ' + info.remaining + ' 天';
+      else if (info.status === 'expired') expirySmall = info.expiryDate + ' · 已到期';
+      else expirySmall = info.activationDate + ' 激活';
+    }
+
+    var netCls = stats.netGain > 0 ? ' is-positive' : (stats.netGain < 0 ? ' is-negative' : '');
+    var stubLine = stats.totalVisits === 0
+      ? '还没有入园记录'
+      : (recovered ? '已回本，继续漫游' : '再省 ¥' + money(remainingToBreakEven) + ' 回本');
+    var stubSub = '累计省 ¥' + money(stats.totalSaved) + ' / 卡价 ¥' + money(state.cardPrice);
+
+    return (
+      '<section class="ticket" aria-label="通关文牒 · 回本票根">' +
+        '<div class="ticket-main">' +
+          '<div class="ticket-head">' +
+            '<div>' +
+              '<div class="ticket-kicker">通关文牒 · 回本票根</div>' +
+              '<h2 class="ticket-title">' + title + '</h2>' +
+            '</div>' +
+            '<span class="ticket-no" aria-hidden="true">' + no + '</span>' +
+          '</div>' +
+          '<div class="ticket-stats">' +
+            '<div class="ticket-stat"><span>累计省下</span><strong>¥' + money(stats.totalSaved) + '</strong><small>门市 ¥' + money(stats.totalGate) + ' · 卡内 ¥' + money(stats.totalCardPaid) + '</small></div>' +
+            '<div class="ticket-stat"><span>净收益</span><strong class="' + netCls.trim() + '">' + signedMoney(stats.netGain) + '</strong><small>已扣卡价 ¥' + money(state.cardPrice) + '</small></div>' +
+            '<div class="ticket-stat"><span>已打卡</span><strong>' + stats.totalVisits + '<em> 次</em></strong><small>走过 ' + stats.visitedUnique + ' 处 · 补贴票 ' + stats.paidVisits + ' 次</small></div>' +
+            '<div class="ticket-stat"><span>有效期</span><strong class="ticket-stat-date">' + esc(expiryMain) + '</strong><small>' + esc(expirySmall) + '</small></div>' +
+          '</div>' +
+          '<div class="ticket-foot">' +
+            '<div class="ticket-status">' +
+              '<i class="status-dot status-dot--' + info.status + '"></i>' +
+              '<span>' + esc(info.line) + '</span>' +
+              '<button class="link-btn" type="button" data-action="go-settings">' + (info.activationDate ? '修改' : '设置激活日') + '</button>' +
+            '</div>' +
+            '<div class="ticket-barcode" aria-hidden="true"></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="ticket-stub">' +
+          '<div class="ring-wrap" role="img" aria-label="回本进度 ' + pct + '%">' +
+            '<svg viewBox="0 0 140 140" aria-hidden="true" focusable="false">' +
+              '<circle class="ring-track" cx="70" cy="70" r="56"></circle>' +
+              '<circle class="ring-fill" cx="70" cy="70" r="56" stroke-dasharray="' + circumference.toFixed(2) + '" stroke-dashoffset="' + offset.toFixed(2) + '"></circle>' +
+            '</svg>' +
+            '<div class="ring-center"><strong>' + pct + '%</strong><span>回本进度</span></div>' +
+          '</div>' +
+          '<div class="stub-line">' + esc(stubLine) + '</div>' +
+          '<div class="stub-sub">' + esc(stubSub) + '</div>' +
+        '</div>' +
+        (recovered ? '<div class="ticket-stamp" aria-hidden="true">已回本</div>' : '') +
+      '</section>'
+    );
+  }
+
+  function nextPlanHTML(entries) {
+    if (!entries.future.length) {
+      return (
+        '<div class="invite-box">' +
+          inviteArtHTML() +
+          '<h3>下一程，还没落笔</h3>' +
+          '<p>从 8 条灵感路线里挑一条，或者按城市与偏好自己选三处。把日期写进手帖，预约截止日会倒着提醒你。</p>' +
+          '<button class="btn btn--primary" type="button" data-action="new-plan">' + icon('plus') + '新建行程</button>' +
+        '</div>'
+      );
+    }
+    var entry = entries.future[0];
+    var plan = entry.plan;
+    var summary = entry.summary;
+    var parts = dateParts(plan.date);
+    var cities = [];
+    summary.items.forEach(function (it) {
+      if (cities.indexOf(it.attraction.city) === -1) cities.push(it.attraction.city);
+    });
+    var names = summary.items.map(function (it) { return it.attraction.shortName || it.attraction.name; }).join(' → ');
+    var warns = [];
+    if (summary.items.some(function (it) { return it.reservation.status === 'late'; })) warns.push('有景点已过预约截止日');
+    if (summary.items.some(function (it) { return it.quotaWarning; })) warns.push('有景点可用次数已用完');
+    if (summary.items.some(function (it) { return it.expiredWarning; })) warns.push('行程日超出卡片有效期');
+    return (
+      '<div class="next-card">' +
+        '<div class="next-date"><span>' + parts.month + ' 月</span><strong>' + parts.day + '</strong><span>' + esc(parts.weekday) + '</span></div>' +
+        '<div class="next-info">' +
+          '<span class="countdown-chip">' + countdownText(summary) + '</span>' +
+          '<h3>' + esc(plan.title) + '</h3>' +
+          '<p class="next-stops">' + esc(names) + '</p>' +
+          '<div class="next-meta">' +
+            '<span>' + esc(cities.join(' · ')) + '</span>' +
+            '<span>' + summary.stopCount + ' 处景点</span>' +
+            '<span>预计省下 ¥' + money(summary.totalSave) + '</span>' +
+            '<span>卡内补差 ¥' + money(summary.totalCardCost) + '</span>' +
+          '</div>' +
+          (warns.length ? '<p class="inline-warn">' + esc(warns.join('；')) + '</p>' : '') +
+        '</div>' +
+        '<button class="btn btn--ghost next-open" type="button" data-action="go-plan" data-plan-id="' + esc(plan.id) + '">' + icon('arrow') + '查看行程</button>' +
+      '</div>'
+    );
+  }
+
+  function renderHome() {
+    var today = Core.todayISO();
+    var stats = Core.getStats(ATTRACTIONS, state.visits, state.cardPrice);
+    var info = getCardInfo(today);
+    var entries = summarizePlans();
+
+    var picks = ATTRACTIONS.filter(function (a) {
+      if (a.cardPrice !== 0) return false;
+      return !Core.usageOf(a, state.visits).exhausted;
+    }).sort(function (a, b) {
+      var sa = (Core.usageOf(a, state.visits).remaining || 0) * a.gatePrice;
+      var sb = (Core.usageOf(b, state.visits).remaining || 0) * b.gatePrice;
+      return (sb - sa) || (b.gatePrice - a.gatePrice) || (a.id - b.id);
+    }).slice(0, 3);
+
+    var picksHTML = '';
+    if (picks.length) {
+      picksHTML = '<div class="pick-list">';
+      picks.forEach(function (a, idx) {
+        var u = Core.usageOf(a, state.visits);
+        picksHTML +=
+          '<button class="pick-row" type="button" data-action="open-attraction" data-id="' + a.id + '">' +
+            '<span class="pick-index" aria-hidden="true">' + (idx + 1) + '</span>' +
+            '<span class="pick-main">' +
+              '<strong>' + esc(a.name) + '</strong>' +
+              '<small>' + esc(a.city + ' · ' + a.area + ' · ' + limitShort(a)) + '</small>' +
+            '</span>' +
+            '<span class="pick-value"><strong>+¥' + money(a.gatePrice - a.cardPrice) + '</strong><small>还剩 ' + (u.remaining || 0) + ' 次</small></span>' +
+            icon('arrow') +
+          '</button>';
+      });
+      picksHTML += '</div>';
+    } else {
+      picksHTML = '<div class="empty-state empty-state--soft"><p>所有免费权益都已经打过卡了，翻翻补贴票，或者去「我的行囊」回顾这一年的足迹。</p><button class="btn btn--ghost" type="button" data-action="go-benefits">去权益清单</button></div>';
+    }
+
+    var cityHTML = '<div class="city-grid">';
+    CITIES.forEach(function (c, idx) {
+      var list = ATTRACTIONS.filter(function (a) { return a.city === c.name; });
+      var used = 0;
+      list.forEach(function (a) { if (Core.usageOf(a, state.visits).used > 0) used += 1; });
+      cityHTML +=
+        '<button class="city-tab" type="button" data-action="open-city" data-city="' + esc(c.name) + '">' +
+          '<span class="city-index">第 ' + ('0' + (idx + 1)).slice(-2) + ' 册</span>' +
+          '<span class="city-name">' + esc(c.name) + '</span>' +
+          '<span class="city-count">' + list.length + ' 项权益' + (used ? ' · 已用 ' + used : '') + '</span>' +
+          '<span class="city-note">' + esc(c.note) + '</span>' +
+          icon('arrow', 'city-go') +
+        '</button>';
+    });
+    cityHTML += '</div>';
+
+    return (
+      '<div class="home-page">' +
+        '<section class="hero" aria-labelledby="hero-title">' +
+          '<div class="hero-frame" aria-hidden="true"></div>' +
+          heroArtHTML() +
+          '<div class="hero-copy">' +
+            '<p class="hero-kicker">西安旅游集团 · 2027 版关中平原主题卡</p>' +
+            '<h1 class="hero-title" id="hero-title">关中漫游册</h1>' +
+            '<p class="hero-sub">一卷摊开的关中山河手帖：哪项权益还没用、这张卡回本了没有、下个周末往哪里走，都替你记在这一页。</p>' +
+            '<div class="hero-facts">' +
+              '<span><strong>' + ATTRACTIONS.length + '</strong>项签约权益</span>' +
+              '<span><strong>10</strong>座城市</span>' +
+              '<span><strong>365</strong>天有效期</span>' +
+            '</div>' +
+            '<div class="hero-actions">' +
+              '<button class="btn btn--gold" type="button" data-action="go-search">' + icon('search') + '翻权益清单</button>' +
+              '<button class="btn btn--ghost-light" type="button" data-action="open-first-pick">' + icon('stamp') + '记下今天这一笔</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="hero-vertical" aria-hidden="true">一卷山河 · 半部关中</div>' +
+        '</section>' +
+        ticketHTML(stats, info) +
+        '<div class="home-grid">' +
+          '<section class="folio" aria-labelledby="next-title">' +
+            '<div class="section-head">' +
+              '<div><h2 class="section-title" id="next-title">下一程</h2><p class="section-sub">最近的未来行程，预约截止日已按日期倒推。</p></div>' +
+              '<button class="link-btn" type="button" data-action="go-trips">全部行程</button>' +
+            '</div>' +
+            nextPlanHTML(entries) +
+          '</section>' +
+          '<section class="folio picks" aria-labelledby="picks-title">' +
+            '<div class="section-head">' +
+              '<div><h2 class="section-title" id="picks-title">高价值待打卡</h2><p class="section-sub">还没用尽的免费权益，按「剩余次数 × 门市价」挑出前三。</p></div>' +
+              '<button class="link-btn" type="button" data-action="go-search">去清单</button>' +
+            '</div>' +
+            picksHTML +
+          '</section>' +
+        '</div>' +
+        '<section class="city-shelf" aria-labelledby="city-title">' +
+          '<div class="section-head">' +
+            '<div><h2 class="section-title" id="city-title">十城翻册</h2><p class="section-sub">从长安出发，沿渭河、黄河与汉水，一城一册。</p></div>' +
+            '<span class="section-note">点城市名，直接翻到该城权益</span>' +
+          '</div>' +
+          cityHTML +
+        '</section>' +
+        '<div class="scope-strip">' +
+          icon('info') +
+          '<p><strong>先说清楚：</strong>本册不是官方应用，不提供购卡、预约或核销。目录按最新签约资源整理为 ' + ATTRACTIONS.length + ' 项；一切景区名单、价格、次数、预约及节假日规则，以「畅游西安 / 陕西旅游年票」官方小程序实时展示为准。</p>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  // ————————————————————— 权益清单 ——————————————————————————
+
+  function hasActiveFilters() {
+    var f = ui.filters;
+    return !!(String(f.query || '').trim() || f.city !== '全部' || f.grade !== '全部' || f.category !== '全部' || f.benefit !== 'all' || f.status !== 'all');
+  }
+
+  function renderBenefitResults() {
+    var today = Core.todayISO();
+    var filtered = Core.filterAttractions(ATTRACTIONS, ui.filters, state.visits);
+    var stats = Core.getStats(ATTRACTIONS, state.visits, state.cardPrice);
+    var waitingFree = 0;
+    filtered.forEach(function (a) {
+      if (a.cardPrice === 0) {
+        var u = Core.usageOf(a, state.visits);
+        waitingFree += (u.remaining || 0) * a.gatePrice;
+      }
+    });
+    waitingFree = Core.round2(waitingFree);
+
+    var html =
+      '<div class="filter-bar">' +
+        '<div class="filter-summary">' +
+          '<span>筛出 <strong>' + filtered.length + '</strong> 项</span>' +
+          '<span class="sep" aria-hidden="true">·</span>' +
+          '<span>其中待用免费价值 <strong>¥' + money(waitingFree) + '</strong></span>' +
+          '<span class="sep" aria-hidden="true">·</span>' +
+          '<span class="filter-count">已记录 ' + stats.totalVisits + ' 次</span>' +
+        '</div>' +
+        (hasActiveFilters()
+          ? '<button class="link-btn" type="button" data-action="clear-filters">清空筛选</button>'
+          : '<span class="muted-line">全册 ' + ATTRACTIONS.length + ' 项 · 10 城</span>') +
+      '</div>';
+
+    if (!filtered.length) {
+      html +=
+        '<div class="empty-state empty-state--ledger">' +
+          '<span class="empty-seal" aria-hidden="true">无</span>' +
+          '<h3>没有符合条件的权益</h3>' +
+          '<p>换个关键词，或者放宽城市、等级、类别与状态筛选。搜索支持名称、别名、区域和标签，多个词用空格分开。</p>' +
+          '<button class="btn btn--primary" type="button" data-action="clear-filters">清空全部筛选</button>' +
+        '</div>';
+      return html;
+    }
+
+    html +=
+      '<div class="ledger-head" aria-hidden="true">' +
+        '<span>权益 / 景点</span><span>卡内权益</span><span>使用进度</span><span>参考门票</span><span></span>' +
+      '</div>' +
+      '<div class="ledger" role="list">';
+
+    filtered.forEach(function (a) {
+      var u = Core.usageOf(a, state.visits);
+      var save = Core.round2(a.gatePrice - a.cardPrice);
+      var free = a.cardPrice === 0;
+      var tags = (a.tags || []).slice(0, 3).join(' · ');
+      var meta = a.city + ' · ' + a.area + ' · ' + a.category;
+      var usageText;
+      if (u.exhausted) {
+        usageText = '次数已用完';
+      } else if (u.used === 0) {
+        usageText = '未使用';
+      } else {
+        usageText = '已用 ' + u.used + ' / ' + u.limit + ' 次';
+      }
+      var usageCls = 'usage-text' + (u.exhausted ? ' is-exhausted' : (u.used === 0 ? ' is-unused' : ''));
+      var season = seasonInfoFor(a);
+      var rowCls = 'ledger-row' + (season.highlight ? ' is-season' : '');
+
+      html +=
+        '<button class="' + rowCls + '" type="button" role="listitem" data-action="open-attraction" data-id="' + a.id + '">' +
+          '<span class="lr-main">' +
+            '<span class="lr-name">' +
+              '<strong>' + esc(a.name) + '</strong>' +
+              (a.grade && a.grade !== '—' ? '<span class="grade-badge">' + esc(a.grade) + '</span>' : '') +
+            '</span>' +
+            '<span class="lr-meta"><span>' + esc(a.city) + '</span><span>' + esc(a.area) + '</span><span>' + esc(a.category) + '</span></span>' +
+            (tags ? '<span class="lr-tags">' + esc(tags) + '</span>' : '') +
+            '<span class="lr-season' + (season.highlight ? ' is-season' : '') + '"><span>推荐游玩：' + esc(season.text) + '</span>' + (season.highlight ? ' <span class="season-flag">当季推荐</span>' : '') + '</span>' +
+            '<span class="lr-rule">使用规则：' + esc(a.rule) + '</span>' +
+          '</span>' +
+          '<span class="lr-benefit">' +
+            (free
+              ? '<span class="pay-tag pay-tag--free">免费权益</span><span class="lr-sub">限 ' + a.limit + ' 次</span>'
+              : '<span class="pay-tag pay-tag--discount">卡内 ¥' + money(a.cardPrice) + '</span><span class="lr-sub">补贴票 · 限 ' + a.limit + ' 次</span>') +
+          '</span>' +
+          '<span class="lr-usage">' +
+            dotsHTML(a, u, false) +
+            '<span class="' + usageCls + '">' + usageText + '</span>' +
+          '</span>' +
+          '<span class="lr-price"><strong>¥' + money(a.gatePrice) + '</strong><small>单次省 ¥' + money(save) + '</small></span>' +
+          '<span class="lr-go" aria-hidden="true">' + icon('arrow') + '</span>' +
+        '</button>';
+    });
+
+    html += '</div>';
+    return html;
+  }
+
+  function syncBenefitResults() {
+    var box = $('#benefit-results');
+    if (!box) {
+      render();
+      return;
+    }
+    box.innerHTML = renderBenefitResults();
+  }
+
+  function renderBenefits() {
+    var f = ui.filters;
+    var cityOpts = '<option value="全部"' + (f.city === '全部' ? ' selected' : '') + '>全部城市</option>';
+    CITIES.forEach(function (c) {
+      cityOpts += '<option value="' + esc(c.name) + '"' + (f.city === c.name ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+    });
+    var gradeOpts = '<option value="全部"' + (f.grade === '全部' ? ' selected' : '') + '>全部等级</option>';
+    GRADES.forEach(function (g) {
+      gradeOpts += '<option value="' + g + '"' + (f.grade === g ? ' selected' : '') + '>' + g + ' 景区</option>';
+    });
+    var catOpts = '<option value="全部"' + (f.category === '全部' ? ' selected' : '') + '>全部类别</option>';
+    CATEGORIES.forEach(function (c) {
+      catOpts += '<option value="' + esc(c) + '"' + (f.category === c ? ' selected' : '') + '>' + esc(c) + '</option>';
+    });
+    var benefitOpts =
+      '<option value="all"' + (f.benefit === 'all' ? ' selected' : '') + '>全部权益</option>' +
+      '<option value="free"' + (f.benefit === 'free' ? ' selected' : '') + '>免费权益</option>' +
+      '<option value="discount"' + (f.benefit === 'discount' ? ' selected' : '') + '>补贴票（卡内补差）</option>';
+    var statusOpts =
+      '<option value="all"' + (f.status === 'all' ? ' selected' : '') + '>全部状态</option>' +
+      '<option value="unused"' + (f.status === 'unused' ? ' selected' : '') + '>未使用</option>' +
+      '<option value="available"' + (f.status === 'available' ? ' selected' : '') + '>仍可用</option>' +
+      '<option value="exhausted"' + (f.status === 'exhausted' ? ' selected' : '') + '>次数已用完</option>' +
+      '<option value="visited"' + (f.status === 'visited' ? ' selected' : '') + '>已打卡</option>';
+
+    return (
+      '<div class="page">' +
+        '<header class="page-head">' +
+          '<div class="page-head-copy">' +
+            '<h1 class="page-title"><span class="title-seal" aria-hidden="true">册</span>权益清单</h1>' +
+            '<p class="page-lead">' + ATTRACTIONS.length + ' 项权益按最新签约资源整理成一本台账：每项标出可用次数与使用规则，补贴票另标卡内价与差价。点任意一行，记入园、写备注或加进行程。</p>' +
+          '</div>' +
+          '<div class="page-head-aside">' +
+            '<button class="btn btn--ghost" type="button" data-action="new-plan">' + icon('plus') + '规划行程</button>' +
+          '</div>' +
+        '</header>' +
+        '<section class="filters" aria-label="筛选权益">' +
+          '<div class="search-box">' +
+            icon('search') +
+            '<label class="visually-hidden" for="benefit-search">搜索权益</label>' +
+            '<input class="search-input" id="benefit-search" type="search" data-filter="query" value="' + esc(f.query) + '" placeholder="搜景点、城市、别名或标签，例如「滑雪」「韩城」「夜游」" autocomplete="off" spellcheck="false">' +
+            '<kbd aria-hidden="true">/</kbd>' +
+          '</div>' +
+          '<div class="filter-grid">' +
+            '<div class="field"><label for="filter-city">城市</label><select id="filter-city" data-filter="city">' + cityOpts + '</select></div>' +
+            '<div class="field"><label for="filter-grade">等级</label><select id="filter-grade" data-filter="grade">' + gradeOpts + '</select></div>' +
+            '<div class="field"><label for="filter-category">类别</label><select id="filter-category" data-filter="category">' + catOpts + '</select></div>' +
+            '<div class="field"><label for="filter-benefit">权益类型</label><select id="filter-benefit" data-filter="benefit">' + benefitOpts + '</select></div>' +
+            '<div class="field"><label for="filter-status">使用状态</label><select id="filter-status" data-filter="status">' + statusOpts + '</select></div>' +
+          '</div>' +
+        '</section>' +
+        '<section id="benefit-results" aria-label="筛选结果" aria-live="polite">' + renderBenefitResults() + '</section>' +
+        '<div class="scope-strip">' +
+          icon('info') +
+          '<p><strong>口径提示：</strong>这里收录的是按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项，可能随季节与运营调整。使用进度只来自你的手动记录，预约、场次、闭园与节假日规则请以「畅游西安 / 陕西旅游年票」官方小程序为准。</p>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  // ————————————————————— 行程手帖 —————————————————————————
+
+  function planWarnParts(items) {
+    var parts = [];
+    var late = 0, quota = 0, expired = 0;
+    items.forEach(function (it) {
+      if (it.reservation.status === 'late') late += 1;
+      if (it.quotaWarning) quota += 1;
+      if (it.expiredWarning) expired += 1;
+    });
+    if (late) parts.push(late + ' 处已过预约截止日');
+    if (quota) parts.push(quota + ' 处可用次数已用完');
+    if (expired) parts.push(expired + ' 处行程日在卡片有效期之外');
+    return parts;
+  }
+
+  function planCardHTML(entry, today) {
+    var plan = entry.plan;
+    var summary = entry.summary;
+    var parts = dateParts(plan.date);
+    var cls = 'plan-card' + (summary.isPast ? ' plan-card--past' : '') + (ui.highlightPlan === plan.id ? ' is-highlight' : '');
+    var stopsHTML = '';
+    summary.items.forEach(function (it, idx) {
+      var a = it.attraction;
+      var badge = reservationBadge(it);
+      var detail = '';
+      if (it.reservation.status === 'none') detail = '行程日期已过';
+      else if (it.reservation.status === 'late') detail = it.reservation.text;
+      else if (badge.label === '今天必须约') detail = '今天是预约截止日';
+      else detail = it.reservation.text;
+      stopsHTML +=
+        '<li class="stop-item">' +
+          '<span class="stop-dot" aria-hidden="true">' + (idx + 1) + '</span>' +
+          '<div class="stop-info">' +
+            '<span class="stop-name">' + esc(a.shortName || a.name) + '</span>' +
+            '<span class="stop-meta">' + esc(a.city + ' · ' + a.area + ' · ' + a.category) + '</span>' +
+            '<div class="stop-badges">' +
+              '<span class="res-badge res-badge--' + badge.cls + '">' + badge.label + '</span>' +
+              '<span class="res-detail">' + esc(detail) + '</span>' +
+              (it.quotaWarning ? '<span class="stop-warning">可用次数已用完</span>' : '') +
+              (it.expiredWarning ? '<span class="stop-warning">行程日在有效期之外</span>' : '') +
+            '</div>' +
+          '</div>' +
+        '</li>';
+    });
+    if (!stopsHTML) {
+      stopsHTML = '<li class="stop-item"><div class="stop-info"><span class="stop-meta">这条行程没有有效景点，请编辑或删除。</span></div></li>';
+    }
+    var warnParts = planWarnParts(summary.items);
+    var warnText = summary.warningCount > 0
+      ? (warnParts.length ? warnParts.join('；') : '有 ' + summary.warningCount + ' 项需要留意')
+      : '';
+
+    return (
+      '<article class="' + cls + '" data-plan-id="' + esc(plan.id) + '" tabindex="-1" aria-label="行程：' + esc(plan.title) + '">' +
+        '<div class="plan-date">' +
+          '<span class="plan-month">' + parts.month + ' 月</span>' +
+          '<span class="plan-day">' + parts.day + '</span>' +
+          '<span class="plan-week">' + esc(parts.weekday) + '</span>' +
+          '<span class="plan-countdown">' + countdownText(summary) + '</span>' +
+        '</div>' +
+        '<div class="plan-body">' +
+          '<div class="plan-head">' +
+            '<div>' +
+              '<h3 class="plan-title">' + esc(plan.title) + '</h3>' +
+              (plan.note ? '<p class="plan-note">' + esc(plan.note) + '</p>' : '') +
+            '</div>' +
+            '<div class="plan-actions">' +
+              '<button class="btn btn--ghost" type="button" data-action="edit-plan" data-plan-id="' + esc(plan.id) + '">' + icon('edit') + '编辑</button>' +
+              '<button class="icon-btn icon-btn--danger" type="button" data-action="delete-plan" data-plan-id="' + esc(plan.id) + '" aria-label="删除行程「' + esc(plan.title) + '」" title="删除行程">' + icon('trash') + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<ol class="stop-line">' + stopsHTML + '</ol>' +
+          '<div class="plan-foot">' +
+            '<div class="plan-figures">' +
+              '<div class="is-save"><span>预计省下</span><strong>¥' + money(summary.totalSave) + '</strong></div>' +
+              '<div><span>卡内补差</span><strong>¥' + money(summary.totalCardCost) + '</strong></div>' +
+              '<div><span>门市合计</span><strong>¥' + money(summary.totalGate) + '</strong></div>' +
+            '</div>' +
+            (warnText ? '<span class="plan-warning">' + esc(warnText) + '</span>' : '') +
+          '</div>' +
+        '</div>' +
+      '</article>'
+    );
+  }
+
+  function routeCardHTML(route) {
+    var rs = routeStats(route);
+    var daysHTML = '';
+    route.days.forEach(function (day) {
+      var stops = '';
+      day.itemIds.forEach(function (id, idx) {
+        var a = ATTR_BY_ID[id];
+        if (!a) return;
+        var u = Core.usageOf(a, state.visits);
+        stops +=
+          '<li class="route-stop">' +
+            '<span class="stop-dot" aria-hidden="true">' + (idx + 1) + '</span>' +
+            '<div class="route-stop-info">' +
+              '<strong>' + esc(a.shortName || a.name) + '</strong>' +
+              '<small>' + esc(a.area) + ' · ' + (a.cardPrice === 0 ? '免费 · 限 ' + a.limit + ' 次' : '卡内 ¥' + money(a.cardPrice) + ' · 限 ' + a.limit + ' 次') + (u.exhausted ? ' · 已用完' : '') + '</small>' +
+            '</div>' +
+          '</li>';
+      });
+      daysHTML +=
+        '<div class="route-day">' +
+          '<span class="route-day-label">' + esc(day.label) + '</span>' +
+          '<ol class="route-stops">' + stops + '</ol>' +
+        '</div>';
+    });
+    return (
+      '<article class="route-card" aria-label="灵感路线：' + esc(route.title) + '">' +
+        '<div class="route-top">' +
+          '<span class="route-city">' + esc(route.city) + '</span>' +
+          '<span class="route-theme">' + esc(route.theme) + '</span>' +
+        '</div>' +
+        '<h3 class="route-title">' + esc(route.title) + '</h3>' +
+        '<p class="route-summary">' + esc(route.summary) + '</p>' +
+        '<div class="route-days">' + daysHTML + '</div>' +
+        '<div class="route-foot">' +
+          '<div class="route-value">' +
+            '<span>预计省下 <strong>¥' + money(rs.save) + '</strong> · 卡内补差 ¥' + money(rs.card) + '</span>' +
+            (rs.exhausted ? '<span class="route-warn">有 ' + rs.exhausted + ' 处权益已用尽，采用后可在行程里增减。</span>' : '') +
+          '</div>' +
+          '<button class="btn btn--primary" type="button" data-action="adopt-route" data-route-id="' + esc(route.id) + '">' + icon('calendar') + '采用路线</button>' +
+        '</div>' +
+      '</article>'
+    );
+  }
+
+  function renderTrips() {
+    var today = Core.todayISO();
+    var entries = summarizePlans();
+    var plansHTML = '';
+
+    if (!entries.all.length) {
+      plansHTML =
+        '<div class="empty-state empty-state--plans">' +
+          '<span class="empty-seal" aria-hidden="true">程</span>' +
+          '<h3>行程手帖还是空白的</h3>' +
+          '<p>可以从下方 8 条灵感路线里挑一条改日期，也可以按自己的城市与偏好，从没用的权益里挑几处，写进下个周末。</p>' +
+          '<button class="btn btn--primary" type="button" data-action="new-plan">' + icon('plus') + '新建第一条行程</button>' +
+        '</div>';
+    } else {
+      plansHTML = '<div class="plan-list">';
+      entries.all.forEach(function (entry) {
+        plansHTML += planCardHTML(entry, today);
+      });
+      plansHTML += '</div>';
+    }
+
+    var routesHTML = '';
+    ROUTES.forEach(function (route) {
+      routesHTML += routeCardHTML(route);
+    });
+
+    return (
+      '<div class="page">' +
+        '<header class="page-head">' +
+          '<div class="page-head-copy">' +
+            '<h1 class="page-title"><span class="title-seal" aria-hidden="true">程</span>行程手帖</h1>' +
+            '<p class="page-lead">把想去的周末写下来。本册会按行程日倒推每处景点的最晚预约日，顺手算清卡内补差与预计省下。</p>' +
+          '</div>' +
+          '<div class="page-head-aside">' +
+            '<button class="btn btn--primary" type="button" data-action="new-plan">' + icon('plus') + '新建行程</button>' +
+          '</div>' +
+        '</header>' +
+        '<section class="plans-section" aria-labelledby="my-plans-title">' +
+          '<div class="section-head">' +
+            '<div><h2 class="section-title" id="my-plans-title">我的行程</h2><p class="section-sub">未来行程按日期由近到远，已结束的放在后面。</p></div>' +
+            '<span class="section-note">' + (entries.all.length ? '共 ' + entries.all.length + ' 条 · 未来 ' + entries.future.length + ' 条' : '还没有行程') + '</span>' +
+          '</div>' +
+          plansHTML +
+        '</section>' +
+        '<section class="routes-section" aria-labelledby="routes-title">' +
+          '<div class="section-head">' +
+            '<div><h2 class="section-title" id="routes-title">灵感路线</h2><p class="section-sub">8 条按城市与主题整理的现成周末；采用后仍可改日期、换景点。</p></div>' +
+            '<span class="section-note">两日路线会按天拆成两条行程</span>' +
+          '</div>' +
+          '<div class="route-grid">' + routesHTML + '</div>' +
+        '</section>' +
+        '<div class="scope-strip">' +
+          icon('info') +
+          '<p><strong>预约提醒怎么算：</strong>最晚预约日 = 行程日期 − 该景点标注的提前天数。今天还没过最晚日就是「来得及」，当天正好是截止日就是「今天必须约」，已经过了则是「已来不及」。这只是倒推提醒，真实场次与预约规则以官方小程序为准。</p>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  // ————————————————————— 我的行囊 —————————————————————————
+
+  function idMountainsHTML() {
+    return (
+      '<svg class="id-mountains" viewBox="0 0 360 104" preserveAspectRatio="none" aria-hidden="true" focusable="false">' +
+        '<path d="M0 96 48 62l34 18 44-38 38 30 40-22 42 34 42-20 72 32v8H0Z" fill="#061713" opacity="0.55"/>' +
+        '<path d="M0 96 48 62l34 18 44-38 38 30 40-22 42 34 42-20 72 32" fill="none" stroke="#D8A33E" stroke-width="1" stroke-opacity="0.55" stroke-linejoin="round"/>' +
+        '<path d="M114 52l12-10 10 8M218 44l12 8 10-6" fill="none" stroke="#EBC97F" stroke-width="0.8" stroke-opacity="0.4"/>' +
+        '<circle cx="306" cy="26" r="15" fill="#D8A33E" opacity="0.32"/>' +
+      '</svg>'
+    );
+  }
+
+  function mapSettingsHTML() {
+    var cs = mapCredentialState();
+    var statusText = cs.source === 'override' ? '已配置 · 来自本机浏览器设置' : (cs.source === 'file' ? '已配置 · 来自本机配置文件' : '未配置 · 地图页会提示配置');
+    var placeholder = cs.creds ? '已保存，如需更换请重新填写两项' : '粘贴高德 Web 端（JS API）Key';
+    var placeholder2 = cs.creds ? '已保存，如需更换请重新填写两项' : '粘贴安全密钥 securityJsCode';
+    return (
+      '<section class="paper-panel map-settings-panel" id="me-map-settings" aria-labelledby="map-settings-title">' +
+        '<div class="section-head">' +
+          '<div><h2 class="section-title" id="map-settings-title">地图设置</h2><p class="section-sub">内嵌地图由高德提供，只有打开地图页时才联网加载；Key 与安全密钥只保存在本机浏览器。</p></div>' +
+          '<span class="section-note map-settings-status" id="map-settings-status" data-source="' + esc(cs.source) + '">' + esc(statusText) + '</span>' +
+        '</div>' +
+        '<form class="settings-form map-settings-form" data-form="map-settings" id="map-settings-form" novalidate>' +
+          '<div class="settings-row">' +
+            '<div class="field">' +
+              '<label for="map-key">高德 Web 端（JS API）Key</label>' +
+              '<input id="map-key" name="key" type="password" autocomplete="off" maxlength="256" value="" placeholder="' + esc(placeholder) + '">' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="map-secret">安全密钥 securityJsCode</label>' +
+              '<input id="map-secret" name="securityJsCode" type="password" autocomplete="off" maxlength="256" value="" placeholder="' + esc(placeholder2) + '">' +
+            '</div>' +
+          '</div>' +
+          '<p class="field-help">两项都填写并保存后，地图页会优先使用这里的本机浏览器设置（localStorage 键 <code>' + MAP_STORAGE_KEY + '</code>）；点「清除本机填写」可恢复读取 assets/map-config.js。备份文件不包含这两项，也不要把它写在公开仓库或发给别人。assets/map-config.js 中预填的是本机凭据，分享前请把其中两个字符串替换为空字符串或自己的 Key（保持文件存在，不要删除），并到高德控制台重置。</p>' +
+          '<p class="form-error" id="map-settings-error" role="alert" tabindex="-1" hidden></p>' +
+          '<div class="form-actions">' +
+            '<button class="btn btn--primary" type="submit">' + icon('check') + '保存地图设置</button>' +
+            (cs.source === 'override' ? '<button class="btn btn--danger-ghost" type="button" data-action="map-clear-settings">' + icon('trash') + '清除本机填写</button>' : '') +
+            '<span class="form-hint">不会写入备份 · 地图页才联网</span>' +
+          '</div>' +
+        '</form>' +
+      '</section>'
+    );
+  }
+
+  function renderMe() {
+    var today = Core.todayISO();
+    var stats = Core.getStats(ATTRACTIONS, state.visits, state.cardPrice);
+    var info = getCardInfo(today);
+    var visits = sortedVisits();
+
+    var statusText = info.label;
+    var remainingText = '—';
+    if (info.activationDate) {
+      if (info.status === 'active') remainingText = info.remaining + ' 天';
+      else if (info.status === 'expired') remainingText = '0 天';
+      else remainingText = '待激活';
+    }
+
+    var timelineHTML = '';
+    if (!visits.length) {
+      timelineHTML =
+        '<div class="empty-state empty-state--soft">' +
+          '<span class="empty-seal" aria-hidden="true">记</span>' +
+          '<h3>还没有入园记录</h3>' +
+          '<p>每次入园后在权益清单里点开对应景点，记下日期与一句备注；次数、省下的钱和回本进度都会自动更新。</p>' +
+          '<button class="btn btn--primary" type="button" data-action="go-benefits">' + icon('search') + '去权益清单记第一笔</button>' +
+        '</div>';
+    } else {
+      timelineHTML = '<div class="timeline">';
+      visits.forEach(function (v) {
+        var a = ATTR_BY_ID[v.attractionId];
+        if (!a) return;
+        var p = dateParts(v.date);
+        var save = Core.round2(a.gatePrice - a.cardPrice);
+        timelineHTML +=
+          '<div class="timeline-item">' +
+            '<div class="tl-date" aria-hidden="true"><strong>' + p.day + '</strong><span>' + p.month + '月 ' + esc(p.weekday) + '</span></div>' +
+            '<div class="tl-body">' +
+              '<div class="tl-head">' +
+                '<strong>' + esc(a.shortName || a.name) + '</strong>' +
+                '<div class="tl-head-right">' +
+                  '<span class="tl-save">' + signedMoney(save) + '</span>' +
+                  '<button class="icon-btn icon-btn--danger" type="button" data-action="delete-visit" data-visit-id="' + esc(v.id) + '" data-source="timeline" aria-label="删除 ' + esc(v.date) + ' 在' + esc(a.shortName || a.name) + '的入园记录" title="删除这条记录">' + icon('trash') + '</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="tl-meta">' + esc(v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area) + ' · 门票 ¥' + money(a.gatePrice) + (a.cardPrice === 0 ? ' · 免费权益' : ' · 卡内 ¥' + money(a.cardPrice)) + '</div>' +
+              (v.note ? '<div class="tl-note">' + esc(v.note) + '</div>' : '') +
+            '</div>' +
+          '</div>';
+      });
+      timelineHTML += '</div>';
+    }
+
+    var msgHTML = '';
+    if (ui.importMessage) {
+      msgHTML = '<div class="backup-message is-' + esc(ui.importMessage.type) + '" role="status">' + esc(ui.importMessage.text) + '</div>';
+    }
+
+    var netCls = stats.netGain > 0 ? ' is-positive' : (stats.netGain < 0 ? ' is-negative' : '');
+    var savedCls = stats.totalSaved > 0 ? ' is-positive' : '';
+
+    return (
+      '<div class="page">' +
+        '<header class="page-head">' +
+          '<div class="page-head-copy">' +
+            '<h1 class="page-title"><span class="title-seal" aria-hidden="true">囊</span>我的行囊</h1>' +
+            '<p class="page-lead">激活日期、卡价与入园记录都收在这里。数据只留在这台设备的浏览器里，换设备前记得导出备份。</p>' +
+          '</div>' +
+        '</header>' +
+        '<div class="me-top-grid">' +
+          '<section class="id-card" aria-label="持卡人信息">' +
+            idMountainsHTML() +
+            '<div class="id-card-head"><span class="id-brand">' + esc(META.brand) + ' · 关中平原主题卡</span><span class="id-edition">' + esc(META.edition) + '</span></div>' +
+            '<div class="id-label">持卡人</div>' +
+            '<div class="id-name">' + esc(state.nickname || '未署名旅人') + '</div>' +
+            '<span class="status-pill status-pill--' + info.status + '"><i aria-hidden="true"></i>' + esc(statusText) + '</span>' +
+            '<p class="id-status-line">' + esc(info.line) + '</p>' +
+            '<dl class="id-dates">' +
+              '<div><dt>激活日</dt><dd>' + esc(info.activationDate || '未设置') + '</dd></div>' +
+              '<div><dt>到期日</dt><dd>' + esc(info.expiryDate || '—') + '</dd></div>' +
+              '<div><dt>剩余</dt><dd>' + esc(remainingText) + '</dd></div>' +
+            '</dl>' +
+          '</section>' +
+          '<section class="paper-panel settings-panel" aria-labelledby="settings-title">' +
+            '<div class="section-head">' +
+              '<div><h2 class="section-title" id="settings-title">手帖设置</h2><p class="section-sub">填上激活日，有效期与记录校验才会开始工作。</p></div>' +
+            '</div>' +
+            '<form class="settings-form" data-form="settings" id="settings-form" novalidate>' +
+              '<div class="settings-row">' +
+                '<div class="field">' +
+                  '<label for="settings-activation">激活日期 <span class="label-hint">选填，可后补</span></label>' +
+                  '<input id="settings-activation" name="activationDate" type="date" value="' + esc(state.activationDate || '') + '">' +
+                '</div>' +
+                '<div class="field">' +
+                  '<label for="settings-card-price">实际卡价（元） <span class="label-hint">用于算回本</span></label>' +
+                  '<input id="settings-card-price" name="cardPrice" type="number" inputmode="decimal" min="1" max="100000" step="0.01" value="' + esc(String(state.cardPrice)) + '" required>' +
+                '</div>' +
+                '<div class="field field--full">' +
+                  '<label for="settings-nickname">称呼 <span class="label-hint">选填，最多 20 字</span></label>' +
+                  '<input id="settings-nickname" name="nickname" type="text" maxlength="20" autocomplete="nickname" value="' + esc(state.nickname) + '" placeholder="这本手帖写给谁，例如：老张">' +
+                '</div>' +
+              '</div>' +
+              '<p class="field-help">有效期自激活日起 365 天（含激活日），到期日 = 激活日 + 364 天。目录参考市场价 ¥' + money(META.cardPrice) + '、面价 ¥' + money(META.facePrice) + '，请按你的实际购卡价填写。留空激活日不会阻止记录，但会少一层有效期校验。</p>' +
+              '<p class="form-error" id="settings-error" role="alert" tabindex="-1" hidden></p>' +
+              '<div class="form-actions">' +
+                '<button class="btn btn--primary" type="submit">' + icon('check') + '保存设置</button>' +
+                '<span class="form-hint">只保存在本机浏览器</span>' +
+              '</div>' +
+            '</form>' +
+          '</section>' +
+        '</div>' +
+        mapSettingsHTML() +
+        '<section aria-labelledby="ledger-title">' +
+          '<div class="section-head">' +
+            '<div><h2 class="section-title" id="ledger-title">漫游总账</h2><p class="section-sub">按你手动记录的每次入园估算，不代表官方核销数据。</p></div>' +
+            '<span class="section-note">卡价 ¥' + money(state.cardPrice) + ' · 记录 ' + stats.totalVisits + ' 次</span>' +
+          '</div>' +
+          '<div class="stat-ledger">' +
+            '<div class="stat-cell"><span>累计省下</span><strong class="' + savedCls.trim() + '">¥' + money(stats.totalSaved) + '</strong><small>门市合计 ¥' + money(stats.totalGate) + ' · 已用卡内 ¥' + money(stats.totalCardPaid) + '</small></div>' +
+            '<div class="stat-cell"><span>净收益</span><strong class="' + netCls.trim() + '">' + signedMoney(stats.netGain) + '</strong><small>累计省下 − 卡价 ¥' + money(state.cardPrice) + '</small></div>' +
+            '<div class="stat-cell"><span>回本率</span><strong>' + stats.recoveryPct + '%</strong><small>累计省下 ÷ 卡价，上限 999%</small></div>' +
+            '<div class="stat-cell"><span>待用免费价值</span><strong>¥' + money(stats.remainingFreeValue) + '</strong><small>还剩 ' + stats.freeRemainingUses + ' 次免费权益 · 足迹 ' + stats.visitedUnique + ' 处</small></div>' +
+          '</div>' +
+        '</section>' +
+        '<div class="me-columns">' +
+          '<section class="paper-panel timeline-panel" aria-labelledby="timeline-title">' +
+            '<div class="section-head">' +
+              '<div><h2 class="section-title" id="timeline-title">入园记录</h2><p class="section-sub">按入园日期倒序排列，可删除记错或重复的记录。</p></div>' +
+              '<span class="section-note">' + (visits.length ? '共 ' + visits.length + ' 条' : '暂无记录') + '</span>' +
+            '</div>' +
+            timelineHTML +
+          '</section>' +
+          '<section class="paper-panel backup-panel" aria-labelledby="backup-title">' +
+            '<div class="section-head">' +
+              '<div><h2 class="section-title" id="backup-title">行囊备份</h2><p class="section-sub">换设备、清浏览器缓存前，先导出一份 JSON 备份。</p></div>' +
+            '</div>' +
+            '<div class="backup-actions">' +
+              '<button class="btn btn--primary" type="button" data-action="export-data">' + icon('download') + '导出备份</button>' +
+              '<button class="btn btn--ghost" type="button" data-action="import-data">' + icon('upload') + '导入备份</button>' +
+              '<button class="btn btn--danger-ghost" type="button" data-action="reset-data">' + icon('trash') + '清空全部数据</button>' +
+            '</div>' +
+            '<input id="import-file" type="file" accept=".json,application/json" class="visually-hidden" tabindex="-1" aria-hidden="true">' +
+            msgHTML +
+            '<ul class="backup-notes">' +
+              '<li>记录存在浏览器 localStorage（键名 <code>guanzhong-roam-v1</code>），不上传服务器，也不跨设备同步；家的位置与我的位置也只保存在本机。</li>' +
+              '<li>备份文件含设置、入园记录、全部行程，以及你设置过的家的位置与我的位置（如有）；不含地图 Key 与安全密钥。分享备份前请留意其中的位置信息。导入成功会替换当前内容，文件有问题时原记录保持不动。</li>' +
+              '<li>直接双击 index.html 与通过本地服务器打开属于不同存储位置，数据不互通，迁移请用导出 / 导入。</li>' +
+              '<li>清空需要连续确认两次，且无法撤销；操作前建议先导出备份。</li>' +
+            '</ul>' +
+          '</section>' +
+        '</div>' +
+        '<section class="paper-panel scope-panel" aria-labelledby="scope-title">' +
+          '<h2 class="section-title" id="scope-title">数据口径与版本</h2>' +
+          '<dl class="scope-list">' +
+            '<div><dt>权益目录</dt><dd>按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项 · 目录版本 ' + esc(META.catalogVersion) + ' · 核对日期 ' + esc(META.checkedAt) + '</dd></div>' +
+            '<div><dt>运营方</dt><dd>' + esc(META.operator) + '</dd></div>' +
+            '<div><dt>参考卡价</dt><dd>市场参考价 ¥' + money(META.cardPrice) + ' / 面价 ¥' + money(META.facePrice) + '，以你实际购卡渠道为准</dd></div>' +
+            '<div><dt>有效期</dt><dd>激活日起 ' + META.validDays + ' 天（含激活日）；入园记录须在激活日至到期日之间</dd></div>' +
+            '<div><dt>主要来源</dt><dd><a href="' + esc(META.sourceUrl) + '" target="_blank" rel="noopener noreferrer">畅游西安 · 年票专区（公开页面）</a></dd></div>' +
+            '<div><dt>地图服务</dt><dd>高德地图 JS API 2.0 · 只在打开「漫游地图」时联网加载；坐标来自高德 POI 检索，仅作位置参考；「我的位置」仅在你点击后由浏览器定位（换算为高德坐标），「家」由你在地图上点选；Key 与安全密钥只保存在本机（assets/map-config.js 或本机浏览器设置），不写入导出备份</dd></div>' +
+            '<div><dt>备份格式</dt><dd><code>schemaVersion: 1</code> · 本地存储键 <code>guanzhong-roam-v1</code> · 手册版本 2027.3</dd></div>' +
+          '</dl>' +
+          '<p class="scope-disclaimer">' + esc(META.disclaimer) + '</p>' +
+          '<p class="scope-disclaimer">所有金额与次数只基于你在这本手帖里的手动记录，不代表官方核销数据；景区临时闭园、演出场次、节假日加价与预约规则，请出发前在官方小程序再次确认。</p>' +
+        '</section>' +
+      '</div>'
+    );
+  }
+
+  // ————————————————————— 漫游地图：凭据与本机设置 ————————————————————
+
+  function readMapOverride() {
+    try {
+      var raw = window.localStorage.getItem(MAP_STORAGE_KEY);
+      if (!raw) return null;
+      return Core.normalizeMapCredentials(JSON.parse(raw));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function mapCredentialState() {
+    var override = readMapOverride();
+    var file = Core.normalizeMapCredentials(FILE_MAP_CONFIG);
+    var creds = Core.pickMapCredentials(override, FILE_MAP_CONFIG);
+    var source = 'none';
+    if (creds) source = override ? 'override' : (file ? 'file' : 'none');
+    return { source: source, creds: creds };
+  }
+
+  function saveMapOverride(creds) {
+    try {
+      window.localStorage.setItem(MAP_STORAGE_KEY, JSON.stringify({ key: creds.key, securityJsCode: creds.securityJsCode }));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function handleSaveMapSettings(form) {
+    setFormError('map-settings-error', '');
+    var keyEl = form.querySelector('#map-key') || form.querySelector('[name="key"]');
+    var secEl = form.querySelector('#map-secret') || form.querySelector('[name="securityJsCode"]');
+    var creds = Core.normalizeMapCredentials({
+      key: keyEl ? keyEl.value : '',
+      securityJsCode: secEl ? secEl.value : ''
+    });
+    if (!creds) {
+      setFormError('map-settings-error', '请同时填写 Key 与安全密钥（两项都不能为空）。');
+      return;
+    }
+    if (!saveMapOverride(creds)) {
+      setFormError('map-settings-error', '浏览器禁止本地存储，无法保存地图设置；可用 assets/map-config.js 配置。');
+      return;
+    }
+    render();
+    focusMain();
+    toast('地图设置已保存');
+  }
+
+  function clearMapSettings() {
+    confirmAction({
+      title: '清除本机填写的地图设置？',
+      message: '将删除保存在这台浏览器里的高德 Key 与安全密钥，改为读取 assets/map-config.js。入园记录、行程与备份文件不受影响。',
+      confirmLabel: '清除本机填写',
+      cancelLabel: '保留',
+      danger: true,
+      mark: '清'
+    }).then(function (yes) {
+      if (!yes) return;
+      var ok = true;
+      try { window.localStorage.removeItem(MAP_STORAGE_KEY); } catch (e) { ok = false; }
+      if (ui.currentRoute === 'me') {
+        render();
+        focusMain();
+      }
+      toast(ok ? '已清除本机填写，恢复读取本机配置文件' : '浏览器禁止本地存储，未能清除本机填写', ok ? undefined : 'error');
+    });
+  }
+
+  // ————————————————————— 漫游地图：页面骨架与控制器 ————————————
+
+  var mapCtl = {
+    mounted: false,
+    status: 'idle',
+    error: null,
+    map: null,
+    amap: null,
+    overlays: [],
+    markers: [],
+    token: 0,
+    locateToken: 0,
+    resizeHandler: null,
+    stageHandler: null,
+    lastPinClickAt: 0
+  };
+  var amapPromise = null;
+
+  function ensureAMap(creds) {
+    if (window.AMap && window.AMap.Map) return Promise.resolve(window.AMap);
+    if (amapPromise) return amapPromise;
+    amapPromise = new Promise(function (resolve, reject) {
+      var settled = false;
+      var script = document.createElement('script');
+      var timer = null;
+      function fail(code) {
+        if (settled) return;
+        settled = true;
+        if (timer) window.clearTimeout(timer);
+        if (script.parentNode) script.parentNode.removeChild(script);
+        amapPromise = null;
+        reject({ code: code });
+      }
+      window._AMapSecurityConfig = { securityJsCode: creds.securityJsCode };
+      script.async = true;
+      script.src = 'https://webapi.amap.com/maps?v=2.0&key=' + encodeURIComponent(creds.key);
+      script.setAttribute('data-roam-amap', '1');
+      script.onload = function () {
+        if (settled) return;
+        if (window.AMap && window.AMap.Map) {
+          settled = true;
+          if (timer) window.clearTimeout(timer);
+          amapPromise = null;
+          resolve(window.AMap);
+        } else {
+          fail('auth');
+        }
+      };
+      script.onerror = function () {
+        fail(navigator.onLine === false ? 'offline' : 'network');
+      };
+      timer = window.setTimeout(function () {
+        fail(navigator.onLine === false ? 'offline' : 'timeout');
+      }, AMAP_LOAD_TIMEOUT);
+      document.head.appendChild(script);
+    });
+    return amapPromise;
+  }
+
+  function mapAttributionText() {
+    return (ui.mapView.mode === 'trips' ? '示意连线，非实际导航路线 · ' : '') +
+      '底图与检索服务由高德地图提供 · 仅打开本页时联网';
+  }
+
+  function renderMapPage() {
+    var mv = ui.mapView;
+    var cityCounts = {};
+    ATTRACTIONS.forEach(function (a) { cityCounts[a.city] = (cityCounts[a.city] || 0) + 1; });
+    var cityOpts = '<option value="全部"' + (mv.city === '全部' ? ' selected' : '') + '>全部城市</option>';
+    CITIES.forEach(function (c) {
+      cityOpts += '<option value="' + esc(c.name) + '"' + (mv.city === c.name ? ' selected' : '') + '>' + esc(c.name) + '（' + (cityCounts[c.name] || 0) + '）</option>';
+    });
+    var statuses = [
+      { key: 'all', label: '全部' },
+      { key: 'unvisited', label: '未打卡' },
+      { key: 'visited', label: '已打卡' }
+    ];
+    var statusBtns = statuses.map(function (st) {
+      var on = mv.status === st.key;
+      return '<button type="button" class="map-status-btn' + (on ? ' is-active' : '') + '" data-action="map-status" data-status="' + st.key + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + st.label + '</button>';
+    }).join('');
+    var modes = [
+      { key: 'benefits', label: '权益地图' },
+      { key: 'trips', label: '行程地图' }
+    ];
+    var modeBtns = modes.map(function (m) {
+      var on = mv.mode === m.key;
+      return '<button type="button" class="map-mode-btn' + (on ? ' is-active' : '') + '" data-action="map-mode" data-mode="' + m.key + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + m.label + '</button>';
+    }).join('');
+    return (
+      '<div class="map-page" data-map-mode="' + esc(mv.mode) + '">' +
+        '<div class="map-toolbar" role="group" aria-label="地图工具条">' +
+          '<div class="map-mode-switch" role="group" aria-label="地图模式">' + modeBtns + '</div>' +
+          '<div class="map-benefit-tools" id="map-benefit-tools"' + (mv.mode === 'benefits' ? '' : ' hidden') + '>' +
+            '<label class="map-select-wrap"><span class="visually-hidden">按城市筛选</span><select id="map-city" data-map-filter="city" aria-label="按城市筛选">' + cityOpts + '</select></label>' +
+            '<div class="map-status-group" role="group" aria-label="按打卡状态筛选">' + statusBtns + '</div>' +
+            '<div class="map-search-wrap">' +
+              icon('search') +
+              '<input id="map-search" type="search" maxlength="20" autocomplete="off" placeholder="搜索景点名 / 城市 / 片区" aria-label="搜索景点" value="' + esc(mv.query) + '">' +
+            '</div>' +
+          '</div>' +
+          '<div class="map-trip-tools" id="map-trip-tools"' + (mv.mode === 'trips' ? '' : ' hidden') + '>' +
+            '<label class="map-select-wrap"><span class="visually-hidden">选择行程</span><select id="map-plan-select" aria-label="选择行程"></select></label>' +
+          '</div>' +
+          '<div class="map-place-tools" role="group" aria-label="我的地点">' +
+            '<button type="button" class="map-place-btn" data-action="map-locate" aria-pressed="false">' + icon('locate') + '<span>我的位置</span></button>' +
+            '<button type="button" class="map-place-btn" data-action="map-pick-home" aria-pressed="false">' + icon('home') + '<span>设置家</span></button>' +
+          '</div>' +
+          '<div class="map-count" id="map-count" aria-live="polite">' + (mv.mode === 'benefits' ? '显示 ' + ATTRACTIONS.length + ' / ' + ATTRACTIONS.length + ' 处权益' : '行程地图') + '</div>' +
+          '<div class="map-pickbar" id="map-pickbar" hidden></div>' +
+        '</div>' +
+        '<div class="map-stage" id="map-stage">' +
+          '<div class="map-canvas" id="map-canvas" role="region" aria-label="' + (mv.mode === 'trips' ? '高德地图 · 行程示意' : '高德地图 · 权益分布') + '"></div>' +
+          '<div class="map-loading" id="map-loading" role="status"><span class="map-loading-seal" aria-hidden="true">图</span><p>正在展开地图…</p></div>' +
+          '<div class="map-fallback" id="map-fallback" hidden></div>' +
+          '<div class="map-empty" id="map-empty" hidden></div>' +
+          '<div class="map-legend" id="map-legend" hidden></div>' +
+          '<div class="map-card" id="map-card" aria-live="polite" hidden></div>' +
+          '<p class="map-attribution">' + esc(mapAttributionText()) + '</p>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  // ————— 地图覆盖物与卡片 —————
+
+  function mapStatusLabel(st) {
+    return st === 'exhausted' ? '已用尽' : (st === 'visited' ? '已打卡' : '未打卡');
+  }
+
+  var MAP_PIN_SIZES = { '5a': 44, '4a': 36, '3a': 30, '2a': 26, 'a': 24, none: 24 };
+
+  function seasonInfoFor(a) {
+    return Core.seasonStateOf(a, state.visits, Core.todayISO());
+  }
+
+  function pinDistanceKm(a) {
+    var home = Core.normalizePlacePoint(state.home);
+    var c = COORDS[String(a.id)];
+    if (!home || !c) return null;
+    return Core.distanceKm(home, { lng: c.lng, lat: c.lat });
+  }
+
+  function pinZIndex(season, status) {
+    if (season && season.highlight) return 132;
+    return status === 'exhausted' ? 118 : 120;
+  }
+
+  function mapPinHTML(a, status, season, distKm) {
+    var gk = Core.gradeKey(a);
+    var region = Core.regionOf(a);
+    var size = MAP_PIN_SIZES[gk] || 24;
+    var gradeText = gk === 'none' ? '演' : gk.toUpperCase();
+    var gradeLabel = gk === 'none' ? '演艺' : gradeText;
+    var short = a.shortName || a.name;
+    var seasonInfo = season || seasonInfoFor(a);
+    var dist = distKm === undefined ? pinDistanceKm(a) : distKm;
+    var distCompact = dist != null ? Core.formatDistance(dist, true) : '';
+    var title = short + ' · ' + gradeLabel + ' · ' + seasonInfo.text;
+    if (distCompact) title += ' · 距家 ' + Core.formatDistance(dist, false);
+    var cls = 'map-pin map-pin--grade-' + gk + ' map-pin--region-' + region;
+    if (status === 'visited') cls += ' map-pin--visited';
+    if (status === 'exhausted') cls += ' map-pin--exhausted';
+    if (seasonInfo.highlight) cls += ' is-season';
+    return '<button type="button" class="' + cls + '" data-attraction-id="' + a.id + '" style="--pin-size:' + size + 'px" title="' + esc(title) + '" aria-label="' + esc(title) + '">' +
+      '<span class="map-pin-label">' + esc(short) + '</span>' +
+      '<span class="map-pin-body"><span class="map-pin-grade">' + esc(gradeText) + '</span></span>' +
+      (status === 'visited' ? '<span class="map-pin-flag map-pin-flag--visited" aria-hidden="true">✓</span>' : '') +
+      (status === 'exhausted' ? '<span class="map-pin-flag map-pin-flag--exhausted" aria-hidden="true">×</span>' : '') +
+      (distCompact ? '<span class="map-pin-dist">' + esc(distCompact) + '</span>' : '') +
+    '</button>';
+  }
+
+  function mapLegendHTML() {
+    var hasHome = !!Core.normalizePlacePoint(state.home);
+    return (
+      '<div class="map-legend-row">' +
+        '<span class="map-legend-label">区域</span>' +
+        '<span class="map-legend-item"><i class="map-legend-dot map-legend-dot--xian" aria-hidden="true"></i>西安</span>' +
+        '<span class="map-legend-item"><i class="map-legend-dot map-legend-dot--shaanxi" aria-hidden="true"></i>陕西其他</span>' +
+        '<span class="map-legend-item"><i class="map-legend-dot map-legend-dot--outside" aria-hidden="true"></i>省外</span>' +
+      '</div>' +
+      '<div class="map-legend-row">' +
+        '<span class="map-legend-label">等级</span>' +
+        '<span class="map-legend-item map-legend-grades" aria-label="图钉大小按等级递减"><b class="lg-grade lg-grade--5a">5A</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--4a">4A</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--3a">3A</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--2a">2A</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--a">A</b><i aria-hidden="true">/</i><b class="lg-grade lg-grade--none">—</b></span>' +
+      '</div>' +
+      '<div class="map-legend-row">' +
+        '<span class="map-legend-label">状态</span>' +
+        '<span class="map-legend-item"><i class="map-legend-flag map-legend-flag--visited" aria-hidden="true">✓</i>已打卡</span>' +
+        '<span class="map-legend-item"><i class="map-legend-flag map-legend-flag--exhausted" aria-hidden="true">×</i>已用尽（变淡）</span>' +
+        '<span class="map-legend-item">无角标为未打卡</span>' +
+      '</div>' +
+      '<div class="map-legend-row">' +
+        '<span class="map-legend-label">当季</span>' +
+        '<span class="map-legend-item"><i class="map-legend-ring" aria-hidden="true"></i>金色光圈 = 当季可游且还有次数</span>' +
+      '</div>' +
+      '<div class="map-legend-row">' +
+        '<span class="map-legend-label">距家</span>' +
+        '<span class="map-legend-item">' + (hasHome ? '图钉下方数字 = 距家直线距离' : '设置家后显示距家直线距离') + '</span>' +
+      '</div>'
+    );
+  }
+
+  function attachMarkerClick(marker, id) {
+    if (!marker || typeof marker.on !== 'function') return;
+    marker.on('click', function (ev) {
+      mapCtl.lastPinClickAt = Date.now();
+      if (ev && typeof ev.stopPropagation === 'function') {
+        try { ev.stopPropagation(); } catch (e) { /* ignore */ }
+      }
+      selectMapAttraction(Number(id), { pan: true });
+    });
+  }
+
+  function clearMapOverlays() {
+    var map = mapCtl.map;
+    mapCtl.overlays.forEach(function (o) {
+      if (!o) return;
+      try { if (typeof o.clearMarkers === 'function') o.clearMarkers(); } catch (e1) { /* ignore */ }
+      try { if (typeof o.setMap === 'function') o.setMap(null); } catch (e2) { /* ignore */ }
+      try { if (map && typeof map.remove === 'function') map.remove(o); } catch (e3) { /* ignore */ }
+    });
+    mapCtl.overlays = [];
+    mapCtl.markers = [];
+  }
+
+  function addPlainBenefitMarker(a, st) {
+    var AMap = mapCtl.amap;
+    var c = COORDS[String(a.id)];
+    if (!AMap || !c) return;
+    var gk = Core.gradeKey(a);
+    var size = MAP_PIN_SIZES[gk] || 24;
+    var season = seasonInfoFor(a);
+    var dist = pinDistanceKm(a);
+    try {
+      var marker = new AMap.Marker({
+        position: [c.lng, c.lat],
+        content: mapPinHTML(a, st, season, dist),
+        offset: new AMap.Pixel(-size / 2, -(size + 6)),
+        zIndex: pinZIndex(season, st),
+        map: mapCtl.map,
+        extData: { attractionId: a.id }
+      });
+      attachMarkerClick(marker, a.id);
+      mapCtl.markers.push(marker);
+      mapCtl.overlays.push(marker);
+    } catch (e) { /* ignore */ }
+  }
+
+  function renderPlaceMarkers() {
+    var AMap = mapCtl.amap;
+    var map = mapCtl.map;
+    if (!AMap || !map) return;
+    var home = Core.normalizePlacePoint(state.home);
+    if (home) {
+      try {
+        var homeMarker = new AMap.Marker({
+          position: [home.lng, home.lat],
+          content: '<div class="map-home-marker" role="img" aria-label="家的位置"><span class="map-home-seal">家</span><span class="map-home-tip" aria-hidden="true"></span></div>',
+          offset: new AMap.Pixel(-16, -38),
+          zIndex: 140,
+          map: map,
+          extData: { place: 'home' }
+        });
+        mapCtl.overlays.push(homeMarker);
+      } catch (e1) { /* ignore */ }
+    }
+    var me = Core.normalizePlacePoint(state.myLocation);
+    if (me) {
+      try {
+        var meMarker = new AMap.Marker({
+          position: [me.lng, me.lat],
+          content: '<div class="map-me-marker" role="img" aria-label="我的位置"><span class="map-me-pulse" aria-hidden="true"></span><span class="map-me-dot" aria-hidden="true"></span><span class="map-me-label">我</span></div>',
+          offset: new AMap.Pixel(-12, -12),
+          zIndex: 141,
+          map: map,
+          extData: { place: 'me' }
+        });
+        mapCtl.overlays.push(meMarker);
+      } catch (e2) { /* ignore */ }
+    }
+  }
+
+  function renderBenefitOverlays(items) {
+    clearMapOverlays();
+    var map = mapCtl.map;
+    var AMap = mapCtl.amap;
+    if (!map || !AMap) return;
+    items.forEach(function (a) {
+      var c = COORDS[String(a.id)];
+      if (!c || typeof c.lng !== 'number' || typeof c.lat !== 'number' || !isFinite(c.lng) || !isFinite(c.lat)) return;
+      addPlainBenefitMarker(a, Core.mapStatusOf(a, state.visits));
+    });
+    renderPlaceMarkers();
+  }
+
+  function resolveMapPlan() {
+    var all = summarizePlans().all;
+    var mv = ui.mapView;
+    var pick = null;
+    var i;
+    if (mv.planId) {
+      for (i = 0; i < all.length; i += 1) {
+        if (all[i].plan.id === mv.planId) { pick = all[i].plan; break; }
+      }
+    }
+    if (!pick && ui.highlightPlan) {
+      for (i = 0; i < all.length; i += 1) {
+        if (all[i].plan.id === ui.highlightPlan) { pick = all[i].plan; break; }
+      }
+    }
+    if (!pick && all.length) pick = all[0].plan;
+    mv.planId = pick ? pick.id : null;
+    return pick;
+  }
+
+  function renderTripOverlays(plan) {
+    clearMapOverlays();
+    var map = mapCtl.map;
+    var AMap = mapCtl.amap;
+    if (!map || !AMap || !plan) return [];
+    var path = [];
+    plan.stops.forEach(function (rawId, idx) {
+      var a = ATTR_BY_ID[Number(rawId)];
+      if (!a) return;
+      var c = COORDS[String(a.id)];
+      if (!c || typeof c.lng !== 'number' || typeof c.lat !== 'number' || !isFinite(c.lng) || !isFinite(c.lat)) return;
+      var k = idx + 1;
+      try {
+        var marker = new AMap.Marker({
+          position: [c.lng, c.lat],
+          content: '<div class="map-stop-marker" data-attraction-id="' + a.id + '" title="' + esc(a.shortName || a.name) + '"><span>' + k + '</span></div>',
+          offset: new AMap.Pixel(-16, -16),
+          zIndex: 130,
+          map: map,
+          extData: { attractionId: a.id }
+        });
+        attachMarkerClick(marker, a.id);
+        mapCtl.markers.push(marker);
+        mapCtl.overlays.push(marker);
+      } catch (e1) { /* ignore */ }
+      path.push([c.lng, c.lat]);
+    });
+    if (path.length >= 2) {
+      try {
+        var line = new AMap.Polyline({
+          path: path,
+          strokeColor: '#B8432E',
+          strokeWeight: 5,
+          strokeOpacity: 0.9,
+          strokeStyle: 'solid',
+          showDir: true,
+          zIndex: 110,
+          map: map
+        });
+        mapCtl.overlays.push(line);
+      } catch (e2) { /* ignore */ }
+    }
+    renderPlaceMarkers();
+    return mapCtl.markers;
+  }
+
+  function fitMapView(mode, markers) {
+    var map = mapCtl.map;
+    if (!map || typeof map.setFitView !== 'function') return;
+    if (mode === 'trips') {
+      if (!markers || !markers.length) return;
+      try { map.setFitView(markers, true, [70, 70, 70, 120], 12); } catch (e1) { try { map.setFitView(markers); } catch (e2) { /* ignore */ } }
+      return;
+    }
+    if (!mapCtl.markers.length) return;
+    try { map.setFitView(mapCtl.markers, true, [60, 60, 60, 90], 11); } catch (e3) { try { map.setFitView(mapCtl.markers); } catch (e4) { /* ignore */ } }
+  }
+
+  function focusMapAttraction(id) {
+    var map = mapCtl.map;
+    var c = COORDS[String(id)];
+    if (!map || !c || typeof map.setZoomAndCenter !== 'function') return;
+    var z = typeof map.getZoom === 'function' ? (map.getZoom() || 9) : 9;
+    try {
+      map.setZoomAndCenter(Math.max(z, 11), [c.lng, c.lat], !!reducedMotion);
+    } catch (e) {
+      try { map.setZoomAndCenter(Math.max(z, 11), [c.lng, c.lat]); } catch (e2) { /* ignore */ }
+    }
+  }
+
+  function updateMapSelection() {
+    var canvas = document.getElementById('map-canvas');
+    if (!canvas) return;
+    var id = ui.mapView.selectedId;
+    $all('.map-pin[data-attraction-id], .map-stop-marker[data-attraction-id]', canvas).forEach(function (el) {
+      var on = id != null && Number(el.getAttribute('data-attraction-id')) === Number(id);
+      el.classList.toggle('is-selected', on);
+    });
+  }
+
+  function mapPreviewInnerHTML(a, tripInfo) {
+    var coord = COORDS[String(a.id)];
+    var st = Core.mapStatusOf(a, state.visits);
+    var u = Core.usageOf(a, state.visits);
+    var free = a.cardPrice === 0;
+    var short = a.shortName || a.name;
+    var kicker = a.city + ' · ' + a.area + (a.grade && a.grade !== '—' ? ' · ' + a.grade : '') + ' · ' + a.category;
+    var benefitLine;
+    if (free) {
+      benefitLine = u.exhausted
+        ? ('免费权益 · 限 ' + a.limit + ' 次 · 已用尽')
+        : ('免费权益 · 限 ' + a.limit + ' 次 · 还剩 ' + u.remaining + ' 次');
+    } else {
+      benefitLine = '补贴票 · 卡内 ¥' + money(a.cardPrice) + ' · 限 ' + a.limit + ' 次';
+    }
+    var save = Core.round2(a.gatePrice - a.cardPrice);
+    var navUrl = Core.buildAmapNavUrl(coord, a.name);
+    var tripLine = '';
+    if (tripInfo && tripInfo.plan) {
+      tripLine = '<p class="map-card-trip">第 ' + (tripInfo.stopIndex + 1) + ' 站 · ' + esc(tripInfo.plan.title) + '</p>';
+    }
+    var season = seasonInfoFor(a);
+    var distKm = pinDistanceKm(a);
+    var seasonHTML =
+      '<p class="map-card-season' + (season.highlight ? ' is-season' : '') + '">' +
+        '<span class="map-card-season-text">推荐游玩：' + esc(season.text) + '</span>' +
+        (season.highlight ? '<span class="season-flag">当季推荐 · 还有 ' + esc(String(season.remaining)) + ' 次</span>' : '') +
+      '</p>';
+    var distanceHTML = distKm != null
+      ? '<p class="map-card-distance">' + icon('pin') + '<span>距家约 ' + esc(Core.formatDistance(distKm, false)) + '（直线）</span></p>'
+      : '';
+    return (
+      '<div class="map-card-head">' +
+        '<div>' +
+          tripLine +
+          '<p class="map-card-kicker">' + esc(kicker) + '</p>' +
+          '<h2 class="map-card-title">' + esc(short) + '</h2>' +
+        '</div>' +
+        '<button class="icon-btn map-card-close" type="button" data-action="map-close-card" aria-label="关闭预览卡" title="关闭">' + icon('close') + '</button>' +
+      '</div>' +
+      '<p class="map-card-benefit"><span class="map-status-badge map-status-badge--' + st + '">' + esc(mapStatusLabel(st)) + '</span><span>' + esc(benefitLine) + '</span></p>' +
+      seasonHTML +
+      distanceHTML +
+      '<p class="map-card-rule">使用规则：' + esc(a.rule) + '</p>' +
+      '<p class="map-card-price"><span>门票参考价 <strong>¥' + money(a.gatePrice) + '</strong></span><span>最高可省 <strong>¥' + money(save) + '</strong></span></p>' +
+      (coord && coord.precision === 'approx' ? '<p class="map-card-approx">位置为近似参考</p>' : '') +
+      '<div class="map-card-actions">' +
+        '<button class="btn btn--cinnabar" type="button" data-action="open-attraction" data-id="' + a.id + '">' + icon('stamp') + '详情与打卡</button>' +
+        (navUrl ? '<a class="btn btn--ghost" href="' + esc(navUrl) + '" target="_blank" rel="noopener noreferrer">' + icon('pin') + '用高德导航</a>' : '') +
+        (tripInfo && tripInfo.plan ? '<button class="btn btn--ghost" type="button" data-action="go-plan" data-plan-id="' + esc(tripInfo.plan.id) + '">' + icon('route') + '去行程手帖</button>' : '') +
+      '</div>'
+    );
+  }
+
+  function mapStopButtonsHTML(plan, selectedId) {
+    var html = '';
+    plan.stops.forEach(function (rawId, idx) {
+      var a = ATTR_BY_ID[Number(rawId)];
+      if (!a) return;
+      var on = selectedId != null && Number(selectedId) === a.id;
+      html += '<button type="button" class="map-stop-btn' + (on ? ' is-active' : '') + '" data-action="map-focus-stop" data-id="' + a.id + '"' + (on ? ' aria-current="true"' : '') + '>' +
+        '<span class="map-stop-no" aria-hidden="true">' + (idx + 1) + '</span><span>' + esc(a.shortName || a.name) + '</span></button>';
+    });
+    return html;
+  }
+
+  function renderTripCard(plan) {
+    var card = document.getElementById('map-card');
+    if (!card) return;
+    var mv = ui.mapView;
+    if (!plan) {
+      card.hidden = true;
+      card.innerHTML = '';
+      return;
+    }
+    var selA = mv.selectedId != null ? ATTR_BY_ID[Number(mv.selectedId)] : null;
+    var stopIdx = selA ? plan.stops.map(Number).indexOf(selA.id) : -1;
+    var html =
+      '<div class="map-card-head">' +
+        '<div>' +
+          '<p class="map-card-kicker">' + esc(plan.date + ' ' + Core.weekdayCN(plan.date) + ' · ' + plan.stops.length + ' 站') + '</p>' +
+          '<h2 class="map-card-title">' + esc(plan.title || '未命名行程') + '</h2>' +
+        '</div>' +
+      '</div>' +
+      '<p class="map-card-note">示意连线，非实际导航路线；点站点或地图编号可查看该站权益。</p>' +
+      '<div class="map-stop-list" role="group" aria-label="行程站点">' + mapStopButtonsHTML(plan, selA ? selA.id : null) + '</div>';
+    if (selA && stopIdx !== -1) {
+      html += '<div class="map-trip-preview">' + mapPreviewInnerHTML(selA, { plan: plan, stopIndex: stopIdx }) + '</div>';
+    }
+    card.innerHTML = html;
+    card.hidden = false;
+  }
+
+  function renderMapCard() {
+    var card = document.getElementById('map-card');
+    if (!card) return;
+    var mv = ui.mapView;
+    if (mv.mode === 'benefits') {
+      var a = mv.selectedId != null ? ATTR_BY_ID[Number(mv.selectedId)] : null;
+      if (!a) {
+        card.hidden = true;
+        card.innerHTML = '';
+        return;
+      }
+      card.innerHTML = mapPreviewInnerHTML(a, null);
+      card.hidden = false;
+      return;
+    }
+    renderTripCard(resolveMapPlan());
+  }
+
+  function selectMapAttraction(id, opts) {
+    opts = opts || {};
+    if (!mapCtl.mounted) return;
+    var n = Number(id);
+    var a = ATTR_BY_ID[n];
+    if (!a) return;
+    var mv = ui.mapView;
+    if (mv.mode === 'benefits') {
+      var res = Core.selectMapAttractions(ATTRACTIONS, state.visits, mv);
+      var visible = res.items.some(function (x) { return x.id === n; });
+      if (!visible) return;
+    } else {
+      var plan = resolveMapPlan();
+      if (!plan) return;
+      if (plan.stops.map(Number).indexOf(n) === -1) return;
+    }
+    mv.selectedId = n;
+    renderMapCard();
+    updateMapSelection();
+    if (opts.pan) focusMapAttraction(n);
+  }
+
+  function closeMapCard() {
+    if (!mapCtl.mounted) return;
+    if (ui.mapView.selectedId == null) return;
+    ui.mapView.selectedId = null;
+    renderMapCard();
+    updateMapSelection();
+  }
+
+  function renderMapFallback(code) {
+    var el = document.getElementById('map-fallback');
+    if (!el) return;
+    var html;
+    if (code === 'missing') {
+      html =
+        '<div class="map-fallback-card">' +
+          '<span class="map-fallback-seal" aria-hidden="true">图</span>' +
+          '<h2>高德地图尚未配置</h2>' +
+          '<p>到「我的行囊 → 地图设置」填入 Web 端（JS API）Key 与安全密钥后，回到这里重试。</p>' +
+          '<div class="map-fallback-actions">' +
+            '<button class="btn btn--primary" type="button" data-action="go-map-settings">去地图设置</button>' +
+            '<button class="btn btn--ghost" type="button" data-action="go-benefits">先去权益清单</button>' +
+          '</div>' +
+        '</div>';
+    } else {
+      var reasons = {
+        offline: '当前处于离线状态，离线时无法显示高德底图。',
+        network: '高德地图脚本没有加载成功，可能是网络不通或被拦截。',
+        timeout: '等待高德地图加载超时，可能是网络较慢，或 Key / 安全密钥未通过验证。',
+        auth: '高德地图脚本已加载，但 Key 或安全密钥未通过验证。',
+        render: '底图初始化失败，可能是浏览器不支持或资源不足。'
+      };
+      var reason = reasons[code] || reasons.network;
+      html =
+        '<div class="map-fallback-card">' +
+          '<span class="map-fallback-seal" aria-hidden="true">图</span>' +
+          '<h2>地图暂时没有展开</h2>' +
+          '<p>' + esc(reason) + '</p>' +
+          '<p class="map-fallback-soft">不影响清单、打卡与行程；联网后重试即可。</p>' +
+          '<div class="map-fallback-actions">' +
+            '<button class="btn btn--primary" type="button" data-action="map-retry">重试加载</button>' +
+            '<button class="btn btn--ghost" type="button" data-action="go-benefits">去权益清单</button>' +
+            '<button class="btn btn--ghost" type="button" data-action="go-map-settings">去地图设置</button>' +
+          '</div>' +
+        '</div>';
+    }
+    el.innerHTML = html;
+    el.setAttribute('data-error', code || 'network');
+    el.hidden = false;
+  }
+
+  function pickbarModel() {
+    var mv = ui.mapView;
+    var hasHome = !!Core.normalizePlacePoint(state.home);
+    var hasMe = !!Core.normalizePlacePoint(state.myLocation);
+    var actions = [];
+    var notice = '';
+    if (mv.pickMode === 'home') {
+      notice = mv.pickNotice || '点击地图空白处设置家的位置；点景点图钉仍可查看预览。';
+      actions.push({ action: 'map-pick-cancel', label: '取消点选', kind: 'ghost' });
+      if (hasMe) actions.push({ action: 'map-home-from-me', label: '用当前位置设为家', kind: 'primary' });
+      if (hasHome) actions.push({ action: 'map-home-clear', label: '清除家', kind: 'danger' });
+    } else if (mv.locating) {
+      notice = '正在获取当前位置…';
+      actions.push({ action: 'map-locate-cancel', label: '取消定位', kind: 'ghost' });
+    } else {
+      var parts = [];
+      if (mv.pickNotice) parts.push(mv.pickNotice);
+      if (hasHome) parts.push('已设置家的位置。');
+      if (hasMe) parts.push('已定位我的位置。');
+      notice = parts.join(' ');
+      if (hasHome) actions.push({ action: 'map-home-clear', label: '清除家', kind: 'ghost' });
+      if (hasMe) {
+        actions.push({ action: 'map-home-from-me', label: '用当前位置设为家', kind: 'ghost' });
+        actions.push({ action: 'map-me-clear', label: '清除我的位置', kind: 'ghost' });
+      }
+      if (mv.pickNotice) actions.push({ action: 'map-notice-dismiss', label: '关闭提示', kind: 'ghost' });
+    }
+    var visible = !!(mv.pickMode === 'home' || mv.locating || mv.pickNotice || hasHome || hasMe);
+    return { visible: visible, notice: notice, actions: actions };
+  }
+
+  function pickbarHTML(model) {
+    var actions = model.actions.map(function (a) {
+      var kindCls = a.kind && a.kind !== 'ghost' ? ' pickbar-btn--' + a.kind : '';
+      return '<button type="button" class="pickbar-btn' + kindCls + '" data-action="' + esc(a.action) + '">' + esc(a.label) + '</button>';
+    }).join('');
+    return '<p class="map-pickbar-note">' + esc(model.notice) + '</p>' +
+      (actions ? '<div class="map-pickbar-actions">' + actions + '</div>' : '');
+  }
+
+  function syncMapControls() {
+    var page = mainEl ? $('.map-page', mainEl) : null;
+    if (!page || !mapCtl.mounted) return;
+    var mv = ui.mapView;
+    var ready = mapCtl.status === 'ready' && !!mapCtl.map;
+    var pickBtn = $('[data-action="map-pick-home"]', page);
+    if (pickBtn) {
+      var pickOn = mv.pickMode === 'home';
+      pickBtn.classList.toggle('is-active', pickOn);
+      pickBtn.setAttribute('aria-pressed', pickOn ? 'true' : 'false');
+      pickBtn.classList.toggle('has-value', !!Core.normalizePlacePoint(state.home));
+      pickBtn.disabled = !ready;
+    }
+    var locateBtn = $('[data-action="map-locate"]', page);
+    if (locateBtn) {
+      var isLocating = !!mv.locating;
+      locateBtn.classList.toggle('is-active', isLocating);
+      locateBtn.setAttribute('aria-pressed', isLocating ? 'true' : 'false');
+      locateBtn.classList.toggle('has-value', !!Core.normalizePlacePoint(state.myLocation));
+      locateBtn.disabled = !ready || isLocating;
+    }
+    var bar = $('#map-pickbar', page);
+    if (bar) {
+      if (!ready) {
+        bar.hidden = true;
+        bar.innerHTML = '';
+        return;
+      }
+      var model = pickbarModel();
+      bar.hidden = !model.visible;
+      bar.innerHTML = model.visible ? pickbarHTML(model) : '';
+    }
+  }
+
+  function readEventLngLat(ev) {
+    if (!ev) return null;
+    var ll = ev.lnglat || ev.latLng || ev.lngLat || null;
+    if (!ll && (typeof ev.getLng === 'function' || typeof ev.getLat === 'function')) ll = ev;
+    if (!ll || typeof ll !== 'object') return null;
+    var lng = typeof ll.getLng === 'function' ? ll.getLng() : ll.lng;
+    var lat = typeof ll.getLat === 'function' ? ll.getLat() : ll.lat;
+    return Core.normalizePlacePoint({ lng: lng, lat: lat });
+  }
+
+  function geoErrorMessage(err) {
+    var code = err && err.code;
+    if (code === 1) return '定位权限被拒绝或已关闭。';
+    if (code === 2) return '暂时无法获取当前位置。';
+    if (code === 3) return '获取当前位置超时。';
+    return '无法获取当前位置。';
+  }
+
+  function locateMe() {
+    if (!mapCtl.mounted || mapCtl.status !== 'ready' || !mapCtl.map) return;
+    var mv = ui.mapView;
+    mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
+    var token = mapCtl.locateToken;
+    mv.pickMode = null;
+    mv.pickNotice = '';
+    if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
+      mv.locating = false;
+      mv.pickNotice = '当前浏览器不支持定位，未设置我的位置。';
+      syncMapControls();
+      toast(mv.pickNotice, 'error');
+      return;
+    }
+    mv.locating = true;
+    syncMapControls();
+    var finish = function (ok, payload) {
+      if (token !== mapCtl.locateToken || ui.currentRoute !== 'map' || !mapCtl.mounted) return;
+      if (!ok) {
+        mv.locating = false;
+        var reason = geoErrorMessage(payload) + '未设置我的位置。';
+        mv.pickNotice = reason;
+        syncMapControls();
+        toast(reason, 'error');
+        return;
+      }
+      var coords = payload && payload.coords ? payload.coords : null;
+      var raw = coords ? Core.normalizePlacePoint({ lng: coords.longitude, lat: coords.latitude }) : null;
+      var point = raw ? Core.wgs84ToGcj02(raw) : null;
+      if (!point) {
+        mv.locating = false;
+        mv.pickNotice = '定位结果无效，未设置我的位置。';
+        syncMapControls();
+        toast(mv.pickNotice, 'error');
+        return;
+      }
+      mv.locating = false;
+      mv.pickNotice = '';
+      state.myLocation = point;
+      saveState();
+      syncMapPage({ fit: false });
+      if (mapCtl.map && typeof mapCtl.map.setZoomAndCenter === 'function') {
+        var z = typeof mapCtl.map.getZoom === 'function' ? (mapCtl.map.getZoom() || 10) : 10;
+        try { mapCtl.map.setZoomAndCenter(Math.max(z, 10), [point.lng, point.lat]); } catch (e) { /* ignore */ }
+      }
+      notifySaved('已定位到当前位置');
+    };
+    try {
+      navigator.geolocation.getCurrentPosition(
+        function (pos) { finish(true, pos); },
+        function (err) { finish(false, err); },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+      );
+    } catch (e) {
+      finish(false, null);
+    }
+  }
+
+  function cancelMapLocate() {
+    mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
+    ui.mapView.locating = false;
+    ui.mapView.pickNotice = '';
+    syncMapControls();
+  }
+
+  function toggleHomePick() {
+    if (!mapCtl.mounted || mapCtl.status !== 'ready' || !mapCtl.map) return;
+    var mv = ui.mapView;
+    if (mv.pickMode === 'home') {
+      mv.pickMode = null;
+      mv.pickNotice = '';
+      syncMapControls();
+      return;
+    }
+    mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
+    mv.locating = false;
+    mv.pickMode = 'home';
+    mv.pickNotice = '';
+    syncMapControls();
+  }
+
+  function useMyLocationAsHome() {
+    if (!mapCtl.mounted || mapCtl.status !== 'ready' || !mapCtl.map) return;
+    var me = Core.normalizePlacePoint(state.myLocation);
+    if (!me) return;
+    var mv = ui.mapView;
+    state.home = { lng: me.lng, lat: me.lat };
+    saveState();
+    mv.pickMode = null;
+    mv.locating = false;
+    mv.pickNotice = '';
+    syncMapPage({ fit: false });
+    notifySaved('已用当前位置设为家');
+  }
+
+  function clearHome() {
+    if (!mapCtl.mounted || mapCtl.status !== 'ready' || !mapCtl.map) return;
+    if (!Core.normalizePlacePoint(state.home)) return;
+    var mv = ui.mapView;
+    state.home = null;
+    saveState();
+    mv.pickNotice = '';
+    syncMapPage({ fit: false });
+    notifySaved('已清除家的位置');
+  }
+
+  function clearMyLocation() {
+    if (!mapCtl.mounted || mapCtl.status !== 'ready' || !mapCtl.map) return;
+    if (!Core.normalizePlacePoint(state.myLocation)) return;
+    var mv = ui.mapView;
+    state.myLocation = null;
+    saveState();
+    mv.pickNotice = '';
+    syncMapPage({ fit: false });
+    notifySaved('已清除我的位置');
+  }
+
+  function handleHomePickClick(ev) {
+    var mv = ui.mapView;
+    var point = readEventLngLat(ev);
+    if (!point) {
+      mv.pickNotice = '没有读到有效的点击位置，请再点一下地图。';
+      syncMapControls();
+      return;
+    }
+    state.home = point;
+    saveState();
+    mv.pickMode = null;
+    mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
+    mv.pickNotice = '';
+    syncMapPage({ fit: false });
+    notifySaved('已把家的位置设在地图上');
+  }
+
+  function bindMapStageEvents() {
+    var stage = document.getElementById('map-stage');
+    if (!stage) return;
+    if (mapCtl.stageHandler) stage.removeEventListener('click', mapCtl.stageHandler);
+    mapCtl.stageHandler = function (e) {
+      var pin = closestEl(e.target, '.map-pin[data-attraction-id], .map-stop-marker[data-attraction-id]');
+      if (pin) {
+        if (Date.now() - (mapCtl.lastPinClickAt || 0) < 350) return;
+        selectMapAttraction(Number(pin.getAttribute('data-attraction-id')), { pan: true });
+        return;
+      }
+      if (e.target === stage || e.target === document.getElementById('map-canvas')) {
+        if (ui.mapView.pickMode !== 'home') closeMapCard();
+      }
+    };
+    stage.addEventListener('click', mapCtl.stageHandler);
+  }
+
+  function bindMapInstance(map) {
+    try {
+      if (typeof map.on === 'function') {
+        map.on('click', function (ev) {
+          if (ui.mapView.pickMode === 'home') {
+            if (Date.now() - (mapCtl.lastPinClickAt || 0) < 350) return;
+            handleHomePickClick(ev);
+            return;
+          }
+          closeMapCard();
+        });
+        // 缩放/平移结束后，稍后再把选中态补回图钉
+        var refreshSelection = function () {
+          window.setTimeout(function () {
+            if (mapCtl.map === map) updateMapSelection();
+          }, 80);
+        };
+        map.on('moveend', refreshSelection);
+        map.on('zoomend', refreshSelection);
+      }
+    } catch (e1) { /* ignore */ }
+    if (mapCtl.resizeHandler) window.removeEventListener('resize', mapCtl.resizeHandler);
+    mapCtl.resizeHandler = function () {
+      if (!mapCtl.map) return;
+      try { if (typeof mapCtl.map.resize === 'function') mapCtl.map.resize(); } catch (e2) { /* ignore */ }
+    };
+    window.addEventListener('resize', mapCtl.resizeHandler);
+  }
+
+  function showMapError(code) {
+    var map = mapCtl.map;
+    clearMapOverlays();
+    if (map) {
+      try { if (typeof map.destroy === 'function') map.destroy(); } catch (e) { /* ignore */ }
+    }
+    mapCtl.map = null;
+    mapCtl.status = 'error';
+    mapCtl.error = code || 'network';
+    syncMapPage({ fit: false });
+  }
+
+  function initMapPage() {
+    var token = (mapCtl.token += 1);
+    mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
+    mapCtl.status = 'loading';
+    mapCtl.error = null;
+    mapCtl.map = null;
+    mapCtl.amap = null;
+    mapCtl.overlays = [];
+    mapCtl.markers = [];
+    ui.mapView.pickMode = null;
+    ui.mapView.locating = false;
+    ui.mapView.pickNotice = '';
+    var credState = mapCredentialState();
+    if (!credState.creds) {
+      mapCtl.status = 'error';
+      mapCtl.error = 'missing';
+      syncMapPage({ fit: false });
+      return;
+    }
+    bindMapStageEvents();
+    syncMapPage({ fit: false });
+    ensureAMap(credState.creds).then(function (AMap) {
+      if (token !== mapCtl.token || ui.currentRoute !== 'map' || !mapCtl.mounted) return;
+      mapCtl.amap = AMap;
+      var canvas = document.getElementById('map-canvas');
+      if (!canvas) {
+        showMapError('render');
+        return;
+      }
+      var map;
+      try {
+        map = new AMap.Map(canvas, { zoom: 5, center: [108.9, 34.2], viewMode: '2D', resizeEnable: true });
+      } catch (e) {
+        showMapError('render');
+        return;
+      }
+      if (token !== mapCtl.token || ui.currentRoute !== 'map' || !mapCtl.mounted) {
+        try { if (map && typeof map.destroy === 'function') map.destroy(); } catch (e1) { /* ignore */ }
+        return;
+      }
+      mapCtl.map = map;
+      var finished = false;
+      var ready = function () {
+        if (finished) return;
+        finished = true;
+        if (token !== mapCtl.token || ui.currentRoute !== 'map' || !mapCtl.mounted) return;
+        if (mapCtl.map !== map) return;
+        mapCtl.status = 'ready';
+        mapCtl.error = null;
+        bindMapInstance(map);
+        syncMapPage({ fit: true });
+      };
+      try {
+        if (typeof map.on === 'function') map.on('complete', ready);
+      } catch (e2) { /* ignore */ }
+      window.setTimeout(function () {
+        if (finished) return;
+        if (token !== mapCtl.token || ui.currentRoute !== 'map' || !mapCtl.mounted) return;
+        if (mapCtl.map !== map) return;
+        if (mapCtl.status === 'loading') {
+          mapCtl.status = 'ready';
+          finished = true;
+          bindMapInstance(map);
+          syncMapPage({ fit: true });
+        }
+      }, 2000);
+    }).catch(function (err) {
+      if (token !== mapCtl.token || ui.currentRoute !== 'map' || !mapCtl.mounted) return;
+      showMapError((err && err.code) || 'network');
+    });
+  }
+
+  function teardownMapPage() {
+    mapCtl.token += 1;
+    mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
+    ui.mapView.pickMode = null;
+    ui.mapView.locating = false;
+    ui.mapView.pickNotice = '';
+    var map = mapCtl.map;
+    clearMapOverlays();
+    if (map) {
+      try { if (typeof map.destroy === 'function') map.destroy(); } catch (e1) { /* ignore */ }
+    }
+    if (mapCtl.resizeHandler) {
+      window.removeEventListener('resize', mapCtl.resizeHandler);
+      mapCtl.resizeHandler = null;
+    }
+    var stage = document.getElementById('map-stage');
+    if (stage && mapCtl.stageHandler) stage.removeEventListener('click', mapCtl.stageHandler);
+    mapCtl.stageHandler = null;
+    mapCtl.map = null;
+    mapCtl.amap = null;
+    mapCtl.overlays = [];
+    mapCtl.markers = [];
+    mapCtl.lastPinClickAt = 0;
+    mapCtl.mounted = false;
+    mapCtl.status = 'idle';
+    mapCtl.error = null;
+  }
+
+  function syncPlanOptions(selectEl, entries, currentId) {
+    var desired = entries.map(function (en) {
+      return { id: en.plan.id, label: en.plan.title + ' · ' + en.plan.date + ' · ' + en.plan.stops.length + ' 站' };
+    });
+    var same = selectEl.options.length === desired.length;
+    if (same) {
+      for (var i = 0; i < desired.length; i += 1) {
+        if (selectEl.options[i].value !== desired[i].id || selectEl.options[i].textContent !== desired[i].label) {
+          same = false;
+          break;
+        }
+      }
+    }
+    if (!same) {
+      selectEl.innerHTML = '';
+      desired.forEach(function (d) {
+        var opt = document.createElement('option');
+        opt.value = d.id;
+        opt.textContent = d.label;
+        selectEl.appendChild(opt);
+      });
+    }
+    selectEl.value = currentId;
+  }
+
+  function syncTripMap(page, opts) {
+    var mv = ui.mapView;
+    var legend = $('#map-legend', page);
+    var emptyEl = $('#map-empty', page);
+    var countEl = $('#map-count', page);
+    var selectEl = $('#map-plan-select', page);
+    if (legend) legend.hidden = true;
+    var plan = resolveMapPlan();
+    if (!plan) {
+      clearMapOverlays();
+      mv.selectedId = null;
+      if (selectEl) { selectEl.innerHTML = ''; selectEl.disabled = true; }
+      if (countEl) countEl.textContent = '还没有保存的行程';
+      if (emptyEl) {
+        emptyEl.innerHTML =
+          '<div class="map-empty-card">' +
+            '<span class="empty-seal" aria-hidden="true">程</span>' +
+            '<h2>还没有行程可以画在地图上</h2>' +
+            '<p>先在行程手帖里新建一条行程、加入想去的景点，再回到这里看站序与示意连线。</p>' +
+            '<button class="btn btn--primary" type="button" data-action="go-trips">去行程手帖新建</button>' +
+          '</div>';
+        emptyEl.hidden = false;
+      }
+      var card0 = $('#map-card', page);
+      if (card0) { card0.hidden = true; card0.innerHTML = ''; }
+      updateMapSelection();
+      return;
+    }
+    if (selectEl) {
+      syncPlanOptions(selectEl, summarizePlans().all, plan.id);
+      selectEl.disabled = false;
+    }
+    var stopIds = plan.stops.map(Number);
+    if (mv.selectedId != null && stopIds.indexOf(Number(mv.selectedId)) === -1) mv.selectedId = null;
+    var markers = renderTripOverlays(plan);
+    if (countEl) {
+      countEl.textContent = '行程地图 · ' + plan.stops.length + ' 站' + (markers.length < plan.stops.length ? '（' + (plan.stops.length - markers.length) + ' 站缺坐标）' : '');
+    }
+    if (emptyEl) { emptyEl.hidden = true; emptyEl.innerHTML = ''; }
+    if (opts && opts.fit) fitMapView('trips', mapCtl.markers);
+    renderTripCard(plan);
+    updateMapSelection();
+  }
+
+  function syncMapPage(opts) {
+    opts = opts || {};
+    var page = mainEl ? $('.map-page', mainEl) : null;
+    if (!page || !mapCtl.mounted) return;
+    var mv = ui.mapView;
+    var ready = mapCtl.status === 'ready' && !!mapCtl.map;
+    page.setAttribute('data-map-mode', mv.mode);
+
+    $all('[data-action="map-mode"]', page).forEach(function (btn) {
+      var on = btn.getAttribute('data-mode') === mv.mode;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var bt = $('#map-benefit-tools', page);
+    var tt = $('#map-trip-tools', page);
+    if (bt) bt.hidden = mv.mode !== 'benefits';
+    if (tt) tt.hidden = mv.mode !== 'trips';
+    var toolbar = $('.map-toolbar', page);
+    if (toolbar) {
+      $all('button, input, select', toolbar).forEach(function (el) { el.disabled = !ready; });
+    }
+    var citySel = $('#map-city', page);
+    if (citySel && citySel.value !== mv.city) citySel.value = mv.city;
+    $all('[data-action="map-status"]', page).forEach(function (btn) {
+      var on = btn.getAttribute('data-status') === mv.status;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var searchEl = $('#map-search', page);
+    if (searchEl && searchEl.value !== mv.query) searchEl.value = mv.query;
+
+    var loading = $('#map-loading', page);
+    var fallback = $('#map-fallback', page);
+    var legend = $('#map-legend', page);
+    var cardEl = $('#map-card', page);
+    var emptyEl = $('#map-empty', page);
+    var canvasEl = $('#map-canvas', page);
+    var canvasLabel = mv.mode === 'trips' ? '高德地图 · 行程示意' : '高德地图 · 权益分布';
+    if (canvasEl) canvasEl.setAttribute('aria-label', canvasLabel);
+
+    if (!ready) {
+      if (loading) loading.hidden = mapCtl.status !== 'loading';
+      if (fallback) {
+        if (mapCtl.status === 'error') {
+          renderMapFallback(mapCtl.error);
+          fallback.hidden = false;
+        } else {
+          fallback.hidden = true;
+          fallback.innerHTML = '';
+        }
+      }
+      if (legend) legend.hidden = true;
+      if (cardEl) { cardEl.hidden = true; cardEl.innerHTML = ''; }
+      if (emptyEl) { emptyEl.hidden = true; emptyEl.innerHTML = ''; }
+      syncMapControls();
+      return;
+    }
+    if (loading) loading.hidden = true;
+    if (fallback) { fallback.hidden = true; fallback.innerHTML = ''; }
+
+    var attrib = $('.map-attribution', page);
+    if (attrib) attrib.textContent = mapAttributionText();
+
+    if (mv.mode === 'benefits') {
+      var res = Core.selectMapAttractions(ATTRACTIONS, state.visits, mv);
+      var ids = {};
+      res.items.forEach(function (a) { ids[a.id] = true; });
+      if (mv.selectedId != null && !ids[Number(mv.selectedId)]) mv.selectedId = null;
+      renderBenefitOverlays(res.items);
+      var countEl = $('#map-count', page);
+      if (countEl) countEl.textContent = '显示 ' + res.items.length + ' / ' + ATTRACTIONS.length + ' 处权益';
+      if (!res.items.length) {
+        if (emptyEl) {
+          emptyEl.innerHTML =
+            '<div class="map-empty-card">' +
+              '<span class="empty-seal" aria-hidden="true">寻</span>' +
+              '<h2>没有符合条件的权益</h2>' +
+              '<p>换个城市、状态或关键词试试；也可以清除筛选，重新看全部 ' + ATTRACTIONS.length + ' 处权益。</p>' +
+              '<button class="btn btn--primary" type="button" data-action="map-clear-filters">清除筛选</button>' +
+            '</div>';
+          emptyEl.hidden = false;
+        }
+        if (legend) legend.hidden = true;
+      } else {
+        if (emptyEl) { emptyEl.hidden = true; emptyEl.innerHTML = ''; }
+        if (legend) {
+          legend.innerHTML = mapLegendHTML();
+          legend.hidden = false;
+        }
+        if (opts.fit) fitMapView('benefits', mapCtl.markers);
+      }
+      renderMapCard();
+      updateMapSelection();
+    } else {
+      syncTripMap(page, opts);
+    }
+    syncMapControls();
+  }
+
+  // ————————————————————— 轻提示与确认框 ——————————————————————————
+
+  function toast(message, type) {
+    var region = $('#toast-region');
+    if (!region) return;
+    var el = document.createElement('div');
+    el.className = 'toast' + (type === 'error' ? ' toast--error' : (type === 'info' ? ' toast--info' : ''));
+    el.textContent = String(message == null ? '' : message);
+    region.appendChild(el);
+    while (region.children.length > 3) region.removeChild(region.firstChild);
+    window.setTimeout(function () { el.classList.add('is-in'); }, 20);
+    window.setTimeout(function () {
+      el.classList.remove('is-in');
+      window.setTimeout(function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 260);
+    }, type === 'error' ? 5400 : 3400);
+  }
+
+  function notifySaved(msg) {
+    if (storageOk) toast(msg);
+    else toast(msg + '（本次仅保存在当前页面，刷新会丢失）', 'error');
+  }
+
+  function lockBody() {
+    var sheet = $('#sheet');
+    var confirm = $('#confirm');
+    var locked = !!((sheet && sheet.open) || (confirm && confirm.open));
+    document.documentElement.classList.toggle('sheet-open', locked);
+    document.body.classList.toggle('sheet-open', locked);
+  }
+
+  function settleConfirm(value) {
+    var dialog = $('#confirm');
+    var pending = ui.confirm;
+    if (!dialog || !pending) return;
+    ui.confirm = null;
+    if (dialog.open) {
+      if (typeof dialog.close === 'function') dialog.close();
+      else dialog.removeAttribute('open');
+    }
+    lockBody();
+    var last = pending.lastFocused;
+    if (last && document.contains(last) && last.focus) {
+      try { last.focus({ preventScroll: true }); } catch (e) { try { last.focus(); } catch (e2) { /* ignore */ } }
+    }
+    pending.resolve(!!value);
+  }
+
+  function confirmAction(opts) {
+    return new Promise(function (resolve) {
+      var dialog = $('#confirm');
+      if (!dialog) {
+        resolve(window.confirm((opts && opts.title ? opts.title + '\n\n' : '') + ((opts && opts.message) || '')));
+        return;
+      }
+      if (ui.confirm) {
+        resolve(false);
+        return;
+      }
+      opts = opts || {};
+      ui.confirm = { resolve: resolve, lastFocused: document.activeElement };
+      dialog.innerHTML =
+        '<div class="confirm-inner" role="document">' +
+          '<div class="confirm-mark" aria-hidden="true">' + esc(opts.mark || '！') + '</div>' +
+          '<h2 class="confirm-title" id="confirm-title">' + esc(opts.title || '请确认') + '</h2>' +
+          '<p class="confirm-message" id="confirm-message">' + esc(opts.message || '') + '</p>' +
+          '<div class="confirm-actions">' +
+            '<button class="btn btn--ghost" type="button" data-confirm-cancel data-autofocus>' + esc(opts.cancelLabel || '取消') + '</button>' +
+            '<button class="btn ' + (opts.danger ? 'btn--cinnabar' : 'btn--primary') + '" type="button" data-confirm-ok>' + esc(opts.confirmLabel || '确定') + '</button>' +
+          '</div>' +
+        '</div>';
+      if (typeof dialog.showModal === 'function') {
+        if (!dialog.open) dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+      lockBody();
+      var cancelBtn = dialog.querySelector('[data-confirm-cancel]');
+      if (cancelBtn) cancelBtn.focus();
+    });
+  }
+
+  function getFocusable(root) {
+    var selector = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    return $all(selector, root).filter(function (el) {
+      if (el.hasAttribute('hidden')) return false;
+      if (el.closest('[hidden]')) return false;
+      return el.getClientRects().length > 0 || el === document.activeElement;
+    });
+  }
+
+  function trapTab(e, dialog) {
+    if (e.key !== 'Tab' || !dialog || !dialog.open) return;
+    var list = getFocusable(dialog);
+    if (!list.length) {
+      e.preventDefault();
+      return;
+    }
+    var first = list[0];
+    var last = list[list.length - 1];
+    var active = document.activeElement;
+    if (!dialog.contains(active)) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+    } else if (e.shiftKey && active === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  // ————————————————————— 弹层基础 ————————————————————————————
+
+  function sheetHeadHTML(kicker, title, wide) {
+    return (
+      '<div class="sheet-inner' + (wide ? ' sheet-inner--wide' : '') + '">' +
+        '<div class="sheet-head">' +
+          '<div class="sheet-head-copy">' +
+            '<div class="sheet-kicker">' + esc(kicker) + '</div>' +
+            '<h2 class="sheet-title" id="sheet-title">' + esc(title) + '</h2>' +
+          '</div>' +
+          '<button class="icon-btn sheet-close" type="button" data-action="sheet-close" aria-label="关闭弹层">' + icon('close') + '</button>' +
+        '</div>' +
+        '<div class="sheet-body">'
+    );
+  }
+
+  function sheetFootHTML() {
+    return '</div></div>';
+  }
+
+  function focusInSheet(selector) {
+    var dialog = $('#sheet');
+    if (!dialog) return;
+    var el = selector ? dialog.querySelector(selector) : null;
+    if (!el) el = dialog.querySelector('.sheet-close');
+    if (el && el.focus) {
+      try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) { /* ignore */ } }
+    }
+  }
+
+  function renderSheet(opts) {
+    opts = opts || {};
+    var dialog = $('#sheet');
+    if (!dialog || !ui.sheet) return;
+    var prevBody = dialog.querySelector('.sheet-body');
+    var prevScroll = prevBody ? prevBody.scrollTop : 0;
+    var html;
+    if (ui.sheet.type === 'detail') html = renderDetailSheet();
+    else if (ui.sheet.type === 'plan-editor') html = renderPlanEditorSheet();
+    else if (ui.sheet.type === 'route-adopt') html = renderRouteAdoptSheet();
+    else html = '';
+    dialog.innerHTML = html;
+    if (opts.keepScroll) {
+      var newBody = dialog.querySelector('.sheet-body');
+      if (newBody) newBody.scrollTop = opts.scrollTop != null ? opts.scrollTop : prevScroll;
+    }
+    if (opts.focusSelector) focusInSheet(opts.focusSelector);
+  }
+
+  function presentSheet(opts) {
+    opts = opts || {};
+    var dialog = $('#sheet');
+    if (!dialog || !ui.sheet) return;
+    if (!dialog.open) {
+      ui.sheetLastFocused = document.activeElement;
+      renderSheet({});
+      if (typeof dialog.showModal === 'function') {
+        if (!dialog.open) dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
+      }
+      lockBody();
+      focusInSheet(opts.focusSelector || '.sheet-close');
+    } else {
+      renderSheet({ keepScroll: opts.keepScroll !== false, scrollTop: opts.scrollTop, focusSelector: opts.focusSelector });
+      lockBody();
+    }
+  }
+
+  function closeSheet(opts) {
+    opts = opts || {};
+    var dialog = $('#sheet');
+    if (dialog && dialog.open) {
+      if (typeof dialog.close === 'function') dialog.close();
+      else dialog.removeAttribute('open');
+    }
+    var last = ui.sheetLastFocused;
+    ui.sheet = null;
+    ui.planDraft = null;
+    ui.routeDraft = null;
+    ui.sheetLastFocused = null;
+    lockBody();
+    if (opts.restoreFocus !== false && last && document.contains(last) && last.focus) {
+      try { last.focus({ preventScroll: true }); } catch (e) { try { last.focus(); } catch (e2) { /* ignore */ } }
+    }
+  }
+
+  // ————————————————————— 景点详情弹层 ——————————————————————————
+
+  function renderDetailSheet() {
+    var sheet = ui.sheet;
+    if (!sheet || sheet.type !== 'detail') return '';
+    var a = ATTR_BY_ID[sheet.attractionId];
+    if (!a) return '';
+    var today = Core.todayISO();
+    var info = getCardInfo(today);
+    var u = Core.usageOf(a, state.visits);
+    var season = seasonInfoFor(a);
+    var visits = visitsFor(a.id);
+    var save = Core.round2(a.gatePrice - a.cardPrice);
+    var free = a.cardPrice === 0;
+    var kicker = a.city + ' · ' + a.area + (a.grade && a.grade !== '—' ? ' · ' + a.grade : '') + ' · ' + a.category;
+
+    var usageTitle;
+    var usageDesc;
+    if (u.exhausted) usageTitle = '已用完';
+    else usageTitle = '还剩 ' + (u.remaining || 0) + ' 次';
+    usageDesc = free
+      ? '共 ' + a.limit + ' 次免费权益，已记录 ' + u.used + ' 次' + (u.exhausted ? '，可用次数已全部用完。' : '。')
+      : '共 ' + a.limit + ' 次补贴票入园权益，已记录 ' + u.used + ' 次' + (u.exhausted ? '，可用次数已全部用完。' : '。') + '每次入园按卡内价 ¥' + money(a.cardPrice) + ' 补差，本册按门票差价累计节省。';
+    if (info.activationDate) {
+      usageDesc += ' 卡片有效期为 ' + info.activationDate + ' 至 ' + info.expiryDate + (info.status === 'expired' ? '（已到期）' : '') + '。';
+    } else {
+      usageDesc += ' 尚未设置激活日，记录时不会校验 365 天有效期。';
+    }
+
+    var usagePanel =
+      '<section class="usage-panel" aria-labelledby="usage-heading">' +
+        '<div class="usage-head">' +
+          '<div><span class="mini-label">我的使用进度</span><strong class="usage-title" id="usage-heading">' + esc(usageTitle) + '</strong></div>' +
+          dotsHTML(a, u, true) +
+        '</div>' +
+        '<p class="usage-desc">' + esc(usageDesc) + '</p>' +
+      '</section>';
+
+    var logPanel = '';
+    if (u.exhausted) {
+      logPanel =
+        '<div class="notice notice--warn">这项权益的 ' + a.limit + ' 次可用次数已经全部记录完毕，不能继续打卡。若记录有误，可在入园历史里删除对应记录后再记。</div>';
+    } else if (info.activationDate && info.status === 'unactivated') {
+      logPanel =
+        '<div class="notice notice--warn">卡片将于 ' + esc(info.activationDate) + ' 激活；激活日之前还不能记录入园。请先在「我的行囊」核对激活日。<br><button class="link-btn" type="button" data-action="go-settings">去修改激活日</button></div>';
+    } else {
+      logPanel =
+        '<section class="log-panel" aria-labelledby="log-heading">' +
+          '<h3 class="panel-title" id="log-heading">记一次入园 <small>只用于个人统计</small></h3>' +
+          (!info.activationDate ? '<div class="notice notice--info">还没有设置激活日：记录可以先保存，但不会校验 365 天有效期，补填后更准确。</div>' : '') +
+          (info.activationDate && info.status === 'expired' ? '<div class="notice notice--warn">卡片已于 ' + esc(info.expiryDate) + ' 到期；这里只能补记有效期内的入园日期。</div>' : '') +
+          '<form class="log-form" data-form="log-visit" id="log-visit-form" novalidate>' +
+            '<input type="hidden" name="attractionId" value="' + a.id + '">' +
+            '<div class="form-grid">' +
+              '<div class="field">' +
+                '<label for="log-visit-date">入园日期 <span class="label-hint">可选今天或之前</span></label>' +
+                '<input id="log-visit-date" name="date" type="date" value="' + today + '" max="' + today + '" required>' +
+              '</div>' +
+              '<div class="field">' +
+                '<label for="log-visit-note">备注 <span class="label-hint">选填，最多 60 字</span></label>' +
+                '<textarea id="log-visit-note" name="note" maxlength="60" rows="2" placeholder="和谁一起、看了什么、下次还想再来吗"></textarea>' +
+                '<span class="char-count" id="log-note-count" aria-hidden="true">0/60</span>' +
+              '</div>' +
+            '</div>' +
+            '<p class="form-error" id="log-error" role="alert" tabindex="-1" hidden></p>' +
+            '<div class="form-actions">' +
+              '<button class="btn btn--cinnabar" type="submit">' + icon('stamp') + '记一次入园</button>' +
+              '<span class="form-hint">本次预计省下 ¥' + money(save) + ' · 将扣 1 次可用次数</span>' +
+            '</div>' +
+          '</form>' +
+        '</section>';
+    }
+
+    var historyHTML = '';
+    if (!visits.length) {
+      historyHTML = '<p class="muted-line">还没有记录。每次入园后记一笔，剩余次数与回本进度会自动更新。</p>';
+    } else {
+      historyHTML = '<ul class="visit-history">';
+      visits.forEach(function (v) {
+        historyHTML +=
+          '<li>' +
+            '<span class="vh-date">' + esc(v.date) + '<small>' + esc(Core.weekdayCN(v.date)) + '</small></span>' +
+            '<span class="vh-main">' +
+              (v.note ? '<span class="vh-note">' + esc(v.note) + '</span>' : '<span class="vh-note vh-note--empty">未写备注</span>') +
+              '<small>本次节省 +¥' + money(save) + '</small>' +
+            '</span>' +
+            '<button class="icon-btn icon-btn--danger" type="button" data-action="delete-visit" data-visit-id="' + esc(v.id) + '" data-source="detail" aria-label="删除 ' + esc(v.date) + ' 的入园记录" title="删除这条记录">' + icon('trash') + '</button>' +
+          '</li>';
+      });
+      historyHTML += '</ul>';
+    }
+
+    var futurePlans = summarizePlans().future;
+    var planAddHTML =
+      '<section class="plan-add" aria-labelledby="plan-add-heading">' +
+        '<h3 class="panel-title" id="plan-add-heading">加入行程 <small>顺手排进下一次出发</small></h3>' +
+        '<p class="muted-line">把它加进一条未来的行程，或者直接为它新建一条。</p>';
+    if (futurePlans.length) {
+      var opts = '';
+      futurePlans.forEach(function (entry) {
+        opts += '<option value="' + esc(entry.plan.id) + '">' + esc(entry.plan.title + ' · ' + entry.plan.date + ' ' + Core.weekdayCN(entry.plan.date)) + '</option>';
+      });
+      planAddHTML +=
+        '<form class="plan-add-form" data-form="add-to-plan" id="add-to-plan-form" novalidate>' +
+          '<input type="hidden" name="attractionId" value="' + a.id + '">' +
+          '<div class="field"><label for="plan-add-existing">选择已有行程</label><select id="plan-add-existing" name="planId">' + opts + '</select></div>' +
+          '<button class="btn btn--ghost" type="submit">' + icon('plus') + '加入所选行程</button>' +
+        '</form>' +
+        '<div class="or-line">或者新建一条</div>';
+    } else {
+      planAddHTML += '<p class="muted-line">当前没有未来的行程，直接在下面新建一条即可。</p>';
+    }
+    planAddHTML +=
+        '<form class="plan-add-form" data-form="new-plan-add" id="new-plan-add-form" novalidate>' +
+          '<input type="hidden" name="attractionId" value="' + a.id + '">' +
+          '<div class="field">' +
+            '<label for="plan-add-title-input">新行程名称 <span class="label-hint">最多 30 字</span></label>' +
+            '<input id="plan-add-title-input" name="title" type="text" maxlength="30" autocomplete="off" placeholder="例如：周六亲子小环线">' +
+          '</div>' +
+          '<div class="field">' +
+            '<label for="plan-add-date">出发日期</label>' +
+            '<input id="plan-add-date" name="date" type="date" value="' + nextSaturday(today) + '" required>' +
+          '</div>' +
+          '<p class="form-error" id="plan-add-error" role="alert" tabindex="-1" hidden></p>' +
+          '<button class="btn btn--primary" type="submit">' + icon('plus') + '新建行程并加入</button>' +
+        '</form>' +
+      '</section>';
+
+    var noteHTML =
+      '<section class="detail-note">' +
+        '<h3 class="detail-note-title">行前须知</h3>' +
+        '<p>预约：' + (a.reservationDays > 0 ? '本册目录标注需提前 ' + a.reservationDays + ' 天预约，行程页会按出发日倒推出最晚预约日；请以官方小程序实际可约场次为准。' : '本册目录标注为当天可约；周末与节假日仍建议提前在官方小程序确认。') + '</p>' +
+        '<p>次数：本卡权益限 ' + a.limit + ' 次' + (free ? '，免费权益。' : '，补贴票每次入园按卡内价 ¥' + money(a.cardPrice) + ' 补差。') + '本册只统计你手动记录的入园次数。</p>' +
+        '<p>使用规则：' + esc(a.rule) + '。具体以官方小程序当日展示为准。</p>' +
+        '<p>以上按最新签约资源（2027.3）整理；场次、闭园、节假日加价与预约规则以「畅游西安 / 陕西旅游年票」官方小程序实时展示为准。</p>' +
+      '</section>';
+
+    return (
+      sheetHeadHTML(kicker, a.name, false) +
+        '<p class="detail-blurb">' + esc(a.blurb || '') + '</p>' +
+        '<div class="detail-tags">' + (a.tags || []).map(function (t) { return '<span class="detail-tag">' + esc(t) + '</span>'; }).join('') + '</div>' +
+        '<div class="detail-banner">' +
+          '<div class="detail-banner-cell"><span>门票参考价</span><strong>¥' + money(a.gatePrice) + '</strong></div>' +
+          '<div class="detail-banner-cell"><span>卡内权益</span><strong>' + (free ? '免费' : '补 ¥' + money(a.cardPrice)) + '</strong></div>' +
+          '<div class="detail-banner-cell detail-banner-cell--save"><span>单次省下</span><strong>+¥' + money(save) + '</strong></div>' +
+        '</div>' +
+        '<div class="detail-facts">' +
+          '<div class="detail-fact">' + icon('pin') + '<div><span>所在城市</span><strong>' + esc(a.city + ' · ' + a.area) + '</strong><small>' + esc(a.category) + '</small></div></div>' +
+          '<div class="detail-fact">' + icon('clock') + '<div><span>预约规则</span><strong>' + (a.reservationDays > 0 ? '需提前 ' + a.reservationDays + ' 天预约' : '当天可约') + '</strong><small>按行程日倒推预约截止日</small></div></div>' +
+          '<div class="detail-fact">' + icon('ticket') + '<div><span>权益次数</span><strong>' + (free ? '免费 · 限 ' + a.limit + ' 次' : '补贴票 · 限 ' + a.limit + ' 次') + '</strong><small>' + (free ? '有效期内可用' : '每次按卡内价补差') + '</small></div></div>' +
+          '<div class="detail-fact detail-fact--season' + (season.highlight ? ' is-season' : '') + '">' + icon('calendar') + '<div><span>推荐游玩</span><strong>' + esc(season.text) + '</strong>' + (season.highlight ? '<span class="season-flag detail-season-flag">当季推荐 · 还有 ' + esc(String(season.remaining)) + ' 次</span>' : '') + '</div></div>' +
+        '</div>' +
+        '<p class="detail-rule"><span>使用规则</span><strong>' + esc(a.rule) + '</strong></p>' +
+        '<div class="detail-grid">' +
+          '<div class="detail-col">' + usagePanel + logPanel + '</div>' +
+          '<div class="detail-col">' +
+            '<section class="history-panel" aria-labelledby="history-heading">' +
+              '<h3 class="panel-title" id="history-heading">入园历史 <small>' + (visits.length ? '共 ' + visits.length + ' 条' : '暂无') + '</small></h3>' +
+              historyHTML +
+            '</section>' +
+            planAddHTML +
+          '</div>' +
+        '</div>' +
+        noteHTML +
+      sheetFootHTML()
+    );
+  }
+
+  // ————————————————————— 行程编辑器弹层 ——————————————————————————
+
+  function editorSelectedListHTML(draft) {
+    if (!draft.stops.length) {
+      return '<p class="pick-empty">还没有选景点。在右侧候选里勾选，或点上方「按偏好挑 3 处」。</p>';
+    }
+    var html = '';
+    draft.stops.forEach(function (id, idx) {
+      var a = ATTR_BY_ID[id];
+      if (!a) return;
+      html +=
+        '<div class="selected-item">' +
+          '<span class="sel-order" aria-hidden="true">' + (idx + 1) + '</span>' +
+          '<span class="sel-main"><strong>' + esc(a.shortName || a.name) + '</strong><small>' + esc(a.city + ' · ' + a.area + ' · ' + (a.cardPrice === 0 ? '免费 · 限 ' + a.limit + ' 次' : '卡内 ¥' + money(a.cardPrice) + ' · 限 ' + a.limit + ' 次')) + '</small></span>' +
+          '<span class="sel-actions">' +
+            '<button class="icon-btn icon-btn--sm" type="button" data-action="editor-move" data-dir="-1" data-index="' + idx + '" aria-label="上移「' + esc(a.shortName || a.name) + '」" title="上移"' + (idx === 0 ? ' disabled' : '') + '>' + icon('chevron', 'rot-180') + '</button>' +
+            '<button class="icon-btn icon-btn--sm" type="button" data-action="editor-move" data-dir="1" data-index="' + idx + '" aria-label="下移「' + esc(a.shortName || a.name) + '」" title="下移"' + (idx === draft.stops.length - 1 ? ' disabled' : '') + '>' + icon('chevron') + '</button>' +
+            '<button class="icon-btn icon-btn--sm icon-btn--danger" type="button" data-action="editor-remove" data-index="' + idx + '" aria-label="移除「' + esc(a.shortName || a.name) + '」" title="移除">' + icon('close') + '</button>' +
+          '</span>' +
+        '</div>';
+    });
+    return html || '<p class="pick-empty">还没有选景点。</p>';
+  }
+
+  function editorCandidateList(draft) {
+    var list = Core.filterAttractions(ATTRACTIONS, {
+      city: draft.city,
+      category: draft.category,
+      query: draft.pickerQuery
+    }, state.visits);
+    return list.slice().sort(function (a, b) {
+      var ea = Core.usageOf(a, state.visits).exhausted ? 1 : 0;
+      var eb = Core.usageOf(b, state.visits).exhausted ? 1 : 0;
+      if (ea !== eb) return ea - eb;
+      var fa = a.cardPrice === 0 ? 0 : 1;
+      var fb = b.cardPrice === 0 ? 0 : 1;
+      if (fa !== fb) return fa - fb;
+      return (b.gatePrice - b.cardPrice) - (a.gatePrice - a.cardPrice) || (a.id - b.id);
+    });
+  }
+
+  function editorPickerListHTML(draft) {
+    var candidates = editorCandidateList(draft);
+    if (!candidates.length) {
+      return '<p class="pick-empty">这个城市与偏好下没有匹配的景点，换个偏好或清空搜索词试试。</p>';
+    }
+    var html = '';
+    candidates.forEach(function (a) {
+      var u = Core.usageOf(a, state.visits);
+      var selected = draft.stops.indexOf(a.id) !== -1;
+      var side = u.exhausted
+        ? '<em class="mini-warn">已用完</em>'
+        : (a.cardPrice === 0 ? '<em class="mini-free">免费</em>' : '<em class="mini-pay">补 ¥' + money(a.cardPrice) + '</em>');
+      var small = a.area + ' · ' + a.category + ' · ' + (a.cardPrice === 0 ? '限 ' + a.limit + ' 次' + (u.exhausted ? ' · 已用完' : ' · 剩 ' + (u.remaining || 0) + ' 次') : '门市 ¥' + money(a.gatePrice) + ' · 限 ' + a.limit + ' 次');
+      html +=
+        '<label class="pick-option' + (selected ? ' is-checked' : '') + (u.exhausted ? ' is-exhausted' : '') + '">' +
+          '<input type="checkbox" data-editor-check value="' + a.id + '"' + (selected ? ' checked' : '') + (u.exhausted ? ' disabled' : '') + '>' +
+          '<span class="pick-check" aria-hidden="true">' + icon('check') + '</span>' +
+          '<span class="pick-option-main"><strong>' + esc(a.shortName || a.name) + '</strong><small>' + esc(small) + '</small></span>' +
+          '<span class="pick-option-side">' + side + '</span>' +
+        '</label>';
+    });
+    return html;
+  }
+
+  function renderPlanEditorSheet() {
+    var draft = ui.planDraft;
+    if (!draft) return '';
+    var isEdit = !!draft.id;
+    var cityOpts = '';
+    CITIES.forEach(function (c) {
+      cityOpts += '<option value="' + esc(c.name) + '"' + (draft.city === c.name ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+    });
+    var catOpts = '<option value="全部"' + (draft.category === '全部' ? ' selected' : '') + '>全部类别</option>';
+    CATEGORIES.forEach(function (c) {
+      catOpts += '<option value="' + esc(c) + '"' + (draft.category === c ? ' selected' : '') + '>' + esc(c) + '</option>';
+    });
+    var candidates = editorCandidateList(draft);
+    var noteLen = String(draft.note || '').length;
+
+    return (
+      sheetHeadHTML('行程手帖 · 编辑器', isEdit ? '编辑「' + draft.title + '」' : '写一条新行程', true) +
+        '<form data-form="save-plan" id="plan-editor-form" novalidate>' +
+          '<div class="editor-fields">' +
+            '<div class="field field--full">' +
+              '<label for="editor-title">行程名称 <span class="label-hint">必填，最多 30 字</span></label>' +
+              '<input id="editor-title" data-editor-field="title" type="text" maxlength="30" autocomplete="off" value="' + esc(draft.title) + '" placeholder="例如：周六长安亲子小环线">' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="editor-date">出发日期 <span class="label-hint">必填</span></label>' +
+              '<input id="editor-date" data-editor-field="date" type="date" value="' + esc(draft.date) + '" required>' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="editor-city">挑选城市 <span class="label-hint">决定候选范围</span></label>' +
+              '<select id="editor-city" data-editor-field="city">' + cityOpts + '</select>' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="editor-category">偏好类别 <span class="label-hint">决定推荐顺序</span></label>' +
+              '<select id="editor-category" data-editor-field="category">' + catOpts + '</select>' +
+            '</div>' +
+            '<div class="field field--full">' +
+              '<label for="editor-note">行程备注 <span class="label-hint">选填，最多 120 字</span></label>' +
+              '<textarea id="editor-note" data-editor-field="note" maxlength="120" rows="2" placeholder="出发时间、集合地点、带娃或带长辈的小提醒">' + esc(draft.note) + '</textarea>' +
+              '<span class="char-count" id="editor-note-count" aria-hidden="true">' + noteLen + '/120</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="editor-tools">' +
+            '<div class="editor-tools-copy">' +
+              '<strong>懒得一个个挑？</strong>' +
+              '<span>按「挑选城市 + 偏好类别」，从还没用完的权益里优先挑 3 处高价值免费项。</span>' +
+            '</div>' +
+            '<button class="btn btn--ghost" type="button" data-action="pick-for-me">' + icon('stamp') + '按偏好挑 3 处</button>' +
+          '</div>' +
+          '<p class="editor-hint">换城市或偏好会更新右侧候选；已选景点不会自动清空，可随时移除或调整顺序。次数已用完的景点不能新选。</p>' +
+          '<div class="editor-columns">' +
+            '<div class="editor-selected">' +
+              '<div class="mini-title"><span>已选景点</span><span class="mini-count" id="editor-selected-count">共 ' + draft.stops.length + ' 处</span></div>' +
+              '<div id="editor-selected-list" class="selected-list">' + editorSelectedListHTML(draft) + '</div>' +
+            '</div>' +
+            '<div class="editor-picker">' +
+              '<div class="mini-title"><span>候选景点</span><span class="mini-count" id="editor-picker-count">共 ' + candidates.length + ' 处</span></div>' +
+              '<div class="search-box search-box--sm">' +
+                icon('search') +
+                '<label class="visually-hidden" for="editor-picker-search">在候选中搜索</label>' +
+                '<input class="search-input" id="editor-picker-search" type="search" data-editor-search value="' + esc(draft.pickerQuery) + '" placeholder="在候选里搜名称、区域或标签" autocomplete="off">' +
+              '</div>' +
+              '<div id="editor-picker-list" class="picker-list">' + editorPickerListHTML(draft) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<p class="form-error" id="editor-error" role="alert" tabindex="-1" hidden></p>' +
+          '<div class="sheet-actions">' +
+            '<button class="btn btn--ghost" type="button" data-action="sheet-close">取消</button>' +
+            '<button class="btn btn--primary" type="submit">' + icon('check') + '保存行程</button>' +
+          '</div>' +
+        '</form>' +
+      sheetFootHTML()
+    );
+  }
+
+  // ————————————————————— 路线采用弹层 ——————————————————————————
+
+  function renderRouteAdoptSheet() {
+    var draft = ui.routeDraft;
+    if (!draft) return '';
+    var route = ROUTE_BY_ID[draft.routeId];
+    if (!route) return '';
+    var rs = routeStats(route);
+    var multi = route.days.length > 1;
+    var daysHTML = '';
+    route.days.forEach(function (day) {
+      var names = day.itemIds.map(function (id) {
+        var a = ATTR_BY_ID[id];
+        return a ? (a.shortName || a.name) : '';
+      }).filter(Boolean);
+      daysHTML +=
+        '<div class="preview-day">' +
+          '<span class="preview-label">' + esc(day.label) + '</span>' +
+          '<div class="preview-stops">' + names.map(function (n) { return '<span>' + esc(n) + '</span>'; }).join('') + '</div>' +
+        '</div>';
+    });
+    var noteLen = String(draft.note || '').length;
+    var routeNote = route.note.length > 120 ? route.note.slice(0, 120) : route.note;
+
+    return (
+      sheetHeadHTML('灵感路线 · 采用确认', route.title, false) +
+        '<div class="route-preview">' +
+          '<p class="route-preview-summary">' + esc(route.summary) + '</p>' +
+          '<div class="preview-days">' + daysHTML + '</div>' +
+        '</div>' +
+        '<div class="notice notice--info" style="margin-top:12px">' +
+          (multi
+            ? '这是一条' + route.days.length + '日路线：保存后会从所选日期起按天拆成 ' + route.days.length + ' 条行程，每天顺延一天，行程顺序与上面的安排一致。'
+            : '保存后会生成 1 条行程，包含上面 ' + rs.ids.length + ' 处景点，预计省下 ¥' + money(rs.save) + (rs.card > 0 ? '、卡内补差 ¥' + money(rs.card) : '') + '。') +
+          ' 保存后还能在行程手帖里继续编辑。' +
+        '</div>' +
+        '<form data-form="save-route-adopt" id="route-adopt-form" novalidate style="margin-top:16px">' +
+          '<div class="editor-fields">' +
+            '<div class="field field--full">' +
+              '<label for="route-title">行程名称 <span class="label-hint">必填，最多 24 字' + (multi ? '；两日路线自动加天次' : '') + '</span></label>' +
+              '<input id="route-title" data-route-field="title" type="text" maxlength="24" autocomplete="off" value="' + esc(draft.title) + '" placeholder="给这次出发起个名字">' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="route-date">' + (multi ? '第一天出发日期' : '出发日期') + ' <span class="label-hint">必填</span></label>' +
+              '<input id="route-date" data-route-field="date" type="date" value="' + esc(draft.date) + '" required>' +
+            '</div>' +
+            '<div class="field">' +
+              '<label for="route-info">路线信息</label>' +
+              '<input id="route-info" type="text" value="' + esc(route.city + ' · ' + route.theme + ' · 预计省 ¥' + money(rs.save)) + '" readonly>' +
+            '</div>' +
+            '<div class="field field--full">' +
+              '<label for="route-note">行程备注 <span class="label-hint">最多 120 字，已带入路线说明</span></label>' +
+              '<textarea id="route-note" data-route-field="note" maxlength="120" rows="3">' + esc(draft.note) + '</textarea>' +
+              '<span class="char-count" id="route-note-count" aria-hidden="true">' + noteLen + '/120</span>' +
+            '</div>' +
+          '</div>' +
+          '<p class="form-error" id="route-adopt-error" role="alert" tabindex="-1" hidden></p>' +
+          '<div class="sheet-actions">' +
+            '<button class="btn btn--ghost" type="button" data-action="sheet-close">再想想</button>' +
+            '<button class="btn btn--primary" type="submit">' + icon('check') + '保存到行程手帖</button>' +
+          '</div>' +
+        '</form>' +
+      sheetFootHTML()
+    );
+  }
+
+  // ————————————————————— 打开弹层与表单处理 ——————————————————————
+
+  function closestEl(node, selector) {
+    while (node && node !== document) {
+      if (node.nodeType === 1 && typeof node.matches === 'function' && node.matches(selector)) return node;
+      node = node.parentNode;
+    }
+    return null;
+  }
+
+  function focusMain() {
+    if (!mainEl) return;
+    try { mainEl.focus({ preventScroll: true }); } catch (e) { try { mainEl.focus(); } catch (e2) { /* ignore */ } }
+  }
+
+  function setFormError(id, msg) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    if (msg) {
+      el.textContent = msg;
+      el.hidden = false;
+      try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) { /* ignore */ } }
+      if (el.scrollIntoView) {
+        try { el.scrollIntoView({ block: 'nearest' }); } catch (e3) { /* ignore */ }
+      }
+    } else {
+      el.textContent = '';
+      el.hidden = true;
+    }
+  }
+
+  function topPickList() {
+    return ATTRACTIONS.filter(function (a) {
+      if (a.cardPrice !== 0) return false;
+      return !Core.usageOf(a, state.visits).exhausted;
+    }).sort(function (a, b) {
+      var sa = (Core.usageOf(a, state.visits).remaining || 0) * a.gatePrice;
+      var sb = (Core.usageOf(b, state.visits).remaining || 0) * b.gatePrice;
+      return (sb - sa) || (b.gatePrice - a.gatePrice) || (a.id - b.id);
+    }).slice(0, 3);
+  }
+
+  function openAttraction(id) {
+    var a = ATTR_BY_ID[Number(id)];
+    if (!a) {
+      toast('没有找到这项权益，请刷新页面后再试。', 'error');
+      return;
+    }
+    ui.sheet = { type: 'detail', attractionId: a.id };
+    presentSheet({ focusSelector: '.sheet-close' });
+  }
+
+  function openFirstPick() {
+    var first = topPickList()[0];
+    if (first) openAttraction(first.id);
+    else focusBenefitSearch();
+  }
+
+  function openPlanEditor(planId, preset) {
+    preset = preset || {};
+    var today = Core.todayISO();
+    var draft;
+    if (planId) {
+      var plan = findPlan(planId);
+      if (!plan) {
+        toast('没有找到这条行程。', 'error');
+        return;
+      }
+      var firstStop = plan.stops.length ? ATTR_BY_ID[plan.stops[0]] : null;
+      var editStops = [];
+      plan.stops.forEach(function (id) {
+        if (ATTR_BY_ID[id] && editStops.indexOf(id) === -1) editStops.push(id);
+      });
+      draft = {
+        id: plan.id,
+        title: plan.title,
+        date: plan.date,
+        city: firstStop ? firstStop.city : '西安',
+        category: '全部',
+        note: plan.note || '',
+        stops: editStops,
+        pickerQuery: ''
+      };
+    } else {
+      var stops = [];
+      (preset.stops || []).forEach(function (id) {
+        var n = Number(id);
+        if (ATTR_BY_ID[n] && stops.indexOf(n) === -1) stops.push(n);
+      });
+      var city = preset.city || (stops.length ? ATTR_BY_ID[stops[0]].city : '西安');
+      if (!CITIES.some(function (c) { return c.name === city; })) city = '西安';
+      var category = preset.category || '全部';
+      if (category !== '全部' && CATEGORIES.indexOf(category) === -1) category = '全部';
+      draft = {
+        id: null,
+        title: preset.title || '',
+        date: preset.date || nextSaturday(today),
+        city: city,
+        category: category,
+        note: preset.note || '',
+        stops: stops,
+        pickerQuery: ''
+      };
+    }
+    ui.planDraft = draft;
+    ui.sheet = { type: 'plan-editor' };
+    presentSheet({ focusSelector: '.sheet-close' });
+  }
+
+  function openRouteAdopt(routeId) {
+    var route = ROUTE_BY_ID[routeId];
+    if (!route) {
+      toast('没有找到这条路线。', 'error');
+      return;
+    }
+    var today = Core.todayISO();
+    ui.routeDraft = {
+      routeId: route.id,
+      title: String(route.title || '').slice(0, 24),
+      date: nextSaturday(today),
+      note: String(route.note || '').slice(0, 120)
+    };
+    ui.sheet = { type: 'route-adopt' };
+    presentSheet({ focusSelector: '.sheet-close' });
+  }
+
+  // ————————————————————— 入园记录与行程增删改 ————————————————————
+
+  function handleLogVisit(form) {
+    setFormError('log-error', '');
+    var attrId = Number((form.querySelector('[name="attractionId"]') || {}).value);
+    var a = ATTR_BY_ID[attrId];
+    if (!a) {
+      setFormError('log-error', '没有找到对应的景点，请关闭弹层后重试。');
+      return;
+    }
+    var dateEl = form.querySelector('[name="date"]');
+    var noteEl = form.querySelector('[name="note"]');
+    var date = dateEl ? dateEl.value : '';
+    var note = noteEl ? String(noteEl.value || '').trim().slice(0, 60) : '';
+    var today = Core.todayISO();
+    var check = Core.canLogVisit(a, state, date, today);
+    if (!check.ok) {
+      setFormError('log-error', check.reason);
+      return;
+    }
+    var save = Core.round2(a.gatePrice - a.cardPrice);
+    state.visits.push({ id: genId('v'), attractionId: a.id, date: date, note: note });
+    saveState();
+    render();
+    presentSheet({ keepScroll: true, focusSelector: '.log-panel button[type="submit"]' });
+    notifySaved('已记一次入园 · 本次省下 ¥' + money(save));
+  }
+
+  function handleDeleteVisit(visitId, source) {
+    var v = findVisit(visitId);
+    if (!v) {
+      toast('这条入园记录已经不存在。', 'error');
+      return;
+    }
+    var a = ATTR_BY_ID[v.attractionId];
+    var label = a ? (a.shortName || a.name) : '未知景点';
+    confirmAction({
+      title: '删除这条入园记录？',
+      message: '将删除 ' + v.date + ' 在「' + label + '」的入园记录与备注，剩余次数、累计省下和回本进度会一起重算。',
+      confirmLabel: '删除记录',
+      cancelLabel: '保留记录',
+      danger: true,
+      mark: '删'
+    }).then(function (yes) {
+      if (!yes) return;
+      var idx = -1;
+      for (var i = 0; i < state.visits.length; i += 1) {
+        if (state.visits[i].id === visitId) { idx = i; break; }
+      }
+      if (idx === -1) {
+        toast('这条入园记录已经不存在。', 'error');
+        return;
+      }
+      state.visits.splice(idx, 1);
+      saveState();
+      var keepDetail = source === 'detail' && ui.sheet && ui.sheet.type === 'detail';
+      render();
+      if (keepDetail) presentSheet({ keepScroll: true, focusSelector: '.sheet-close' });
+      else focusMain();
+      notifySaved('已删除 ' + v.date + ' · ' + label + ' 的入园记录');
+    });
+  }
+
+  function handleDeletePlan(planId) {
+    var plan = findPlan(planId);
+    if (!plan) {
+      toast('这条行程已经不存在。', 'error');
+      return;
+    }
+    confirmAction({
+      title: '删除这条行程？',
+      message: '将删除「' + plan.title + '」（' + plan.date + '）及其 ' + plan.stops.length + ' 处景点安排。\n入园记录与回本统计不受影响。',
+      confirmLabel: '删除行程',
+      cancelLabel: '保留行程',
+      danger: true,
+      mark: '删'
+    }).then(function (yes) {
+      if (!yes) return;
+      var idx = -1;
+      for (var i = 0; i < state.plans.length; i += 1) {
+        if (state.plans[i].id === planId) { idx = i; break; }
+      }
+      if (idx === -1) {
+        toast('这条行程已经不存在。', 'error');
+        return;
+      }
+      state.plans.splice(idx, 1);
+      if (ui.highlightPlan === planId) ui.highlightPlan = null;
+      saveState();
+      render();
+      focusMain();
+      notifySaved('已删除行程「' + plan.title + '」');
+    });
+  }
+
+  function handleAddExisting(form) {
+    var attrId = Number((form.querySelector('[name="attractionId"]') || {}).value);
+    var planId = (form.querySelector('[name="planId"]') || {}).value;
+    var a = ATTR_BY_ID[attrId];
+    var plan = findPlan(planId);
+    if (!a || !plan) {
+      toast('没有找到对应的行程或景点，请重试。', 'error');
+      return;
+    }
+    var short = a.shortName || a.name;
+    if (plan.stops.indexOf(a.id) !== -1) {
+      toast('「' + short + '」已经在行程「' + plan.title + '」里了，无需重复加入。', 'error');
+      return;
+    }
+    plan.stops.push(a.id);
+    saveState();
+    render();
+    presentSheet({ keepScroll: true, focusSelector: '#plan-add-existing' });
+    notifySaved('已把「' + short + '」加入行程「' + plan.title + '」');
+  }
+
+  function handleNewPlanAdd(form) {
+    setFormError('plan-add-error', '');
+    var attrId = Number((form.querySelector('[name="attractionId"]') || {}).value);
+    var a = ATTR_BY_ID[attrId];
+    if (!a) {
+      setFormError('plan-add-error', '没有找到对应的景点，请关闭弹层后重试。');
+      return;
+    }
+    var titleEl = form.querySelector('[name="title"]');
+    var dateEl = form.querySelector('[name="date"]');
+    var title = titleEl ? String(titleEl.value || '').trim().slice(0, 30) : '';
+    var date = dateEl ? String(dateEl.value || '').trim() : '';
+    if (!title) {
+      setFormError('plan-add-error', '请给新行程起个名字（最多 30 字）。');
+      return;
+    }
+    if (!Core.isValidISO(date)) {
+      setFormError('plan-add-error', '请选择有效的出发日期。');
+      return;
+    }
+    var plan = {
+      id: genId('p'),
+      title: title,
+      date: date,
+      note: '',
+      stops: [a.id],
+      createdAt: new Date().toISOString()
+    };
+    state.plans.push(plan);
+    saveState();
+    render();
+    presentSheet({ keepScroll: true, focusSelector: '.sheet-close' });
+    notifySaved('已新建行程「' + title + '」并加入「' + (a.shortName || a.name) + '」');
+  }
+
+  // ————————————————————— 行程编辑器交互 ————————————————————————
+
+  function syncPlanEditorDraftFromDom() {
+    var d = ui.planDraft;
+    var dialog = $('#sheet');
+    if (!d || !dialog) return;
+    ['title', 'date', 'city', 'category', 'note'].forEach(function (key) {
+      var el = dialog.querySelector('[data-editor-field="' + key + '"]');
+      if (el) d[key] = el.value;
+    });
+    var search = dialog.querySelector('[data-editor-search]');
+    if (search) d.pickerQuery = search.value;
+  }
+
+  function updateEditorNoteCount() {
+    var d = ui.planDraft;
+    var el = $('#editor-note-count');
+    if (d && el) el.textContent = String(d.note || '').length + '/120';
+  }
+
+  function updateRouteNoteCount() {
+    var d = ui.routeDraft;
+    var el = $('#route-note-count');
+    if (d && el) el.textContent = String(d.note || '').length + '/120';
+  }
+
+  function syncEditorPickerChecks() {
+    var d = ui.planDraft;
+    var dialog = $('#sheet');
+    if (!d || !dialog) return;
+    $all('[data-editor-check]', dialog).forEach(function (input) {
+      var on = d.stops.indexOf(Number(input.value)) !== -1;
+      input.checked = on;
+      var label = closestEl(input, '.pick-option');
+      if (label) label.classList.toggle('is-checked', on);
+    });
+  }
+
+  function updatePlanEditorSelectionUI(focusSpec) {
+    var d = ui.planDraft;
+    var dialog = $('#sheet');
+    if (!d || !dialog) return;
+    var sel = dialog.querySelector('#editor-selected-list');
+    if (sel) sel.innerHTML = editorSelectedListHTML(d);
+    var sc = dialog.querySelector('#editor-selected-count');
+    if (sc) sc.textContent = '共 ' + d.stops.length + ' 处';
+    var pc = dialog.querySelector('#editor-picker-count');
+    if (pc) pc.textContent = '共 ' + editorCandidateList(d).length + ' 处';
+    syncEditorPickerChecks();
+    if (!focusSpec) return;
+    var btn = null;
+    if (focusSpec.type === 'move') {
+      btn = dialog.querySelector('[data-action="editor-move"][data-index="' + focusSpec.index + '"][data-dir="' + focusSpec.dir + '"]');
+      if (btn && btn.disabled) {
+        var other = dialog.querySelector('[data-action="editor-move"][data-index="' + focusSpec.index + '"][data-dir="' + (-focusSpec.dir) + '"]');
+        btn = (other && !other.disabled) ? other : null;
+      }
+    }
+    if (!btn) {
+      btn = dialog.querySelector('[data-action="editor-remove"][data-index="' + focusSpec.index + '"]') ||
+        dialog.querySelector('[data-action="editor-remove"][data-index="' + (focusSpec.index - 1) + '"]') ||
+        dialog.querySelector('[data-action="pick-for-me"]') ||
+        dialog.querySelector('.sheet-close');
+    }
+    if (btn && btn.focus) {
+      try { btn.focus({ preventScroll: true }); } catch (e) { try { btn.focus(); } catch (e2) { /* ignore */ } }
+    }
+  }
+
+  function renderEditorPickerListOnly() {
+    var d = ui.planDraft;
+    var dialog = $('#sheet');
+    if (!d || !dialog) return;
+    var list = dialog.querySelector('#editor-picker-list');
+    if (list) {
+      list.innerHTML = editorPickerListHTML(d);
+      list.scrollTop = 0;
+    }
+    var pc = dialog.querySelector('#editor-picker-count');
+    if (pc) pc.textContent = '共 ' + editorCandidateList(d).length + ' 处';
+  }
+
+  function handleEditorCheck(input) {
+    var d = ui.planDraft;
+    if (!d) return;
+    var id = Number(input.value);
+    var idx = d.stops.indexOf(id);
+    if (input.checked) {
+      if (input.disabled) {
+        input.checked = false;
+        return;
+      }
+      if (idx === -1) d.stops.push(id);
+    } else if (idx !== -1) {
+      d.stops.splice(idx, 1);
+    }
+    var label = closestEl(input, '.pick-option');
+    if (label) label.classList.toggle('is-checked', input.checked);
+    setFormError('editor-error', '');
+    updatePlanEditorSelectionUI();
+  }
+
+  function editorMoveStop(index, dir) {
+    var d = ui.planDraft;
+    if (!d) return;
+    var target = index + dir;
+    if (index < 0 || index >= d.stops.length || target < 0 || target >= d.stops.length) return;
+    var tmp = d.stops[index];
+    d.stops[index] = d.stops[target];
+    d.stops[target] = tmp;
+    setFormError('editor-error', '');
+    updatePlanEditorSelectionUI({ type: 'move', index: target, dir: dir });
+  }
+
+  function editorRemoveStop(index) {
+    var d = ui.planDraft;
+    if (!d || index < 0 || index >= d.stops.length) return;
+    d.stops.splice(index, 1);
+    setFormError('editor-error', '');
+    updatePlanEditorSelectionUI({ type: 'remove', index: index });
+  }
+
+  function fillStopsByPreference() {
+    var d = ui.planDraft;
+    if (!d) return;
+    syncPlanEditorDraftFromDom();
+    var chosen = Core.suggestStops(ATTRACTIONS, state.visits, { city: d.city, category: d.category, max: 3 });
+    if (!chosen.length) {
+      toast('这个城市与偏好下暂时没有可用的景点，换个类别试试。', 'info');
+      return;
+    }
+    d.stops = chosen.map(function (a) { return a.id; });
+    setFormError('editor-error', '');
+    updatePlanEditorSelectionUI();
+    toast('已按「' + d.city + (d.category === '全部' ? ' · 全部类别' : ' · ' + d.category) + '」挑好 ' + chosen.length + ' 处，可继续增减。');
+  }
+
+  function syncRouteDraftFromDom() {
+    var d = ui.routeDraft;
+    var dialog = $('#sheet');
+    if (!d || !dialog) return;
+    ['title', 'date', 'note'].forEach(function (key) {
+      var el = dialog.querySelector('[data-route-field="' + key + '"]');
+      if (el) d[key] = el.value;
+    });
+  }
+
+  function handleSavePlan() {
+    syncPlanEditorDraftFromDom();
+    var draft = ui.planDraft;
+    if (!draft) return;
+    setFormError('editor-error', '');
+    var title = String(draft.title || '').trim().slice(0, 30);
+    var date = String(draft.date || '').trim();
+    var note = String(draft.note || '').trim().slice(0, 120);
+    var stops = [];
+    draft.stops.forEach(function (id) {
+      var n = Number(id);
+      if (ATTR_BY_ID[n] && stops.indexOf(n) === -1) stops.push(n);
+    });
+    if (!title) {
+      setFormError('editor-error', '请填写行程名称（最多 30 字）。');
+      return;
+    }
+    if (!Core.isValidISO(date)) {
+      setFormError('editor-error', '请选择有效的出发日期。');
+      return;
+    }
+    if (!stops.length) {
+      setFormError('editor-error', '至少添加一处景点：在右侧候选中勾选，或点「按偏好挑 3 处」。');
+      return;
+    }
+    var targetId;
+    var msg;
+    if (draft.id) {
+      var plan = findPlan(draft.id);
+      if (!plan) {
+        setFormError('editor-error', '这条行程已经不存在，可能已被删除。请关闭弹层后刷新重试。');
+        return;
+      }
+      plan.title = title;
+      plan.date = date;
+      plan.note = note;
+      plan.stops = stops;
+      targetId = plan.id;
+      msg = '行程「' + title + '」已更新';
+    } else {
+      var newPlan = {
+        id: genId('p'),
+        title: title,
+        date: date,
+        note: note,
+        stops: stops,
+        createdAt: new Date().toISOString()
+      };
+      state.plans.push(newPlan);
+      targetId = newPlan.id;
+      msg = '行程「' + title + '」已保存';
+    }
+    saveState();
+    closeSheet({ restoreFocus: false });
+    navigate('trips', { planId: targetId });
+    notifySaved(msg);
+  }
+
+  function handleSaveRouteAdopt() {
+    syncRouteDraftFromDom();
+    var draft = ui.routeDraft;
+    if (!draft) return;
+    setFormError('route-adopt-error', '');
+    var route = ROUTE_BY_ID[draft.routeId];
+    if (!route) {
+      setFormError('route-adopt-error', '没有找到这条路线，请关闭弹层后重试。');
+      return;
+    }
+    var title = String(draft.title || '').trim().slice(0, 24);
+    var date = String(draft.date || '').trim();
+    var note = String(draft.note || '').trim().slice(0, 120);
+    if (!title) {
+      setFormError('route-adopt-error', '请填写行程名称。');
+      return;
+    }
+    if (!Core.isValidISO(date)) {
+      setFormError('route-adopt-error', '请选择有效的出发日期。');
+      return;
+    }
+    var multi = route.days.length > 1;
+    var createdAt = new Date().toISOString();
+    var created = [];
+    route.days.forEach(function (day, idx) {
+      var stops = [];
+      day.itemIds.forEach(function (id) {
+        if (ATTR_BY_ID[id] && stops.indexOf(id) === -1) stops.push(id);
+      });
+      if (!stops.length) return;
+      var pTitle = multi ? (title + ' · ' + day.label).slice(0, 30) : title.slice(0, 30);
+      var plan = {
+        id: genId('p'),
+        title: pTitle,
+        date: Core.addDays(date, idx),
+        note: note,
+        stops: stops,
+        createdAt: createdAt
+      };
+      state.plans.push(plan);
+      created.push(plan);
+    });
+    if (!created.length) {
+      setFormError('route-adopt-error', '这条路线暂时没有可用景点，请改用手动新建行程。');
+      return;
+    }
+    saveState();
+    closeSheet({ restoreFocus: false });
+    navigate('trips', { planId: created[0].id });
+    notifySaved(created.length > 1 ? '已按 ' + created.length + ' 天添加行程「' + title + '」' : '已添加行程「' + title + '」');
+  }
+
+  function handleSaveSettings(form) {
+    setFormError('settings-error', '');
+    var nickEl = form.querySelector('[name="nickname"]');
+    var actEl = form.querySelector('[name="activationDate"]');
+    var priceEl = form.querySelector('[name="cardPrice"]');
+    var nick = nickEl ? String(nickEl.value || '').trim() : '';
+    var act = actEl ? String(actEl.value || '').trim() : '';
+    var priceRaw = priceEl ? String(priceEl.value || '').trim() : '';
+    var price = Number(priceRaw);
+    if (nick.length > 20) {
+      setFormError('settings-error', '称呼最多 20 个字。');
+      return;
+    }
+    if (act && !Core.isValidISO(act)) {
+      setFormError('settings-error', '激活日期格式无效，请重新选择。');
+      return;
+    }
+    if (!priceRaw || !isFinite(price) || price <= 0 || price > 100000) {
+      setFormError('settings-error', '卡价请填写 1 到 100000 之间的正数。');
+      return;
+    }
+    state.nickname = nick.slice(0, 20);
+    state.activationDate = act || null;
+    state.cardPrice = Core.round2(price);
+    saveState();
+    ui.importMessage = null;
+    render();
+    focusMain();
+    notifySaved('设置已保存' + (state.activationDate ? ' · 到期日 ' + Core.expiryDate(state.activationDate) : ''));
+  }
+
+  // ————————————————————— 备份、导入与清空 ————————————————————————
+
+  function hasExistingData() {
+    return state.visits.length > 0 || state.plans.length > 0 || !!state.activationDate || !!state.nickname || state.cardPrice !== META.cardPrice;
+  }
+
+  function exportData() {
+    try {
+      var text = Core.serializeState(state, undefined, META.catalogVersion);
+      var blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = '关中漫游册-备份-' + Core.todayISO() + '.json';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      window.setTimeout(function () {
+        if (a.parentNode) a.parentNode.removeChild(a);
+        try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
+      }, 1200);
+      toast('已导出备份（' + state.visits.length + ' 条入园、' + state.plans.length + ' 条行程）。');
+    } catch (e) {
+      toast('导出失败：浏览器未能生成下载文件，请换用 Chrome 或 Edge 再试。', 'error');
+    }
+  }
+
+  function importFailed(message) {
+    ui.importMessage = { type: 'error', text: message };
+    render();
+    focusMain();
+    toast('导入失败，现有记录未被改动。', 'error');
+  }
+
+  function handleImportFile(file) {
+    if (!file) return;
+    ui.importMessage = null;
+    if (file.size > 2 * 1024 * 1024) {
+      importFailed('导入失败：备份文件超过 2 MB，不像是本册导出的备份。现有记录没有被改动。');
+      return;
+    }
+    var reader = new FileReader();
+    reader.onerror = function () {
+      importFailed('导入失败：读取文件时出错，请确认文件可访问后重试。现有记录没有被改动。');
+    };
+    reader.onload = function () {
+      var text = String(reader.result || '');
+      var res = Core.validateImport(text, ATTRACTIONS, {
+        catalogVersion: META.catalogVersion,
+        legacyIdMap: DATA.legacyIdMap || null
+      });
+      if (!res.ok) {
+        importFailed('导入失败：' + res.error + ' 现有记录没有被改动。');
+        return;
+      }
+      var incoming = res.state;
+      var importMigText = migrationNotice(res.migration, ' ');
+      var applyImport = function () {
+        state = incoming;
+        ui.filters = defaultFilters();
+        ui.highlightPlan = null;
+        saveState();
+        ui.importMessage = {
+          type: 'ok',
+          text: '已从备份恢复：' + state.visits.length + ' 条入园记录 · ' + state.plans.length + ' 条行程 · 卡价 ¥' +
+            money(state.cardPrice) + ' · ' + (state.activationDate ? '激活日 ' + state.activationDate : '未设置激活日') + '。' +
+            (importMigText ? ' ' + importMigText : '')
+        };
+        if (ui.currentRoute === 'me') {
+          render();
+          focusMain();
+        } else {
+          navigate('me');
+        }
+        if (storageOk) toast('备份已导入，手帖已恢复。');
+        else toast('备份已导入当前页面，但浏览器禁止本地存储，刷新后会丢失。', 'error');
+      };
+      if (hasExistingData()) {
+        confirmAction({
+          title: '用这份备份替换当前手帖？',
+          message: '备份包含 ' + incoming.visits.length + ' 条入园记录、' + incoming.plans.length + ' 条行程' +
+            (incoming.activationDate ? '，激活日为 ' + incoming.activationDate : '，未设置激活日') + '。\n\n导入后会替换当前全部设置、位置、记录与行程，且无法撤销。',
+          confirmLabel: '替换并导入',
+          cancelLabel: '保留现状',
+          danger: true,
+          mark: '换'
+        }).then(function (yes) {
+          if (yes) {
+            applyImport();
+          } else {
+            ui.importMessage = { type: 'ok', text: '已取消导入，现有记录保持原样。' };
+            render();
+            focusMain();
+            toast('已取消导入，现有记录保持原样。', 'info');
+          }
+        });
+      } else {
+        applyImport();
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function resetData() {
+    if (ui.resetBusy) return;
+    var visitCount = state.visits.length;
+    var planCount = state.plans.length;
+    ui.resetBusy = true;
+    confirmAction({
+      title: '清空整本手帖？',
+      message: '这会删除全部设置、' + visitCount + ' 条入园记录与 ' + planCount + ' 条行程，回本进度会归零。\n\n下一步还会再确认一次；清空后无法撤销，建议先导出备份。',
+      confirmLabel: '继续清空',
+      cancelLabel: '先不清空',
+      danger: true,
+      mark: '清'
+    }).then(function (first) {
+      if (!first) {
+        ui.resetBusy = false;
+        return;
+      }
+      return confirmAction({
+        title: '再确认一次：永久清空？',
+        message: '最后确认：' + visitCount + ' 条入园记录、' + planCount + ' 条行程以及昵称、激活日、卡价都会恢复为初始状态，且无法找回。',
+        confirmLabel: '确认清空全部数据',
+        cancelLabel: '取消',
+        danger: true,
+        mark: '空'
+      }).then(function (second) {
+        ui.resetBusy = false;
+        if (!second) return;
+        state = Core.emptyState(META.cardPrice);
+        ui.filters = defaultFilters();
+        ui.highlightPlan = null;
+        ui.importMessage = null;
+        saveState();
+        render();
+        scrollToTop();
+        focusMain();
+        if (storageOk) toast('手帖已恢复为初始状态。');
+        else toast('手帖已在当前页面重置，但浏览器禁止本地存储，旧记录可能仍留在浏览器中。', 'error');
+      });
+    });
+  }
+
+  // ————————————————————— 搜索聚焦与事件委托 ————————————————————
+
+  function focusBenefitSearch() {
+    if (ui.currentRoute === 'benefits') {
+      var input = $('#benefit-search');
+      if (input) {
+        try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); }
+        if (input.scrollIntoView) {
+          try { input.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' }); } catch (e2) { /* ignore */ }
+        }
+      }
+    } else {
+      navigate('benefits', { focus: 'search' });
+    }
+  }
+
+  function isTypingTarget(t) {
+    if (!t) return false;
+    if (t.isContentEditable) return true;
+    var tag = t.tagName ? t.tagName.toUpperCase() : '';
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
+  function scrollToHighlightedPlan() {
+    if (!ui.highlightPlan) return;
+    var planId = ui.highlightPlan;
+    var cards = $all('.plan-card[data-plan-id]');
+    var target = null;
+    cards.forEach(function (el) {
+      if (el.getAttribute('data-plan-id') === planId) target = el;
+    });
+    if (!target) {
+      ui.highlightPlan = null;
+      return;
+    }
+    try {
+      target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+    } catch (e) {
+      try { target.scrollIntoView(); } catch (e2) { /* ignore */ }
+    }
+    try { target.focus({ preventScroll: true }); } catch (e3) { try { target.focus(); } catch (e4) { /* ignore */ } }
+    window.setTimeout(function () {
+      if (target && target.classList) target.classList.remove('is-highlight');
+      if (ui.highlightPlan === planId) ui.highlightPlan = null;
+    }, 3200);
+  }
+
+  function bindEvents() {
+    var sheetDialog = $('#sheet');
+    var confirmDialog = $('#confirm');
+
+    document.addEventListener('click', function (e) {
+      var navEl = closestEl(e.target, '[data-nav]');
+      if (navEl) {
+        var navName = navEl.getAttribute('data-nav');
+        if (ROUTE_NAMES.indexOf(navName) !== -1) {
+          e.preventDefault();
+          navigate(navName);
+          return;
+        }
+      }
+
+      var confirmBtn = closestEl(e.target, '[data-confirm-ok], [data-confirm-cancel]');
+      if (confirmBtn) {
+        e.preventDefault();
+        settleConfirm(confirmBtn.hasAttribute('data-confirm-ok'));
+        return;
+      }
+
+      var actionEl = closestEl(e.target, '[data-action]');
+      if (!actionEl) return;
+      var action = actionEl.getAttribute('data-action');
+      e.preventDefault();
+
+      switch (action) {
+        case 'go-search':
+          if (ui.sheet) closeSheet({ restoreFocus: false });
+          focusBenefitSearch();
+          break;
+        case 'go-benefits':
+          if (ui.sheet) closeSheet({ restoreFocus: false });
+          navigate('benefits');
+          break;
+        case 'go-trips':
+          if (ui.sheet) closeSheet({ restoreFocus: false });
+          navigate('trips');
+          break;
+        case 'go-settings':
+          if (ui.sheet) closeSheet({ restoreFocus: false });
+          navigate('me', { focus: 'activation' });
+          break;
+        case 'go-map-settings':
+          if (ui.sheet) closeSheet({ restoreFocus: false });
+          navigate('me', { focus: 'map-settings' });
+          break;
+        case 'map-mode': {
+          var nextMode = actionEl.getAttribute('data-mode');
+          if ((nextMode === 'benefits' || nextMode === 'trips') && ui.mapView.mode !== nextMode) {
+            ui.mapView.mode = nextMode;
+            ui.mapView.selectedId = null;
+            syncMapPage({ fit: true });
+          }
+          break;
+        }
+        case 'map-status': {
+          var nextStatus = actionEl.getAttribute('data-status');
+          if (nextStatus === 'all' || nextStatus === 'unvisited' || nextStatus === 'visited') {
+            ui.mapView.status = nextStatus;
+            ui.mapView.selectedId = null;
+            syncMapPage({ fit: true });
+          }
+          break;
+        }
+        case 'map-clear-filters':
+          ui.mapView.city = '全部';
+          ui.mapView.status = 'all';
+          ui.mapView.query = '';
+          ui.mapView.selectedId = null;
+          syncMapPage({ fit: true });
+          (function () {
+            var input = $('#map-search');
+            if (input) {
+              try { input.focus({ preventScroll: true }); } catch (e1) { input.focus(); }
+            }
+          })();
+          break;
+        case 'map-close-card':
+          closeMapCard();
+          break;
+        case 'map-locate':
+          locateMe();
+          break;
+        case 'map-pick-home':
+          toggleHomePick();
+          break;
+        case 'map-pick-cancel':
+          ui.mapView.pickMode = null;
+          ui.mapView.pickNotice = '';
+          syncMapControls();
+          break;
+        case 'map-locate-cancel':
+          cancelMapLocate();
+          break;
+        case 'map-home-from-me':
+          useMyLocationAsHome();
+          break;
+        case 'map-home-clear':
+          clearHome();
+          break;
+        case 'map-me-clear':
+          clearMyLocation();
+          break;
+        case 'map-notice-dismiss':
+          ui.mapView.pickNotice = '';
+          syncMapControls();
+          break;
+        case 'map-retry':
+          initMapPage();
+          break;
+        case 'map-focus-stop':
+          selectMapAttraction(Number(actionEl.getAttribute('data-id')), { pan: true });
+          break;
+        case 'map-clear-settings':
+          clearMapSettings();
+          break;
+        case 'go-plan':
+          if (ui.sheet) closeSheet({ restoreFocus: false });
+          navigate('trips', { planId: actionEl.getAttribute('data-plan-id') });
+          break;
+        case 'open-attraction':
+          openAttraction(actionEl.getAttribute('data-id'));
+          break;
+        case 'open-first-pick':
+          openFirstPick();
+          break;
+        case 'open-city':
+          navigate('benefits', { city: actionEl.getAttribute('data-city') });
+          break;
+        case 'clear-filters':
+          ui.filters = defaultFilters();
+          render();
+          (function () {
+            var input = $('#benefit-search');
+            if (input) {
+              try { input.focus({ preventScroll: true }); } catch (e1) { input.focus(); }
+              if (input.scrollIntoView) {
+                try { input.scrollIntoView({ block: 'center' }); } catch (e2) { /* ignore */ }
+              }
+            }
+          })();
+          break;
+        case 'new-plan':
+          openPlanEditor(null, {});
+          break;
+        case 'edit-plan':
+          openPlanEditor(actionEl.getAttribute('data-plan-id'));
+          break;
+        case 'delete-plan':
+          handleDeletePlan(actionEl.getAttribute('data-plan-id'));
+          break;
+        case 'adopt-route':
+          openRouteAdopt(actionEl.getAttribute('data-route-id'));
+          break;
+        case 'delete-visit':
+          handleDeleteVisit(actionEl.getAttribute('data-visit-id'), actionEl.getAttribute('data-source') || 'timeline');
+          break;
+        case 'export-data':
+          exportData();
+          break;
+        case 'import-data':
+          (function () {
+            var input = $('#import-file');
+            if (input) {
+              input.value = '';
+              input.click();
+            }
+          })();
+          break;
+        case 'reset-data':
+          resetData();
+          break;
+        case 'sheet-close':
+          closeSheet();
+          break;
+        case 'pick-for-me':
+          fillStopsByPreference();
+          break;
+        case 'editor-move':
+          editorMoveStop(parseInt(actionEl.getAttribute('data-index'), 10), parseInt(actionEl.getAttribute('data-dir'), 10));
+          break;
+        case 'editor-remove':
+          editorRemoveStop(parseInt(actionEl.getAttribute('data-index'), 10));
+          break;
+        default:
+          break;
+      }
+    });
+
+    document.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t || !t.matches) return;
+
+      if (t.matches('[data-filter]')) {
+        var key = t.getAttribute('data-filter');
+        if (key === 'query') return;
+        ui.filters[key] = t.value;
+        syncBenefitResults();
+        return;
+      }
+
+      if (t.id === 'import-file') {
+        var file = t.files && t.files[0];
+        t.value = '';
+        if (file) handleImportFile(file);
+        return;
+      }
+
+      if (t.id === 'map-city') {
+        ui.mapView.city = t.value;
+        syncMapPage({ fit: true });
+        return;
+      }
+
+      if (t.id === 'map-plan-select') {
+        ui.mapView.planId = t.value;
+        ui.mapView.selectedId = null;
+        syncMapPage({ fit: true });
+        return;
+      }
+
+      if (t.matches('[data-editor-check]')) {
+        handleEditorCheck(t);
+        return;
+      }
+
+      if (t.matches('[data-editor-field]') && t.tagName === 'SELECT') {
+        var d = ui.planDraft;
+        if (!d) return;
+        var field = t.getAttribute('data-editor-field');
+        d[field] = t.value;
+        if (field === 'city' || field === 'category') {
+          d.pickerQuery = '';
+          var search = $('#editor-picker-search');
+          if (search) search.value = '';
+          setFormError('editor-error', '');
+          renderEditorPickerListOnly();
+        }
+        return;
+      }
+    });
+
+    document.addEventListener('input', function (e) {
+      var t = e.target;
+      if (!t || !t.matches) return;
+
+      if (t.matches('[data-filter="query"]')) {
+        ui.filters.query = t.value;
+        syncBenefitResults();
+        return;
+      }
+
+      if (t.id === 'map-search') {
+        ui.mapView.query = t.value;
+        syncMapPage({ fit: true });
+        return;
+      }
+
+      if (closestEl(t, '#map-settings-form')) {
+        setFormError('map-settings-error', '');
+        return;
+      }
+
+      if (t.id === 'log-visit-note') {
+        var counter = $('#log-note-count');
+        if (counter) counter.textContent = String(t.value || '').length + '/60';
+        setFormError('log-error', '');
+        return;
+      }
+
+      if (t.matches('[data-editor-search]')) {
+        if (!ui.planDraft) return;
+        ui.planDraft.pickerQuery = t.value;
+        renderEditorPickerListOnly();
+        return;
+      }
+
+      if (t.matches('[data-editor-field]')) {
+        if (t.tagName === 'SELECT' || !ui.planDraft) return;
+        var field = t.getAttribute('data-editor-field');
+        ui.planDraft[field] = t.value;
+        if (field === 'note') updateEditorNoteCount();
+        setFormError('editor-error', '');
+        return;
+      }
+
+      if (t.matches('[data-route-field]')) {
+        if (!ui.routeDraft) return;
+        var routeField = t.getAttribute('data-route-field');
+        ui.routeDraft[routeField] = t.value;
+        if (routeField === 'note') updateRouteNoteCount();
+        setFormError('route-adopt-error', '');
+        return;
+      }
+
+      if (t.id === 'plan-add-title-input' || t.id === 'plan-add-date') {
+        setFormError('plan-add-error', '');
+        return;
+      }
+
+      if (closestEl(t, '#settings-form')) {
+        setFormError('settings-error', '');
+        return;
+      }
+    });
+
+    document.addEventListener('submit', function (e) {
+      var form = closestEl(e.target, 'form[data-form]');
+      if (!form) return;
+      e.preventDefault();
+      var type = form.getAttribute('data-form');
+      if (type === 'log-visit') handleLogVisit(form);
+      else if (type === 'add-to-plan') handleAddExisting(form);
+      else if (type === 'new-plan-add') handleNewPlanAdd(form);
+      else if (type === 'save-plan') handleSavePlan();
+      else if (type === 'save-route-adopt') handleSaveRouteAdopt();
+      else if (type === 'settings') handleSaveSettings(form);
+      else if (type === 'map-settings') handleSaveMapSettings(form);
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        if (confirmDialog && confirmDialog.open) {
+          e.preventDefault();
+          settleConfirm(false);
+          return;
+        }
+        if (sheetDialog && sheetDialog.open) {
+          e.preventDefault();
+          closeSheet();
+          return;
+        }
+        if (ui.currentRoute === 'map' && mapCtl.mounted) {
+          var mapMv = ui.mapView;
+          if (mapMv.pickMode || mapMv.locating) {
+            e.preventDefault();
+            if (mapMv.locating) mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
+            mapMv.pickMode = null;
+            mapMv.locating = false;
+            mapMv.pickNotice = '';
+            syncMapControls();
+            return;
+          }
+          if (mapMv.pickNotice) {
+            e.preventDefault();
+            mapMv.pickNotice = '';
+            syncMapControls();
+            return;
+          }
+        }
+      }
+      if (confirmDialog && confirmDialog.open) {
+        if (e.key === 'Tab') trapTab(e, confirmDialog);
+        return;
+      }
+      if (sheetDialog && sheetDialog.open) {
+        if (e.key === 'Tab') trapTab(e, sheetDialog);
+        return;
+      }
+      if (e.key === 'Enter' && e.target && e.target.id === 'map-search') {
+        if (ui.currentRoute !== 'map' || !mapCtl.mounted || mapCtl.status !== 'ready') return;
+        var mapRes = Core.selectMapAttractions(ATTRACTIONS, state.visits, ui.mapView);
+        if (mapRes.items.length) {
+          e.preventDefault();
+          selectMapAttraction(mapRes.items[0].id, { pan: true });
+        }
+        return;
+      }
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (isTypingTarget(e.target)) return;
+        e.preventDefault();
+        focusBenefitSearch();
+      }
+    });
+
+    if (sheetDialog) {
+      sheetDialog.addEventListener('cancel', function (e) {
+        e.preventDefault();
+        closeSheet();
+      });
+      sheetDialog.addEventListener('click', function (e) {
+        if (e.target === sheetDialog) closeSheet();
+      });
+    }
+
+    if (confirmDialog) {
+      confirmDialog.addEventListener('cancel', function (e) {
+        e.preventDefault();
+        settleConfirm(false);
+      });
+      confirmDialog.addEventListener('click', function (e) {
+        if (e.target === confirmDialog) settleConfirm(false);
+      });
+    }
+
+    window.addEventListener('hashchange', function () {
+      var name = routeFromHash();
+      var pending = ui.pendingRouteOpts;
+      ui.pendingRouteOpts = null;
+      if (ui.sheet) closeSheet({ restoreFocus: false });
+      applyRoute(name, pending || {});
+    });
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    var start = function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {
+        // 离线增强不可用不影响手帖本体
+      });
+    };
+    if (document.readyState === 'complete') start();
+    else window.addEventListener('load', start);
+  }
+
+  function exposeAPI() {
+    var api = {
+      setRoute: function (name) { navigate(name); },
+      refresh: function () { render(); },
+      openAttraction: openAttraction,
+      openPlanEditor: openPlanEditor,
+      openRouteAdopt: openRouteAdopt,
+      openSheet: function (type, payload) {
+        if (type === 'detail') openAttraction(payload);
+        else if (type === 'plan-editor') openPlanEditor(payload || null);
+        else if (type === 'route-adopt') openRouteAdopt(payload);
+      },
+      closeSheet: closeSheet,
+      toast: toast,
+      exportData: exportData
+    };
+    try {
+      Object.defineProperty(api, 'state', { get: function () { return state; }, enumerable: true });
+      Object.defineProperty(api, 'route', { get: function () { return ui.currentRoute; }, enumerable: true });
+      Object.defineProperty(api, 'mapView', { get: function () { return ui.mapView; }, enumerable: true });
+    } catch (e) {
+      api.state = state;
+      api.route = ui.currentRoute;
+      api.mapView = ui.mapView;
+    }
+    window.RoamApp = api;
+  }
+
+  function init() {
+    ui.confirm = null;
+    ui.sheetLastFocused = null;
+    loadInitialState();
+    ui.storageNotice = initNotice;
+    bindEvents();
+    var initial = routeFromHash();
+    var canonical = '#/' + initial;
+    if (location.hash !== canonical) {
+      try {
+        history.replaceState(null, '', canonical);
+      } catch (e) {
+        try { location.hash = canonical; } catch (e2) { /* ignore */ }
+      }
+    }
+    applyRoute(initial, {});
+    registerServiceWorker();
+    exposeAPI();
+  }
+
+  init();
+})();

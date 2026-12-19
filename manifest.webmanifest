@@ -1,0 +1,33 @@
+{
+  "name": "关中漫游册 · 2027 关中平原主题卡手帖",
+  "short_name": "关中漫游册",
+  "description": "为 2027 版关中平原主题卡做的私人手帖：100 项签约权益清单、入园打卡、回本进度、高德漫游地图、预约提醒与周末行程规划。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4ECDC",
+  "theme_color": "#102E29",
+  "categories": ["travel", "lifestyle", "utilities"],
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

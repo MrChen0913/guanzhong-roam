@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>关中漫游册 · 2027 关中平原主题卡手帖</title>
+  <meta name="description" content="一本为 2027 版关中平原主题卡做的私人手帖：100 项签约权益清单、入园打卡、回本进度、高德漫游地图、预约提醒与周末行程规划。">
+  <meta name="theme-color" content="#102E29">
+  <meta name="color-scheme" content="light">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+  <script>
+    // file:// 直接双击时 Chromium 会按跨域拦截本地字体；改用系统楷体 / 宋体回退，避免控制台报错。
+    if (location.protocol === 'file:') document.documentElement.classList.add('is-file');
+  </script>
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <!-- 内联图标：统一 24 网格、圆角描边 -->
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.1 4.9-4.9 2.1 2.1-4.9 4.9-2.1Z"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M3.5 6.5 9 4.5l6 2 5.5-2v13l-5.5 2-6-2-5.5 2v-13Z"/><path d="M9 4.5v13M15 6.5v13"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="6" r="2.2"/><path d="M8.2 18H14a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h5.8"/></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l1 12H4L5 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.3 4.3L19 7"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4V7.5Z"/><path d="M14 8.5v2M14 14v1.5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 12h8l1-12M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m5 16-.8 3.8L8 19l10.5-10.5-3-3L5 16Z"/><path d="m13.5 7.5 3 3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M8 9l4-4 4 4M5 19h14"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8 3.5v4M16 3.5v4"/></symbol>
+    <symbol id="i-stamp" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 15 12 8.8l3.7 6.2M8.8 17h6.4"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.2"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m4 11 8-7 8 7"/><path d="M6.5 9.5V20h11V9.5"/><path d="M10 20v-5.5h4V20"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <!-- 桌面书脊 -->
+    <aside class="spine" aria-label="侧边导航">
+      <a class="brand" href="#/home" data-nav="home" aria-label="关中漫游册首页">
+        <span class="brand-seal" aria-hidden="true">游</span>
+        <span class="brand-text">
+          <span class="brand-name">关中漫游册</span>
+          <span class="brand-sub">2027 畅游年卡手帖</span>
+        </span>
+      </a>
+
+      <nav class="spine-nav" aria-label="主导航">
+        <button class="nav-item" type="button" data-nav="home">
+          <svg aria-hidden="true"><use href="#i-compass"></use></svg>
+          <span>漫游总览</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="map">
+          <svg aria-hidden="true"><use href="#i-map"></use></svg>
+          <span>漫游地图</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="benefits">
+          <svg aria-hidden="true"><use href="#i-grid"></use></svg>
+          <span>权益清单</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="trips">
+          <svg aria-hidden="true"><use href="#i-route"></use></svg>
+          <span>行程手帖</span>
+        </button>
+        <button class="nav-item" type="button" data-nav="me">
+          <svg aria-hidden="true"><use href="#i-bag"></use></svg>
+          <span>我的行囊</span>
+        </button>
+      </nav>
+
+      <div class="spine-foot">
+        <div id="spine-status" class="spine-pass" aria-live="polite"></div>
+        <p class="spine-local">
+          <svg aria-hidden="true"><use href="#i-pin"></use></svg>
+          <span>记录只保存在这台设备</span>
+        </p>
+      </div>
+    </aside>
+
+    <div class="page-wrap">
+      <header class="mobile-top">
+        <a class="brand brand--compact" href="#/home" data-nav="home" aria-label="关中漫游册首页">
+          <span class="brand-seal" aria-hidden="true">游</span>
+          <span class="brand-name">关中漫游册</span>
+        </a>
+        <span id="mobile-page-label" class="mobile-page-label">总览</span>
+      </header>
+
+      <div id="app-banner" class="app-banner" role="status" hidden></div>
+
+      <main id="main" class="main" tabindex="-1">
+        <div class="boot" aria-hidden="true">
+          <span class="boot-seal">游</span>
+          <p>正在展开手帖…</p>
+        </div>
+        <noscript>
+          <div class="noscript-card">
+            <h1>关中漫游册需要启用 JavaScript</h1>
+            <p>这本手帖的清单、打卡与行程计算都在你的浏览器里完成。请在浏览器设置中允许本页运行 JavaScript 后刷新。</p>
+          </div>
+        </noscript>
+      </main>
+
+      <footer class="site-foot">
+        <span>关中漫游册 · 私人使用手帖 · 非官方应用</span>
+        <span>目录按 2026-12-18 签约资源整理，实际权益以「畅游西安 / 陕西旅游年票」官方小程序为准</span>
+      </footer>
+    </div>
+
+    <!-- 移动端底部页签 -->
+    <nav class="tabbar" aria-label="移动端主导航">
+      <button class="tab-item" type="button" data-nav="home">
+        <svg aria-hidden="true"><use href="#i-compass"></use></svg>
+        <span>总览</span>
+      </button>
+      <button class="tab-item" type="button" data-nav="map">
+        <svg aria-hidden="true"><use href="#i-map"></use></svg>
+        <span>地图</span>
+      </button>
+      <button class="tab-item" type="button" data-nav="benefits">
+        <svg aria-hidden="true"><use href="#i-grid"></use></svg>
+        <span>权益</span>
+      </button>
+      <button class="tab-item" type="button" data-nav="trips">
+        <svg aria-hidden="true"><use href="#i-route"></use></svg>
+        <span>行程</span>
+      </button>
+      <button class="tab-item" type="button" data-nav="me">
+        <svg aria-hidden="true"><use href="#i-bag"></use></svg>
+        <span>行囊</span>
+      </button>
+    </nav>
+  </div>
+
+  <dialog id="sheet" class="sheet" aria-labelledby="sheet-title"></dialog>
+  <dialog id="confirm" class="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-message"></dialog>
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="false"></div>
+
+  <script src="assets/data.js"></script>
+  <script src="assets/core.js"></script>
+  <script src="assets/map-config.js"></script>
+  <script src="assets/coords.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

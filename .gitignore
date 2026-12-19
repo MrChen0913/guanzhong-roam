@@ -1,0 +1,9 @@
+# 真实高德地图凭据只保存在本机，不提交到仓库
+# （仓库中的 assets/map-config.js 是不含凭据的占位配置）
+assets/map-config.js
+
+# 测试临时依赖与产物
+tests/node_modules/
+tests/.tmp-e2e/
+tests/.tmp-*
+*.log
