@@ -1947,9 +1947,9 @@
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">类型</span>' +
-        '<span class="map-legend-item"><i class="map-legend-type map-legend-type--discount" aria-hidden="true">折</i>补贴票</span>' +
-        '<span class="map-legend-item"><i class="map-legend-type map-legend-type--free" aria-hidden="true">免</i>免费开放景点</span>' +
-        '<span class="map-legend-item"><i class="map-legend-type map-legend-type--paid" aria-hidden="true">付</i>付费景点（参考）</span>' +
+        '<span class="map-legend-item"><i class="map-legend-type map-pin-type--discount" aria-hidden="true">折</i>补贴票</span>' +
+        '<span class="map-legend-item"><i class="map-legend-type map-pin-type--free" aria-hidden="true">免</i>免费开放景点</span>' +
+        '<span class="map-legend-item"><i class="map-legend-type map-pin-type--paid" aria-hidden="true">付</i>付费景点（参考）</span>' +
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">距家</span>' +

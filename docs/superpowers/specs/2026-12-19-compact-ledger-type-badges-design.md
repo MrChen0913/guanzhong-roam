@@ -101,5 +101,6 @@
 ## 6. 实现与验证记录
 
 - 提交（分支 `feat/compact-ledger-type-badges`）：`f2fdc67 feat: 景点更名并在二维表新增折标签`、`260e00b feat: 精简权益明细表并在详情展示完整资料`、`c4604a0 feat(map): 图钉角标改为折免付类型并更新图例`，以及文档/截图/缓存提交。
-- 自动化测试：`node tests/dataset.test.js` PASS（含更名与全部名称不含折扣票、SW v13）；`node tests/core.test.js` PASS **57 项**；全部修改 JS `node --check` 退出码 0；`node tests/e2e.mjs` **506 项检查全部通过（失败 0）**。
+- 自动化测试：`node tests/dataset.test.js` PASS（含更名与全部名称不含折扣票、SW v13）；`node tests/core.test.js` PASS **57 项**；全部修改 JS `node --check` 退出码 0；`node tests/e2e.mjs` **508 项检查全部通过（失败 0）**。
+- 审查修复：图例类型样例复用 `.map-pin-type--*` 类（移除重复的 `.map-legend-type--*` 样式），并新增图例/图钉角标计算样式一致与角标 + ✓/× 状态旗标（已打卡 / 已用尽、5A 与 24px）不重叠断言；RED→GREEN 后全套 508/508 通过。
 - 真实高德联网冒烟（本机真实凭据，不读取/输出凭据内容）：桌面 1440×1000 与手机 390×844 真实地图就绪，124 图钉（8 折 + 12 免 + 12 付，92 年卡免费无角标）、41 项本月光环、无「本」角标、圆面等级（5A / — / 5A）、三色角标可区分、6 行图例、西安筛选 48、兵马俑付费预览卡、行程地图 3 站，0 console.error / pageerror / 本地请求失败；**LIVE SUMMARY: PASS 13 FAIL 0**。重拍 `desktop-map.png`、`desktop-map-trips.png`、`mobile-map.png`、`mobile-map-card.png`，并更新权益明细 / 二维表 / 详情截图。
