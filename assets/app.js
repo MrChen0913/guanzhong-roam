@@ -1306,7 +1306,7 @@
         '<header class="page-head">' +
           '<div class="page-head-copy">' +
             '<h1 class="page-title"><span class="title-seal" aria-hidden="true">册</span>权益清单</h1>' +
-            '<p class="page-lead">' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处免费开放景点与 ' + PAID_SPOTS.length + ' 处付费参考景点，按最新签约资源整理成一本台账；点任意一行，记入园或到访、写备注、加进行程。免费/付费景点为非年卡参考，不计入年卡总账，完整口径见页尾。</p>' +
+            '<p class="page-lead">' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处免费开放景点与 ' + PAID_SPOTS.length + ' 处付费参考景点，按最新签约资源整理成一本台账；点任意一行，记入园或到访、写备注、加进行程。免费/付费景点为非年卡参考，不计入年卡总账，完整口径见底部说明。</p>' +
           '</div>' +
           '<div class="page-head-aside">' +
             '<button class="btn btn--ghost" type="button" data-action="new-plan">' + icon('plus') + '规划行程</button>' +

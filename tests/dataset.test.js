@@ -434,8 +434,8 @@ assert.strictEqual(typeof sandbox.window.ROAM_MAP_CONFIG.key, 'string', 'ROAM_MA
 assert.strictEqual(typeof sandbox.window.ROAM_MAP_CONFIG.securityJsCode, 'string', 'ROAM_MAP_CONFIG.securityJsCode 应为字符串');
 
 const swText = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-assert.ok(swText.includes('guanzhong-roam-2027-v14'), 'Service Worker 缓存名应升级为 v14');
-assert.ok(!swText.includes('guanzhong-roam-2027-v13'), 'Service Worker 不应残留 v13');
+assert.ok(swText.includes('guanzhong-roam-2027-v15'), 'Service Worker 缓存名应升级为 v15');
+assert.ok(!swText.includes('guanzhong-roam-2027-v14'), 'Service Worker 不应残留 v14');
 assert.ok(swText.includes('./assets/map-config.js'), '预缓存应包含 map-config.js');
 assert.ok(swText.includes('./assets/coords.js'), '预缓存应包含 coords.js');
 
