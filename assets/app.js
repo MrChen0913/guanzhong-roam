@@ -1653,8 +1653,11 @@
     var legend = $('#map-legend', page);
     var toggle = $('[data-action="map-legend-toggle"]', page);
     if (!wrap || !legend || !toggle) return;
+    var hidden = !!legend.hidden;
+    if (hidden) ui.mapView.legendOpen = false;
     var open = !!ui.mapView.legendOpen;
-    wrap.hidden = !!legend.hidden;
+    wrap.hidden = hidden;
+    toggle.hidden = hidden;
     wrap.classList.toggle('is-open', open);
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     var label = $('.map-legend-toggle-label', toggle);

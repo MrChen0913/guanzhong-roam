@@ -1826,10 +1826,35 @@ await mp.fill('#map-search', '翠华'); await mp.waitForTimeout(160);
 await mp.evaluate(() => window.__mapStub.clickMarker(6)); await mp.waitForTimeout(160);
 const mCardBox = await mp.evaluate(() => { const c = document.querySelector('#map-card').getBoundingClientRect(); const s = document.querySelector('#map-stage').getBoundingClientRect(); const tb = document.querySelector('.tabbar').getBoundingClientRect(); const d = document.querySelector('#map-dock').getBoundingClientRect(); return { visible: !document.querySelector('#map-card').hidden, left: Math.round(c.left), right: Math.round(c.right), bottom: Math.round(c.bottom), top: Math.round(c.top), vw: innerWidth, stageBottom: Math.round(s.bottom), tabTop: Math.round(tb.top), dockTop: Math.round(d.top), dockLeft: Math.round(d.left), dockRight: Math.round(d.right), text: document.querySelector('#map-card').innerText }; });
 check('移动端景点预览卡在地图内、位于右下角 dock 之上且不遮挡按钮', mCardBox.visible && mCardBox.left >= 0 && mCardBox.right <= mCardBox.vw && mCardBox.bottom <= mCardBox.dockTop - 1 && mCardBox.bottom <= mCardBox.tabTop + 1 && mCardBox.dockLeft >= 0 && mCardBox.dockRight <= mCardBox.vw && mCardBox.text.includes('翠华山'), JSON.stringify({ l: mCardBox.left, r: mCardBox.right, b: mCardBox.bottom, dt: mCardBox.dockTop, sb: mCardBox.stageBottom, tt: mCardBox.tabTop }));
+// 预览卡打开时家菜单必须位于卡片之上，可直接点击菜单项
+await mp.locator('[data-action="map-home-menu"]').click(); await mp.waitForTimeout(140);
+const mCardMenu = await mp.evaluate(() => {
+  const menu = document.querySelector('#map-home-menu');
+  const items = [...menu.querySelectorAll('.map-home-menu-item')];
+  const item = items[0];
+  const r = item ? item.getBoundingClientRect() : null;
+  const hit = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+  return { visible: !menu.hidden, items: items.length, topmost: !!hit && menu.contains(hit), hit: hit ? (hit.className || hit.tagName) : '', dockZ: getComputedStyle(document.querySelector('#map-dock')).zIndex, cardZ: getComputedStyle(document.querySelector('#map-card')).zIndex };
+});
+check('移动端预览卡打开时家菜单位于卡片之上且菜单项可点击', mCardMenu.visible && mCardMenu.items >= 3 && mCardMenu.topmost, JSON.stringify(mCardMenu));
+await mp.keyboard.press('Escape'); await mp.waitForTimeout(100);
 await mNoOverflow('移动端地图预览卡');
 await mp.locator('#map-card [data-action="map-close-card"]').click(); await mp.waitForTimeout(120);
 await mp.fill('#map-search', ''); await mp.waitForTimeout(140);
 check('移动端离开前筛选面板保持展开', (await mp.evaluate(() => RoamApp.mapView.filtersOpen)) === true && (await mp.locator('#map-filter-panel').isVisible()) && (await mp.locator('#map-search').isVisible()));
+// 无结果与行程地图无图例时，手机端图例按钮也应隐藏
+await mp.fill('#map-search', '不存在xyz'); await mp.waitForTimeout(160);
+const mEmptyLegend = await mp.evaluate(() => { const toggle = document.querySelector('[data-action="map-legend-toggle"]'); const legend = document.querySelector('#map-legend'); const r = toggle.getBoundingClientRect(); return { emptyVisible: !document.querySelector('#map-empty').hidden, toggleHidden: toggle.hidden || getComputedStyle(toggle).display === 'none' || r.width === 0 || r.height === 0, legendHidden: legend.hidden, legendRectW: Math.round(legend.getBoundingClientRect().width) }; });
+check('移动端筛选无结果时隐藏图例与图例按钮', mEmptyLegend.emptyVisible && mEmptyLegend.toggleHidden && mEmptyLegend.legendHidden && mEmptyLegend.legendRectW === 0, JSON.stringify(mEmptyLegend));
+await mp.locator('#map-empty [data-action="map-clear-filters"]').click(); await mp.waitForTimeout(160);
+const mLegendRestored = await mp.evaluate(() => { const toggle = document.querySelector('[data-action="map-legend-toggle"]'); return { count: document.querySelector('#map-count').textContent, toggleVisible: !toggle.hidden && getComputedStyle(toggle).display !== 'none' && toggle.getBoundingClientRect().width > 0 }; });
+check('移动端清除筛选后图例按钮恢复', mLegendRestored.count === '显示 100 / 100 处权益' && mLegendRestored.toggleVisible, JSON.stringify(mLegendRestored));
+await mp.locator('[data-action="map-mode"][data-mode="trips"]').click(); await mp.waitForTimeout(180);
+const mTripLegend = await mp.evaluate(() => { const toggle = document.querySelector('[data-action="map-legend-toggle"]'); const legend = document.querySelector('#map-legend'); const r = toggle.getBoundingClientRect(); return { mode: document.querySelector('.map-page').getAttribute('data-map-mode'), toggleHidden: toggle.hidden || getComputedStyle(toggle).display === 'none' || r.width === 0 || r.height === 0, legendHidden: legend.hidden, legendOpen: RoamApp.mapView.legendOpen }; });
+check('移动端行程地图无图例时隐藏图例按钮', mTripLegend.mode === 'trips' && mTripLegend.toggleHidden && mTripLegend.legendHidden && mTripLegend.legendOpen === false, JSON.stringify(mTripLegend));
+await mp.locator('[data-action="map-mode"][data-mode="benefits"]').click(); await mp.waitForTimeout(180);
+const mBackLegend = await mp.evaluate(() => { const toggle = document.querySelector('[data-action="map-legend-toggle"]'); return { toggleVisible: !toggle.hidden && getComputedStyle(toggle).display !== 'none' && toggle.getBoundingClientRect().width > 0, expanded: toggle.getAttribute('aria-expanded'), text: toggle.innerText.trim(), legendHidden: document.querySelector('#map-legend').hidden }; });
+check('切回权益地图后图例按钮恢复且默认收起', mBackLegend.toggleVisible && !mBackLegend.legendHidden && mBackLegend.expanded === 'false' && mBackLegend.text === '图例', JSON.stringify(mBackLegend));
 
 await mp.locator('.tabbar [data-nav="benefits"]').click();
 await mp.waitForSelector('.ledger-row');

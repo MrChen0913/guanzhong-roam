@@ -87,7 +87,7 @@
 
 - `assets/app.js`：自动定位与回中、移除 pickbar / 清除我的位置 / attribution、dock 与家菜单 DOM 与事件、移动筛选状态属性、高德隐藏辅助（如需要）。
 - `assets/styles.css`：dock、菜单、图例右下落位、手机筛选折叠/展开、高德 Logo/版权隐藏、移除 pickbar / attribution 样式、移动卡片底部间距。
-- `sw.js`：`CACHE_NAME` 升至 `guanzhong-roam-2027-v8`。
+- `sw.js`：`CACHE_NAME` 升至 `guanzhong-roam-2027-v9`（实现完成后为 v8，独立审查修复移动端家菜单层级与图例按钮显隐后再升 v9）。
 - `tests/e2e.mjs`、`tests/dataset.test.js`：更新与新增断言（自动实时定位、`maximumAge: 0`、按钮只回中、无清除我的位置、家菜单、无 pickbar / attribution、手机筛选收纳、dock / 图例右下角、Logo/版权隐藏 CSS）。
 - `README.md`、本设计文档、实施计划与地图截图。
 
@@ -101,7 +101,7 @@
 
 ## 6. 验收与测试
 
-- `node tests/dataset.test.js`（SW v8 断言）、`node tests/core.test.js`、各 JS `node --check` 全部通过。
+- `node tests/dataset.test.js`（SW v9 断言）、`node tests/core.test.js`、各 JS `node --check` 全部通过。
 - `tests/e2e.mjs` 更新后全部通过，覆盖：
   - 进入地图自动调用实时定位（`maximumAge: 0`）、更新我的位置并回中；再次进入复用保存位置；定位失败保留旧值且视角回退。
   - 「我的位置」按钮点击只移动视角、不增加 geolocation 调用；无定位时禁用。
@@ -112,8 +112,9 @@
 
 ## 7. 实现备注与验证记录
 
-- **实现文件**：`assets/app.js`（`ui.mapView.homeMenuOpen`、自动调用 `locateMe({auto:true})`、`maximumAge: 0`、`centerOnMyLocation()`、移除 `pickNotice` / pickbar / `clearMyLocation`、`.map-dock` 与 `#map-home-menu`、`data-filters-open` 同步、隐藏归因行与地图提示栏）、`assets/styles.css`（右下角 `.map-dock`、家菜单、图例落位、手机单行工具条与筛选面板收纳、隐藏 `.amap-logo/.amap-copyright/.amap-mcode`、移除 pickbar / attribution 样式）、`sw.js`（`CACHE_NAME = 'guanzhong-roam-2027-v8'`）、`tests/dataset.test.js`、`tests/e2e.mjs`、`README.md` 与 4 张地图截图。
+- **实现文件**：`assets/app.js`（`ui.mapView.homeMenuOpen`、自动调用 `locateMe({auto:true})`、`maximumAge: 0`、`centerOnMyLocation()`、移除 `pickNotice` / pickbar / `clearMyLocation`、`.map-dock` 与 `#map-home-menu`、`data-filters-open` 同步、隐藏归因行与地图提示栏）、`assets/styles.css`（右下角 `.map-dock`、家菜单、图例落位、手机单行工具条与筛选面板收纳、隐藏 `.amap-logo/.amap-copyright/.amap-mcode`、移除 pickbar / attribution 样式）、`sw.js`（`CACHE_NAME = 'guanzhong-roam-2027-v9'`）、`tests/dataset.test.js`、`tests/e2e.mjs`、`README.md` 与 4 张地图截图。
 - **行为细节**：进入地图 `ready` 后先渲染并 `fitView`，已有 `myLocation` 时先回中，再发起自动实时定位；成功写入并回中（不弹成功 toast），失败仅弹错误 toast 并保留旧值。右下角「我的位置」只调用 `centerOnMyLocation()`；无定位 / 定位中 / 未就绪禁用。家按钮点击弹出菜单，菜单内处理地图选点 / 用当前位置设为家 / 清除家 / 取消点选；点击地图空白、点击菜单外区域或 `Esc` 会关闭菜单。手机折叠态工具条只保留模式、计数与筛选按钮；展开时城市下拉与搜索框作为第二行，5 个下拉在下方 2 列网格。
-- **自动化测试**：`node tests/dataset.test.js` PASS（含 sw v8 断言）；`node tests/core.test.js` PASS（44 项）；`node --check` 全部通过；`node tests/e2e.mjs` **416 项检查全部通过（失败 0）**。
+- **自动化测试**：`node tests/dataset.test.js` PASS（含 sw v9 断言）；`node tests/core.test.js` PASS（44 项）；`node --check` 全部通过；`node tests/e2e.mjs` **421 项检查全部通过（失败 0）**。
+- **独立审查修复（Important，RED→GREEN）**：① `.map-dock` 的 `z-index` 由 20 提升到 27（高于预览卡 26、低于回退/加载/工具条），修复手机端预览卡打开时家菜单被卡片遮挡不可点击；② `syncMapLegendUI` 同步 `toggle.hidden = !!legend.hidden` 并在图例隐藏时重置 `legendOpen`，修复手机端行程地图/无结果时仍显示可点击「图例」按钮；③ README 隐私说明改为进入地图自动实时定位（按钮只回中），旧实测记录标注为已被重设计取代。新增 5 项 e2e 回归断言（预览卡上家菜单 topmost、无结果/行程地图图例按钮隐藏、清除筛选及切回权益后按钮恢复）。
 - **真实高德冒烟（本机真实凭据，不读取/不输出凭据内容）**：**19 项检查全部通过（LIVE SUMMARY: PASS 19 FAIL 0）**。桌面 1440×1000：自动实时定位 1 次（`maximumAge: 0`）、GCJ-02 `{108.963705, 34.216432}`、我标记位于舞台中心（847,500）；「我的位置」不增加定位调用；100 图钉 + 家/我标记 + 100 距家标签；dock 360×163、图例 360×123 位于右下角；家菜单三项可见；真实 `.amap-logo` / `.amap-copyright` / `.amap-mcode` 各 1 个且计算样式隐藏；无归因行/提示栏；行程地图 3 站与大唐芙蓉园预览卡正常。手机 390×844：折叠工具条 45px 单行、城市与搜索隐藏；dock 高 38px 右下角；图例展开 5 行位于按钮行上方右对齐；筛选展开后城市 190×30、搜索 168×30 与 5 下拉（2 列、面板 104px、工具条 187px）全部可见无溢出；当日可约 70 图钉；搜索芙蓉园打开大唐芙蓉园预览卡（含推荐季节与距家 6.1 km，底边 728 在 dock 顶边 734 之上）；0 个控制台/页面错误。按此重拍 `desktop-map.png`、`desktop-map-trips.png`、`mobile-map.png`、`mobile-map-card.png`。
 - **安全与风险核对**：本机 `assets/map-config.js` 未读取 / 未打印 / 未提交；公开索引仍为占位 blob `dd13d2fb9c5c234224950289a7e278eecee55654` / 370 字节。隐藏高德标识按用户明确选择实施，README 已记录违反高德条款与 Key 停用风险。
