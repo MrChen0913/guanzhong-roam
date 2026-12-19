@@ -5452,8 +5452,9 @@ body.is-map-route .site-foot {
   left: 14px;
   right: 14px;
   z-index: 40;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'mode count toggle';
   align-items: center;
   gap: 8px 10px;
   padding: 9px 12px;
@@ -5465,6 +5466,8 @@ body.is-map-route .site-foot {
 
 .map-mode-switch {
   display: inline-flex;
+  grid-area: mode;
+  justify-self: start;
   flex: 0 0 auto;
   padding: 2px;
   background: var(--paper-deep);
@@ -5492,17 +5495,12 @@ body.is-map-route .site-foot {
 }
 
 .map-benefit-tools {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  min-width: 0;
+  display: contents;
 }
 
 .map-trip-tools {
   display: flex;
-  flex: 1 1 auto;
+  grid-area: trip;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -5528,9 +5526,8 @@ body.is-map-route .site-foot {
 }
 
 #map-plan-select {
-  flex: 1 1 auto;
   width: 100%;
-  min-width: 180px;
+  min-width: 0;
   max-width: 460px;
 }
 
@@ -5538,8 +5535,15 @@ body.is-map-route .site-foot {
   display: contents;
 }
 
+.map-quick-row > .map-select-wrap {
+  display: none;
+  min-width: 0;
+}
+
 .map-filter-toggle {
   display: inline-flex;
+  grid-area: toggle;
+  justify-self: end;
   align-items: center;
   justify-content: center;
   height: 36px;
@@ -5556,12 +5560,41 @@ body.is-map-route .site-foot {
 
 .map-filter-panel {
   display: grid;
-  flex: 1 1 100%;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  grid-area: panel;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px 8px;
   min-width: 0;
   padding-top: 6px;
   border-top: 1px dashed var(--line);
+}
+
+.map-page[data-map-mode="benefits"][data-filters-open="true"] .map-toolbar {
+  grid-template-areas:
+    'mode count toggle'
+    'city search search'
+    'panel panel panel';
+}
+
+.map-page[data-filters-open="true"] .map-quick-row > .map-select-wrap {
+  display: flex;
+  grid-area: city;
+  width: 100%;
+}
+
+.map-quick-row > .map-select-wrap select {
+  width: 100%;
+}
+
+.map-page[data-filters-open="true"] .map-search-wrap {
+  display: flex;
+  grid-area: search;
+  justify-self: start;
+  width: 100%;
+  max-width: 420px;
+}
+
+.map-page[data-map-mode="trips"] .map-toolbar {
+  grid-template-areas: 'mode trip count';
 }
 
 .map-filter-panel .map-select-wrap {
@@ -5577,11 +5610,10 @@ body.is-map-route .site-foot {
 
 .map-search-wrap {
   position: relative;
-  display: flex;
-  flex: 1 1 170px;
+  display: none;
   align-items: center;
-  min-width: 140px;
-  max-width: 270px;
+  min-width: 0;
+  max-width: none;
 }
 
 .map-search-wrap svg {
@@ -5613,8 +5645,10 @@ body.is-map-route .site-foot {
 }
 
 .map-count {
+  grid-area: count;
+  justify-self: end;
   flex: 0 0 auto;
-  margin-left: auto;
+  margin-left: 0;
   font-size: 12.5px;
   font-weight: 600;
   color: var(--ink-soft);
@@ -5866,7 +5900,8 @@ body.is-map-route .site-foot {
 
 .map-dock-actions {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-end;
   justify-content: flex-end;
   gap: 6px;
 }
@@ -5910,8 +5945,51 @@ body.is-map-route .site-foot {
   display: none;
 }
 
-.map-legend-toggle {
+.map-legend-wrap:not(.is-open) .map-legend {
   display: none;
+}
+
+.map-legend-wrap.is-open .map-legend {
+  display: flex;
+}
+
+.map-legend-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: var(--ink);
+  white-space: nowrap;
+  background: rgba(251, 246, 234, 0.96);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--gold);
+  border-radius: 2px;
+  box-shadow: 0 3px 10px rgba(7, 22, 19, 0.16);
+}
+
+.map-legend-toggle::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: translateY(-2px) rotate(-135deg);
+  transition: transform 0.18s;
+}
+
+.map-legend-wrap.is-open + .map-dock-actions .map-legend-toggle::after {
+  transform: translateY(1px) rotate(45deg);
+}
+
+.map-legend-toggle:focus-visible {
+  outline: 2px solid var(--gold-ink);
+  outline-offset: 2px;
 }
 
 .map-home-menu {
@@ -6765,43 +6843,12 @@ body.is-map-route .site-foot {
     padding: 5px 6px;
   }
 
-  .map-mode-switch {
-    order: 1;
-  }
-
   .map-count {
-    order: 2;
-    margin-left: auto;
     font-size: 11px;
   }
 
-  .map-benefit-tools {
-    display: contents;
-  }
-
-  .map-quick-row {
-    display: flex;
-    align-items: center;
-    gap: 4px 6px;
-    flex: 0 0 auto;
-    order: 3;
-    min-width: 0;
-  }
-
   .map-quick-row > .map-select-wrap {
-    display: none;
-    flex: 1 1 140px;
-    max-width: none;
     min-width: 0;
-  }
-
-  .map-page[data-filters-open="true"] .map-quick-row {
-    display: contents;
-  }
-
-  .map-page[data-filters-open="true"] .map-quick-row > .map-select-wrap {
-    display: flex;
-    order: 4;
   }
 
   #map-city {
@@ -6814,9 +6861,6 @@ body.is-map-route .site-foot {
   }
 
   .map-filter-toggle {
-    order: 3;
-    flex: 0 0 auto;
-    margin-left: 0;
     min-height: 30px;
     height: 30px;
     padding: 0 8px;
@@ -6824,8 +6868,6 @@ body.is-map-route .site-foot {
   }
 
   .map-filter-panel {
-    order: 6;
-    flex: 1 1 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px 6px;
     padding-top: 5px;
@@ -6838,16 +6880,8 @@ body.is-map-route .site-foot {
     font-size: 12px;
   }
 
-  .map-search-wrap {
-    display: none;
-    order: 5;
-    flex: 1 1 140px;
-    max-width: none;
-    min-width: 0;
-  }
-
   .map-page[data-filters-open="true"] .map-search-wrap {
-    display: flex;
+    max-width: none;
   }
 
   .map-search-wrap svg {
@@ -6874,9 +6908,15 @@ body.is-map-route .site-foot {
     height: 14px;
   }
 
+  .map-page[data-map-mode="trips"] .map-toolbar {
+    grid-template-areas:
+      'mode count'
+      'trip trip';
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
   .map-trip-tools {
-    order: 3;
-    flex: 1 1 100%;
+    min-width: 0;
   }
 
   #map-plan-select {
@@ -7035,7 +7075,7 @@ body.is-map-route .site-foot {
 
   .map-card {
     right: 8px;
-    bottom: 52px;
+    bottom: 124px;
     left: 8px;
     width: auto;
     max-height: 50%;
@@ -7082,11 +7122,6 @@ body.is-map-route .site-foot {
 
   #map-city {
     font-size: 12px;
-  }
-
-  .map-page[data-filters-open="true"] .map-search-wrap {
-    flex: 1 1 118px;
-    min-width: 0;
   }
 
   .map-place-btn {
