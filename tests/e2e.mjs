@@ -2075,8 +2075,10 @@ const mMxHome = await mp.evaluate(() => {
 });
 check('移动端设家后二维表 7 档内部横向滚动、季节列固定、页面不溢出', mMxHome.heads === 8 && mMxHome.labels[0] === '≤5 km' && mMxHome.labels[6] === '>200 km' && mMxHome.chips === 112 && mMxHome.sw <= mMxHome.cw + 1 && mMxHome.wrapSW > mMxHome.wrapCW && mMxHome.wrapLeft >= 0 && mMxHome.wrapRight <= mMxHome.vw && mMxHome.sticky === 'sticky' && (mMxHome.overflowX === 'auto' || mMxHome.overflowX === 'scroll'), JSON.stringify(mMxHome));
 await hideToasts(mp);
-await mp.locator('.ledger-matrix-wrap').scrollIntoViewIfNeeded(); await mp.waitForTimeout(120);
-await mp.screenshot({ path: path.join(SHOTS, 'mobile-benefits-matrix.png'), fullPage: false });
+await mp.evaluate(() => { document.querySelectorAll('.tabbar').forEach(t => { t.style.visibility = 'hidden'; }); window.scrollTo(0, 0); });
+await mp.waitForTimeout(100);
+await mp.screenshot({ path: path.join(SHOTS, 'mobile-benefits-matrix.png'), fullPage: true });
+await mp.evaluate(() => { document.querySelectorAll('.tabbar').forEach(t => { t.style.visibility = ''; }); });
 await mp.evaluate(() => { RoamApp.state.home = null; RoamApp.refresh(); }); await mp.waitForTimeout(150);
 await mp.locator('[data-action="benefit-view"][data-view="list"]').click(); await mp.waitForTimeout(150);
 check('移动端切回明细视图恢复 112 张卡片', (await mp.locator('.ledger-row').count()) === 112 && (await mp.locator('.ledger-matrix').count()) === 0);
