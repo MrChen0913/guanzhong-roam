@@ -200,6 +200,54 @@ test('筛选：状态区分未用、还有次数、已用完、去过', () => {
   assert.ok(!availableSubsidy.some((a) => a.id === 4));
 });
 
+test('筛选：预约要求区分当日可约与需提前预约', () => {
+  const sameDay = core.filterAttractions(attractions, { bookable: 'sameDay' }, []);
+  const advance = core.filterAttractions(attractions, { bookable: 'advance' }, []);
+  assert.strictEqual(sameDay.length, 70);
+  assert.strictEqual(advance.length, 30);
+  assert.ok(sameDay.some((a) => a.id === 2) && !sameDay.some((a) => a.id === 1));
+  assert.ok(advance.some((a) => a.id === 1) && advance.some((a) => a.id === 15));
+  assert.strictEqual(core.filterAttractions(attractions, { city: '西安', bookable: 'sameDay' }, []).length, 15);
+  assert.deepStrictEqual(core.filterAttractions(attractions, { benefit: 'discount', bookable: 'sameDay' }, []).map((a) => a.id), [2]);
+  const noDays = [{ id: 999, name: '合成项', city: '西安', area: '测试', grade: 'A', category: '休闲度假', cardPrice: 0, limit: 1 }];
+  assert.strictEqual(core.filterAttractions(noDays, { bookable: 'sameDay' }, []).length, 1);
+  assert.strictEqual(core.filterAttractions(noDays, { bookable: 'advance' }, []).length, 0);
+  assert.strictEqual(core.filterAttractions(attractions, { bookable: 'all' }, []).length, 100);
+});
+
+test('地图筛选与权益清单共用同一套条件', () => {
+  const visits = [
+    { id: 'v1', attractionId: 5, date: '2026-12-18' },
+    { id: 'v2', attractionId: 6, date: '2026-12-18' }
+  ];
+  const combos = [
+    { city: '西安', grade: '5A' },
+    { category: '演艺演出', city: '西安' },
+    { benefit: 'discount', bookable: 'advance' },
+    { status: 'available', bookable: 'sameDay' },
+    { status: 'exhausted' },
+    { status: 'visited' },
+    { query: '景交车 金顶 自理 道教名山 世界遗产 索道' },
+    { query: '周一闭馆不可用' },
+    { query: '滑雪' }
+  ];
+  combos.forEach((f) => {
+    const expected = core.filterAttractions(attractions, f, visits).map((a) => a.id);
+    const got = core.selectMapAttractions(attractions, visits, f).items.map((a) => a.id);
+    assert.deepStrictEqual(got, expected, JSON.stringify(f));
+  });
+  assert.deepStrictEqual(core.selectMapAttractions(attractions, [], { query: '周一闭馆不可用' }).items.map((a) => a.id), [25]);
+  assert.deepStrictEqual(core.selectMapAttractions(attractions, [], { query: '景交车 金顶 自理 道教名山 世界遗产 索道' }).items.map((a) => a.id), [1]);
+  assert.deepStrictEqual(
+    core.selectMapAttractions(attractions, visits, { status: 'unvisited' }).items.map((a) => a.id),
+    core.filterAttractions(attractions, { status: 'unused' }, visits).map((a) => a.id)
+  );
+  const all = core.selectMapAttractions(attractions, [], { bookable: 'bogus' });
+  assert.strictEqual(all.items.length, 100);
+  assert.strictEqual(all.total, 100);
+  assert.deepStrictEqual(core.selectMapAttractions(null, null, { status: 'bogus' }), { items: [], total: 0 });
+});
+
 // ——————————————— 行程 ———————————————
 test('行程校验：今天出发且需提前 1 天 → 已来不及', () => {
   const plan = { id: 'p1', title: '说走就走', date: '2026-12-17', stops: [5] };

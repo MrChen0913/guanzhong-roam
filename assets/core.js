@@ -178,6 +178,10 @@
       if (f.benefit === 'discount' && !(a.cardPrice > 0)) return false;
       if (f.benefit && f.benefit !== 'all' && f.benefit !== 'free' && f.benefit !== 'discount') return false;
 
+      var resDays = a.reservationDays || 0;
+      if (f.bookable === 'sameDay' && resDays !== 0) return false;
+      if (f.bookable === 'advance' && resDays === 0) return false;
+
       if (f.status && f.status !== 'all') {
         var u = usageOf(a, vis);
         if (f.status === 'unused' && u.used !== 0) return false;
@@ -758,35 +762,18 @@
 
   function selectMapAttractions(attractions, visits, filters) {
     var list = Array.isArray(attractions) ? attractions : [];
-    var vis = Array.isArray(visits) ? visits : [];
-    var f = filters || {};
-    var city = typeof f.city === 'string' ? f.city.trim() : '';
-    if (city === '全部') city = '';
-    var status = f.status === 'unvisited' || f.status === 'visited' ? f.status : 'all';
-    var query = String(f.query == null ? '' : f.query).trim().slice(0, 20).toLowerCase();
-    var tokens = query ? query.split(/\s+/).filter(Boolean) : [];
-
-    var items = list.filter(function (a) {
-      if (!a || typeof a !== 'object') return false;
-      if (city && a.city !== city) return false;
-
-      if (status !== 'all') {
-        var state = mapStatusOf(a, vis);
-        if (status === 'unvisited' && state !== 'unvisited') return false;
-        if (status === 'visited' && state === 'unvisited') return false;
-      }
-
-      if (tokens.length) {
-        var hay = [
-          a.name, a.shortName || '', (a.aliases || []).join(' '), a.city, a.area
-        ].join(' ').toLowerCase();
-        for (var i = 0; i < tokens.length; i += 1) {
-          if (hay.indexOf(tokens[i]) === -1) return false;
-        }
-      }
-      return true;
-    });
-
+    var f = filters && typeof filters === 'object' ? filters : {};
+    var city = typeof f.city === 'string' ? f.city.trim() : f.city;
+    var status = f.status === 'unvisited' ? 'unused' : f.status;
+    var items = filterAttractions(list, {
+      query: f.query,
+      city: city,
+      grade: f.grade,
+      category: f.category,
+      benefit: f.benefit,
+      status: status,
+      bookable: f.bookable
+    }, visits);
     return { items: items, total: list.length };
   }
 
