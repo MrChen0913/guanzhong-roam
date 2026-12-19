@@ -434,9 +434,20 @@ assert.strictEqual(typeof sandbox.window.ROAM_MAP_CONFIG.key, 'string', 'ROAM_MA
 assert.strictEqual(typeof sandbox.window.ROAM_MAP_CONFIG.securityJsCode, 'string', 'ROAM_MAP_CONFIG.securityJsCode 应为字符串');
 
 const swText = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-assert.ok(swText.includes('guanzhong-roam-2027-v13'), 'Service Worker 缓存名应升级为 v13');
-assert.ok(!swText.includes('guanzhong-roam-2027-v12'), 'Service Worker 不应残留 v12');
+assert.ok(swText.includes('guanzhong-roam-2027-v14'), 'Service Worker 缓存名应升级为 v14');
+assert.ok(!swText.includes('guanzhong-roam-2027-v13'), 'Service Worker 不应残留 v13');
 assert.ok(swText.includes('./assets/map-config.js'), '预缓存应包含 map-config.js');
 assert.ok(swText.includes('./assets/coords.js'), '预缓存应包含 coords.js');
+
+// —— 字体子集化（降低首屏体积，仍由 OFL 许可覆盖） ——
+['ma-shan-zheng-sc.woff2', 'zcool-xiaowei-sc.woff2'].forEach((name) => {
+  const fontPath = path.join(__dirname, '..', 'assets', 'fonts', name);
+  assert.ok(fs.existsSync(fontPath), `缺少字体文件 ${name}`);
+  const size = fs.statSync(fontPath).size;
+  assert.ok(size > 10000 && size < 1024 * 1024, `${name} 应已子集化且小于 1 MB（实际 ${size} 字节）`);
+});
+['LICENSE-ma-shan-zheng.txt', 'LICENSE-zcool-xiaowei.txt'].forEach((name) => {
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', 'fonts', name)), `缺少字体许可 ${name}`);
+});
 
 console.log(`dataset.test.js: PASS — ${attractions.length} 项年卡权益 + ${freeSpots.length} 处免费景点 + ${paidSpots.length} 处付费参考景点 / ${cities.length} 城 / ${routes.length} 条路线 / 免费项 ${freeList.length} 项 / 补贴票 ${discountList.length} 项`);

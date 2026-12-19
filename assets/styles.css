@@ -41,7 +41,7 @@
   --indigo-deep: #2B4275;
   --ink: #1E2A24;
   --ink-soft: #4A554E;
-  --ink-faint: #6C736C;
+  --ink-faint: #5C645D;
   --line: rgba(30, 42, 36, 0.14);
   --line-strong: rgba(30, 42, 36, 0.28);
   --line-gold: rgba(216, 163, 62, 0.42);
@@ -801,7 +801,7 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: #8A8F87;
+  color: #666D66;
   opacity: 1;
 }
 
@@ -1618,7 +1618,7 @@ input[type='date'] {
 .ring-center span {
   font-size: 11px;
   letter-spacing: 0.14em;
-  color: rgba(244, 236, 220, 0.62);
+  color: rgba(244, 236, 220, 0.7);
 }
 
 .stub-line {
@@ -1634,7 +1634,7 @@ input[type='date'] {
   font-size: 10.5px;
   line-height: 1.5;
   text-align: center;
-  color: rgba(244, 236, 220, 0.5);
+  color: rgba(244, 236, 220, 0.68);
 }
 
 .ticket-stamp {
@@ -2074,7 +2074,7 @@ input[type='date'] {
 }
 
 .filter-summary .sep {
-  color: var(--line-strong);
+  color: var(--ink-faint);
 }
 
 .filter-count {
@@ -2550,6 +2550,9 @@ input[type='date'] {
 }
 
 .ledger-name-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   padding: 0;
   font: inherit;
   font-size: 13px;

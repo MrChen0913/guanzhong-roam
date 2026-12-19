@@ -111,6 +111,12 @@
     return isFreeOpen(a) || isPaidOpen(a);
   }
 
+  function spotTypeOf(a) {
+    if (isFreeOpen(a)) return 'freeOpen';
+    if (isPaidOpen(a)) return 'paid';
+    return a.cardPrice > 0 ? 'discount' : 'free';
+  }
+
   function statusOptionsHTML(current) {
     return filterOptionHTML('all', '全部状态', current) +
       filterOptionHTML('unused', '未使用', current) +
@@ -457,10 +463,15 @@
   }
 
   function scrollToTop() {
+    var root = document.documentElement;
+    var prev = root ? root.style.scrollBehavior : '';
+    if (root) root.style.scrollBehavior = 'auto';
     try {
       window.scrollTo(0, 0);
     } catch (e) {
       // 忽略旧浏览器滚动异常
+    } finally {
+      if (root) root.style.scrollBehavior = prev;
     }
   }
 
@@ -895,19 +906,20 @@
 
   function benefitMatrixChipHTML(a) {
     var u = Core.usageOf(a, state.visits);
-    var freeOpen = isFreeOpen(a);
-    var paidOpen = isPaidOpen(a);
-    var referenceOpen = isReferenceOpen(a);
+    var type = spotTypeOf(a);
+    var freeOpen = type === 'freeOpen';
+    var paidOpen = type === 'paid';
+    var discount = type === 'discount';
+    var referenceOpen = freeOpen || paidOpen;
     var month = monthInfoFor(a);
     var dist = benefitSpotDistance(a);
     var visited = u.used > 0;
     var exhausted = !referenceOpen && u.exhausted;
     var statusText = matrixUsageText(a, u, referenceOpen);
     var distLabel = dist.kind === 'ok' ? '距家 ' + dist.text : (dist.kind === 'none' ? '距离未知' : dist.text);
-    var discount = !referenceOpen && a.cardPrice > 0;
     var nature = freeOpen ? ' · 免费开放景点' : (paidOpen ? ' · 付费景点（参考）' : (discount ? ' · 补贴票' : ''));
     var aria = a.name + nature + ' · 推荐游玩：' + month.text + ' · ' + distLabel + ' · ' + statusText;
-    var cls = 'mx-chip' + (month.highlight ? ' is-season' : '') + (freeOpen ? ' is-free-open' : '') + (paidOpen ? ' is-paid-open' : '') + (discount ? ' is-discount' : '') + (visited ? ' is-visited' : '') + (exhausted ? ' is-exhausted' : '');
+    var cls = 'mx-chip' + (month.highlight ? ' is-season' : '') + (freeOpen ? ' is-free-open' : '') + (paidOpen ? ' is-paid-open' : '') + (visited ? ' is-visited' : '') + (exhausted ? ' is-exhausted' : '');
     var mark = '';
     if (visited || exhausted) mark = '<span class="mx-chip-mark" aria-hidden="true">' + (exhausted ? '×' : '✓') + '</span>';
     var tag = '';
@@ -1023,22 +1035,25 @@
   var LEDGER_COLUMNS = ['编号', '名称', '权益类型', '价格', '次数/进度', '适宜月份', '距离', '城市·区县', '等级·类别', '预约', '规则/提示', '详情'];
 
   function ledgerKindOf(a) {
-    if (isFreeOpen(a)) return 'free';
-    if (isPaidOpen(a)) return 'paid';
+    var type = spotTypeOf(a);
+    if (type === 'freeOpen') return 'free';
+    if (type === 'paid') return 'paid';
     return 'card';
   }
 
   function ledgerTypeText(a) {
-    if (isFreeOpen(a)) return '免费开放景点';
-    if (isPaidOpen(a)) return '付费景点（参考）';
-    if (a.cardPrice > 0) return '补贴票';
+    var type = spotTypeOf(a);
+    if (type === 'freeOpen') return '免费开放景点';
+    if (type === 'paid') return '付费景点（参考）';
+    if (type === 'discount') return '补贴票';
     return '免费权益';
   }
 
   function ledgerTypeTag(a) {
-    if (isFreeOpen(a)) return '<span class="pay-tag pay-tag--open">免费开放景点</span>';
-    if (isPaidOpen(a)) return '<span class="pay-tag pay-tag--paid">付费景点（参考）</span>';
-    if (a.cardPrice > 0) return '<span class="pay-tag pay-tag--discount">补贴票</span>';
+    var type = spotTypeOf(a);
+    if (type === 'freeOpen') return '<span class="pay-tag pay-tag--open">免费开放景点</span>';
+    if (type === 'paid') return '<span class="pay-tag pay-tag--paid">付费景点（参考）</span>';
+    if (type === 'discount') return '<span class="pay-tag pay-tag--discount">补贴票</span>';
     return '<span class="pay-tag pay-tag--free">免费权益</span>';
   }
 
@@ -1116,7 +1131,7 @@
     return (
       '<div class="ledger-table-wrap">' +
         '<table class="ledger-table">' +
-          '<caption class="visually-hidden">权益明细台账：每个属性独立成列</caption>' +
+          '<caption class="visually-hidden">权益明细台账：编号第一，合并相似属性列</caption>' +
           '<thead>' + head + '</thead>' +
           '<tbody>' + items.map(ledgerRowHTML).join('') + '</tbody>' +
         '</table>' +
@@ -1155,7 +1170,7 @@
       '</div>';
 
     var html =
-      '<div class="filter-bar">' +
+      '<div class="filter-bar" data-result-count="' + filtered.length + '">' +
         '<div class="filter-summary">' +
           '<span>筛出 <strong>' + filtered.length + '</strong> 项</span>' +
           '<span class="sep" aria-hidden="true">·</span>' +
@@ -1193,13 +1208,21 @@
     return html;
   }
 
-  function syncBenefitResults() {
+  function syncBenefitResults(opts) {
+    opts = opts || {};
     var box = $('#benefit-results');
     if (!box) {
       render();
       return;
     }
     box.innerHTML = renderBenefitResults();
+    var announcer = $('#benefit-announcer');
+    if (announcer) {
+      var bar = box.querySelector('.filter-bar');
+      var count = bar ? bar.getAttribute('data-result-count') : '';
+      var text = (opts.viewLabel ? '已切换到' + opts.viewLabel + '，' : '') + '筛出 ' + count + ' 项';
+      if (announcer.textContent !== text) announcer.textContent = text;
+    }
   }
 
   function renderBenefits() {
@@ -1213,6 +1236,7 @@
     var benefitOpts = benefitOptionsHTML(f.benefit);
     var statusOpts = statusOptionsHTML(f.status);
     var bookableOpts = bookableOptionsHTML(f.bookable);
+    var initialCount = Core.filterAttractions(ALL_SPOTS, ui.filters, state.visits).length;
 
     return (
       '<div class="page">' +
@@ -1229,7 +1253,7 @@
           '<div class="search-box">' +
             icon('search') +
             '<label class="visually-hidden" for="benefit-search">搜索权益</label>' +
-            '<input class="search-input" id="benefit-search" type="search" data-filter="query" value="' + esc(f.query) + '" placeholder="搜景点、城市、别名或标签，例如「滑雪」「韩城」「夜游」" autocomplete="off" spellcheck="false">' +
+            '<input class="search-input" id="benefit-search" type="search" data-filter="query" value="' + esc(f.query) + '" placeholder="搜景点、城市、别名或标签" autocomplete="off" spellcheck="false">' +
             '<kbd aria-hidden="true">/</kbd>' +
           '</div>' +
           '<div class="filter-grid">' +
@@ -1241,7 +1265,8 @@
             '<div class="field"><label for="filter-bookable">预约要求</label><select id="filter-bookable" data-filter="bookable">' + bookableOpts + '</select></div>' +
           '</div>' +
         '</section>' +
-        '<section id="benefit-results" aria-label="筛选结果" aria-live="polite">' + renderBenefitResults() + '</section>' +
+        '<p id="benefit-announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">筛出 ' + initialCount + ' 项</p>' +
+        '<section id="benefit-results" aria-label="筛选结果">' + renderBenefitResults() + '</section>' +
         '<div class="scope-strip">' +
           icon('info') +
           '<p><strong>口径提示：</strong>这里收录按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处年卡之外的免费开放景点与 ' + PAID_SPOTS.length + ' 处付费参考景点（参考清单，非年卡权益，票价、开放、预约与收费以景区官方公告为准）。年卡使用进度、待用免费价值与回本只统计年卡权益；预约、场次、闭园与节假日规则请以「畅游西安 / 陕西旅游年票」官方小程序为准。</p>' +
@@ -1813,6 +1838,7 @@
     var filterCount = mapPanelFilterCount(mv);
     return (
       '<div class="map-page" data-map-mode="' + esc(mv.mode) + '" data-filters-open="false">' +
+        '<h1 class="visually-hidden">漫游地图</h1>' +
         '<div class="map-toolbar" role="group" aria-label="地图工具条">' +
           '<div class="map-mode-switch" role="group" aria-label="地图模式">' + modeBtns + '</div>' +
           '<div class="map-benefit-tools" id="map-benefit-tools"' + (mv.mode === 'benefits' ? '' : ' hidden') + '>' +
@@ -1882,11 +1908,10 @@
   }
 
   function mapTypeBadge(a) {
-    var freeOpen = isFreeOpen(a);
-    var paidOpen = isPaidOpen(a);
-    if (paidOpen) return { text: '付', cls: 'map-pin-type--paid', label: '付费景点（参考）' };
-    if (freeOpen) return { text: '免', cls: 'map-pin-type--free', label: '免费开放' };
-    if (a.cardPrice > 0) return { text: '折', cls: 'map-pin-type--discount', label: '补贴票' };
+    var type = spotTypeOf(a);
+    if (type === 'paid') return { text: '付', cls: 'map-pin-type--paid', label: '付费景点（参考）' };
+    if (type === 'freeOpen') return { text: '免', cls: 'map-pin-type--free', label: '免费开放' };
+    if (type === 'discount') return { text: '折', cls: 'map-pin-type--discount', label: '补贴票' };
     return null;
   }
 
@@ -1896,10 +1921,11 @@
     var size = MAP_PIN_SIZES[gk] || 24;
     var freeOpen = isFreeOpen(a);
     var paidOpen = isPaidOpen(a);
+    var referenceOpen = freeOpen || paidOpen;
     var badge = mapTypeBadge(a);
-    var gradeText = freeOpen ? '—' : (gk === 'none' ? '演' : gk.toUpperCase());
-    var typeLabel = paidOpen ? '付费景点（参考）' : (freeOpen ? '免费开放' : (a.cardPrice > 0 ? '补贴票' : '免费权益'));
-    var gradeLabel = freeOpen ? typeLabel : ((gk === 'none' ? '演艺' : gradeText) + ' · ' + typeLabel);
+    var gradeText = gk === 'none' ? (referenceOpen ? '—' : '演') : gk.toUpperCase();
+    var typeLabel = badge ? badge.label : '免费权益';
+    var gradeLabel = (referenceOpen && gk === 'none') ? typeLabel : ((gk === 'none' ? '演艺' : gradeText) + ' · ' + typeLabel);
     var short = a.shortName || a.name;
     var seasonInfo = season || seasonInfoFor(a);
     var dist = distKm === undefined ? pinDistanceKm(a) : distKm;
@@ -3901,7 +3927,7 @@
       return;
     }
     var short = a.shortName || a.name;
-    if (plan.stops.indexOf(a.id) !== -1) {
+    if (plan.stops.map(Number).indexOf(a.id) !== -1) {
       toast('「' + short + '」已经在行程「' + plan.title + '」里了，无需重复加入。', 'error');
       return;
     }
@@ -4221,7 +4247,7 @@
       setFormError('settings-error', '激活日期格式无效，请重新选择。');
       return;
     }
-    if (!priceRaw || !isFinite(price) || price <= 0 || price > 100000) {
+    if (!priceRaw || !isFinite(price) || price < 1 || price > 100000) {
       setFormError('settings-error', '卡价请填写 1 到 100000 之间的正数。');
       return;
     }
@@ -4238,7 +4264,8 @@
   // ————————————————————— 备份、导入与清空 ————————————————————————
 
   function hasExistingData() {
-    return state.visits.length > 0 || state.plans.length > 0 || !!state.activationDate || !!state.nickname || state.cardPrice !== META.cardPrice;
+    return state.visits.length > 0 || state.plans.length > 0 || !!state.activationDate || !!state.nickname || state.cardPrice !== META.cardPrice ||
+      !!Core.normalizePlacePoint(state.home) || !!Core.normalizePlacePoint(state.myLocation);
   }
 
   function exportData() {
@@ -4325,10 +4352,14 @@
         else toast('备份已导入当前页面，但浏览器禁止本地存储，刷新后会丢失。', 'error');
       };
       if (hasExistingData()) {
+        var incomingLocations = [];
+        if (Core.normalizePlacePoint(incoming.home)) incomingLocations.push('家的位置');
+        if (Core.normalizePlacePoint(incoming.myLocation)) incomingLocations.push('我的位置');
         confirmAction({
           title: '用这份备份替换当前手帖？',
           message: '备份包含 ' + incoming.visits.length + ' 条入园记录、' + incoming.plans.length + ' 条行程' +
-            (incoming.activationDate ? '，激活日为 ' + incoming.activationDate : '，未设置激活日') + '。\n\n导入后会替换当前全部设置、位置、记录与行程，且无法撤销。',
+            (incoming.activationDate ? '，激活日为 ' + incoming.activationDate : '，未设置激活日') +
+            (incomingLocations.length ? '，以及' + incomingLocations.join('与') : '') + '。\n\n导入后会替换当前全部设置、位置、记录与行程，且无法撤销。',
           confirmLabel: '替换并导入',
           cancelLabel: '保留现状',
           danger: true,
@@ -4357,7 +4388,7 @@
     ui.resetBusy = true;
     confirmAction({
       title: '清空整本手帖？',
-      message: '这会删除全部设置、' + visitCount + ' 条入园记录与 ' + planCount + ' 条行程，回本进度会归零。\n\n下一步还会再确认一次；清空后无法撤销，建议先导出备份。',
+      message: '这会删除全部设置、家的位置与我的位置、' + visitCount + ' 条入园记录与 ' + planCount + ' 条行程，回本进度会归零。\n\n下一步还会再确认一次；清空后无法撤销，建议先导出备份。',
       confirmLabel: '继续清空',
       cancelLabel: '先不清空',
       danger: true,
@@ -4369,7 +4400,7 @@
       }
       return confirmAction({
         title: '再确认一次：永久清空？',
-        message: '最后确认：' + visitCount + ' 条入园记录、' + planCount + ' 条行程以及昵称、激活日、卡价都会恢复为初始状态，且无法找回。',
+        message: '最后确认：' + visitCount + ' 条入园记录、' + planCount + ' 条行程以及昵称、激活日、卡价与位置信息都会恢复为初始状态，且无法找回。',
         confirmLabel: '确认清空全部数据',
         cancelLabel: '取消',
         danger: true,
@@ -4590,7 +4621,7 @@
           if (nextView !== 'list' && nextView !== 'matrix') break;
           if (ui.benefitView !== nextView) {
             ui.benefitView = nextView;
-            syncBenefitResults();
+            syncBenefitResults({ viewLabel: nextView === 'matrix' ? '月份 × 距离' : '明细' });
           }
           var viewBtn = document.querySelector('#benefit-results [data-action="benefit-view"][data-view="' + nextView + '"]');
           if (viewBtn) {

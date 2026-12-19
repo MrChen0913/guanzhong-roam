@@ -336,6 +336,7 @@ await settle(120);
 check('导航到漫游地图并更新 hash', (await page.evaluate(() => location.hash)) === '#/map');
 check('地图页标题为「漫游地图 · 关中漫游册」', (await page.title()) === '漫游地图 · 关中漫游册');
 check('地图页根节点与 is-map-route 生效', (await page.locator('#main .map-page').count()) === 1 && (await page.evaluate(() => document.body.classList.contains('is-map-route'))));
+check('地图页有唯一的一级标题「漫游地图」', (await page.locator('#main h1').count()) === 1 && (await page.locator('#main h1').textContent()) === '漫游地图');
 const mapAria = await page.evaluate(() => ({ mode: document.querySelector('.map-page')?.getAttribute('data-map-mode'), role: document.querySelector('#map-canvas')?.getAttribute('role'), label: document.querySelector('#map-canvas')?.getAttribute('aria-label') }));
 check('地图页 mode=benefits 且底图容器有 region 语义', mapAria.mode === 'benefits' && mapAria.role === 'region' && String(mapAria.label).includes('权益分布'), JSON.stringify(mapAria));
 const mapMainText = await page.locator('#main').innerText();
@@ -678,6 +679,29 @@ const dSearch = await page.evaluate(() => {
   return { pl: pl, pr: pr, svgRight: Math.round(vr.right), textLeft: Math.round(sr.left + pl), kbdLeft: Math.round(kr.left), textRight: Math.round(sr.right - pr) };
 });
 check('桌面权益搜索框：放大镜与 / 提示不压文字，左右内边距充足', dSearch.pl >= 48 && dSearch.pr >= 64 && dSearch.svgRight <= dSearch.textLeft - 8 && dSearch.kbdLeft >= dSearch.textRight + 8, JSON.stringify(dSearch));
+const liveAudit = await page.evaluate(() => ({
+  resultsLive: document.querySelector('#benefit-results').getAttribute('aria-live'),
+  announcerRole: document.querySelector('#benefit-announcer')?.getAttribute('role') || '',
+  announcerLive: document.querySelector('#benefit-announcer')?.getAttribute('aria-live') || '',
+  announcerText: document.querySelector('#benefit-announcer')?.textContent || ''
+}));
+check('权益结果区不再整表 aria-live，改由紧凑状态区播报结果数', liveAudit.resultsLive === null && liveAudit.announcerRole === 'status' && liveAudit.announcerLive === 'polite' && liveAudit.announcerText === '筛出 124 项', JSON.stringify(liveAudit));
+const contrastAudit = await page.evaluate(() => {
+  function parseColor(s) {
+    if (s.startsWith('#')) { let h = s.slice(1); if (h.length === 3) h = h.split('').map(c => c + c).join(''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; }
+    const m = s.match(/rgba?\(([^)]+)\)/); const p = m[1].split(/[,\s/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2]];
+  }
+  function lum(c) { return c.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0); }
+  function ratio(a, b) { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); }
+  const root = getComputedStyle(document.documentElement);
+  const faint = parseColor(root.getPropertyValue('--ink-faint').trim());
+  const paper = parseColor(root.getPropertyValue('--paper').trim());
+  const input = document.querySelector('#benefit-search');
+  const ph = parseColor(getComputedStyle(input, '::placeholder').color);
+  const inputBg = parseColor(getComputedStyle(input).backgroundColor);
+  return { faint: +ratio(faint, paper).toFixed(2), placeholder: +ratio(ph, inputBg).toFixed(2) };
+});
+check('浅色正文次要文字与输入占位符对比度 ≥ 4.5', contrastAudit.faint >= 4.5 && contrastAudit.placeholder >= 4.5, JSON.stringify(contrastAudit));
 check('清单首行规则/提示列展示使用规则', (await page.locator('.ledger-row').first().locator('td[data-label="规则/提示"]').textContent()).trim() === '法定节假日不可用');
 const countRows = async () => page.locator('.ledger-row').count();
 const headSpans = await page.evaluate(() => [...document.querySelectorAll('.ledger-table thead th')].map(s => s.textContent.trim()));
@@ -784,6 +808,7 @@ check('本月行视觉加强：4px 金条 + 暖金底，徽标为实心金色胶
 
 await page.fill('#benefit-search', '滑雪'); await settle();
 check('搜索「滑雪」→ 2 项', (await countRows()) === 2, `实际 ${await countRows()}`);
+check('筛选变化后读屏状态区更新为筛出 2 项', (await page.locator('#benefit-announcer').textContent()) === '筛出 2 项');
 check('搜索结果显示滑雪相关景点', (await page.locator('#benefit-results').innerText()).includes('际华冰雪') && (await page.locator('#benefit-results').innerText()).includes('热雪奇迹'));
 await page.fill('#benefit-search', '西安 滑雪'); await settle();
 check('多词搜索「西安 滑雪」→ 2 项', (await countRows()) === 2);
@@ -1244,6 +1269,9 @@ const meText = await page.locator('#main').innerText();
 check('行囊总账按卡价 238 计算', meText.includes('¥80') && meText.includes('34%') && meText.includes('−¥158'), '');
 check('设置保存提示 toast', (await page.locator('#toast-region').innerText()).includes('设置已保存'));
 // 设置校验：非法卡价
+await page.fill('#settings-card-price', '0.5');
+await page.locator('#settings-form button[type="submit"]').click();
+check('设置校验：卡价 0.5 也报错（必须 ≥ 1）', (await page.locator('#settings-error').innerText()).includes('卡价请填写 1 到 100000 之间的正数'));
 await page.fill('#settings-card-price', '0');
 await page.locator('#settings-form button[type="submit"]').click();
 check('设置校验：卡价 0 报错', (await page.locator('#settings-error').innerText()).includes('卡价请填写 1 到 100000 之间的正数'));
@@ -1426,6 +1454,40 @@ await context.setOffline(false);
 
 check('桌面全流程无 console.error / pageerror / 请求失败', consoleErrors.length === 0, consoleErrors.join(' || '));
 await context.close();
+
+// ———————————————————————— 仅保存位置时的导入确认（独立上下文） ————————————————————————
+const hctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await hctx.addInitScript(freezeNowScript);
+await hctx.addInitScript(mapStubScript);
+const hp = await hctx.newPage();
+const hErrors = [];
+hp.on('console', m => { if (m.type() === 'error') hErrors.push(`[console.error] ${m.text()}`); });
+hp.on('pageerror', e => hErrors.push(`[pageerror] ${e.message}`));
+await hp.goto(BASE + '#/me', { waitUntil: 'networkidle' });
+await hp.waitForSelector('#settings-form');
+await hp.evaluate(() => {
+  localStorage.setItem('guanzhong-roam-v1', JSON.stringify({
+    activationDate: null, nickname: '', cardPrice: 200, visits: [], plans: [],
+    home: { lng: 108.9, lat: 34.2 }, myLocation: null, catalogVersion: '2027.3'
+  }));
+});
+await hp.reload({ waitUntil: 'networkidle' });
+await hp.waitForSelector('#import-file', { state: 'attached' });
+const emptyBackupPath = path.join(TMP, 'empty-backup.json');
+fs.writeFileSync(emptyBackupPath, JSON.stringify({
+  app: 'guanzhong-roam', appName: '关中漫游册', schemaVersion: 1, catalogVersion: '2027.3',
+  state: { activationDate: null, nickname: '', cardPrice: 200, visits: [], plans: [], home: null, myLocation: null }
+}), 'utf8');
+await hp.locator('#import-file').setInputFiles(emptyBackupPath);
+await hp.waitForSelector('#confirm[open]');
+const locConfirm = await hp.evaluate(() => ({ title: document.querySelector('#confirm-title')?.textContent || '', msg: document.querySelector('#confirm-message')?.innerText || '' }));
+check('只保存了家的位置时导入也先弹确认框（位置也是现有数据）', locConfirm.title === '用这份备份替换当前手帖？' && locConfirm.msg.includes('全部设置、位置、记录与行程'), JSON.stringify(locConfirm));
+await hp.locator('#confirm [data-confirm-cancel]').click();
+await hp.waitForSelector('#confirm', { state: 'hidden' });
+await hp.waitForTimeout(120);
+check('取消导入后仅位置状态保持不变', await hp.evaluate(() => { const s = RoamApp.state; return !!(s.home && Math.abs(s.home.lng - 108.9) < 1e-6 && Math.abs(s.home.lat - 34.2) < 1e-6 && s.visits.length === 0); }));
+check('仅位置导入确认流程无 console/page 错误', hErrors.length === 0, hErrors.join(' || '));
+await hctx.close();
 
 // ———————————————————————— 漫游地图 · 行程地图（独立上下文） ————————————————————————
 const tctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
