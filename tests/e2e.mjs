@@ -2397,6 +2397,13 @@ const mFacts = await mp.evaluate(() => { const facts = document.querySelector('.
 check('移动端详情四项概况改为 2×2 紧凑格', mFacts.cols === 2 && mFacts.items.length === 4 && Math.abs(mFacts.items[0].top - mFacts.items[1].top) <= 1 && Math.abs(mFacts.items[2].top - mFacts.items[3].top) <= 1 && mFacts.items[2].top > mFacts.items[0].top && mFacts.factsH <= 240, JSON.stringify(mFacts));
 const mFold = await mp.evaluate(() => { const pa = document.querySelector('.plan-add'); const nt = document.querySelector('.detail-note'); const f = document.querySelector('#new-plan-add-form'); const p = nt?.querySelector('p'); return { planOpen: pa?.hasAttribute('open') || false, planFormVisible: f ? (f.checkVisibility ? f.checkVisibility() : f.getClientRects().length > 0) : false, noticeOpen: nt?.hasAttribute('open') || false, noticeBodyVisible: p ? (p.checkVisibility ? p.checkVisibility() : p.getClientRects().length > 0) : true }; });
 check('移动端详情：加入行程与行前须知默认收起', mFold.planOpen === false && mFold.planFormVisible === false && mFold.noticeOpen === false && mFold.noticeBodyVisible === false, JSON.stringify(mFold));
+const mFull = await mp.evaluate(() => {
+  const grid = document.querySelector('.detail-info-grid');
+  const items = grid ? [...grid.querySelectorAll(':scope > div')] : [];
+  const body = document.querySelector('#sheet .sheet-body');
+  return { cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0, gridW: grid ? Math.round(grid.getBoundingClientRect().width) : 0, firstW: items[0] ? Math.round(items[0].getBoundingClientRect().width) : 0, items: items.length, sw: body ? body.scrollWidth : 0, cw: body ? body.clientWidth : 0 };
+});
+check('移动端详情完整资料为单列且不横向溢出', mFull.cols === 1 && mFull.items === 18 && Math.abs(mFull.firstW - mFull.gridW) <= 1 && mFull.sw <= mFull.cw + 1, JSON.stringify(mFull));
 await mShot('mobile-detail.png', false);
 // 移动端快捷打卡一次（验证触控路径）
 await mp.locator('#log-visit-form button[type="submit"]').click();
@@ -2490,6 +2497,8 @@ const xDetail = await xp.evaluate(() => {
   return { dlgW: Math.round(r.width), dlgLeft: Math.round(r.left), dlgRight: Math.round(r.right), sw: body.scrollWidth, cw: body.clientWidth, ruleSW: rule.scrollWidth, ruleCW: rule.clientWidth, ruleText: rule.textContent, ruleLeft: Math.round(rr.left), ruleRight: Math.round(rr.right), vw: innerWidth };
 });
 check('320px 补贴票详情无横向溢出且展示规则', xDetail.dlgW <= 320 && xDetail.dlgLeft >= 0 && xDetail.dlgRight <= 320 && xDetail.sw <= xDetail.cw + 1 && xDetail.ruleSW <= xDetail.ruleCW + 1 && xDetail.ruleLeft >= 0 && xDetail.ruleRight <= 320 && xDetail.ruleText.includes('使用规则') && xDetail.ruleText.includes('法定节假日不可用'), JSON.stringify(xDetail));
+const xFullInfo = await xp.evaluate(() => { const grid = document.querySelector('.detail-info-grid'); const first = grid ? grid.querySelector(':scope > div') : null; const body = document.querySelector('#sheet .sheet-body'); return { cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0, gridW: grid ? Math.round(grid.getBoundingClientRect().width) : 0, firstW: first ? Math.round(first.getBoundingClientRect().width) : 0, sw: body ? body.scrollWidth : 0, cw: body ? body.clientWidth : 0 }; });
+check('320px 详情完整资料单列不溢出', xFullInfo.cols === 1 && Math.abs(xFullInfo.firstW - xFullInfo.gridW) <= 1 && xFullInfo.sw <= xFullInfo.cw + 1, JSON.stringify(xFullInfo));
 await xp.keyboard.press('Escape');
 await xp.waitForSelector('#sheet', { state: 'hidden' });
 await xp.evaluate(() => { location.hash = '#/map'; });

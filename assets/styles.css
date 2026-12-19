@@ -5815,10 +5815,6 @@ details[open] > .fold-summary .fold-chevron svg {
     border: 0;
   }
 
-  .detail-info-grid {
-    grid-template-columns: 1fr;
-  }
-
   .detail-fact,
   .detail-fact:first-child {
     display: grid;
@@ -5858,14 +5854,6 @@ details[open] > .fold-summary .fold-chevron svg {
     grid-template-columns: 1fr;
     gap: 12px;
     margin-top: 12px;
-  }
-
-  .detail-fullinfo {
-    margin-top: 14px;
-  }
-
-  .detail-info-grid > div.is-wide {
-    grid-column: auto;
   }
 
   .editor-fields {
@@ -7058,6 +7046,21 @@ body.is-map-route .site-foot {
   line-height: 1.6;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+/* 完整资料基础规则在文件后段，移动端覆盖必须放在其后才能生效 */
+@media (max-width: 720px) {
+  .detail-fullinfo {
+    margin-top: 14px;
+  }
+
+  .detail-info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-info-grid > div.is-wide {
+    grid-column: auto;
+  }
 }
 
 .detail-banner--paid {
