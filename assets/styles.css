@@ -2041,6 +2041,66 @@ input[type='date'] {
   gap: 14px;
 }
 
+.filter-tools {
+  display: none;
+}
+
+.filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+  background: var(--paper-light);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.filter-toggle:focus-visible,
+.filter-chip:focus-visible {
+  outline: 2px solid var(--cinnabar);
+  outline-offset: 2px;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 9px 0 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+  background: rgba(243, 226, 184, 0.5);
+  border: 1px solid rgba(122, 83, 18, 0.26);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.filter-chip-x {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-faint);
+}
+
 .filter-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -5229,6 +5289,28 @@ input[type='date'] {
     padding: 11px 12px;
     font-size: 12px;
     line-height: 1.7;
+  }
+
+  .filter-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: -2px;
+  }
+
+  .filters[data-filters-open="false"] .filter-grid {
+    display: none;
+  }
+
+  .filter-toggle {
+    flex: 0 0 auto;
+    padding: 0 12px;
+    font-size: 12.5px;
+  }
+
+  .filter-chips:empty {
+    display: none;
   }
 
   .filter-grid {

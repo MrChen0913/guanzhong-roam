@@ -71,6 +71,34 @@
     return { query: '', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all' };
   }
 
+  var FILTER_FIELDS = [
+    { key: 'city', label: '城市', def: '全部' },
+    { key: 'grade', label: '等级', def: '全部' },
+    { key: 'category', label: '类别', def: '全部' },
+    { key: 'benefit', label: '权益类型', def: 'all' },
+    { key: 'status', label: '使用状态', def: 'all' },
+    { key: 'bookable', label: '预约要求', def: 'all' }
+  ];
+
+  function activeFilterEntries() {
+    var out = [];
+    FILTER_FIELDS.forEach(function (field) {
+      var value = ui.filters[field.key];
+      if (value === field.def) return;
+      var text = value;
+      if (field.key === 'grade') text = value + ' 景区';
+      else if (field.key === 'benefit') {
+        text = value === 'free' ? '免费权益' : (value === 'discount' ? '补贴票（卡内补差）' : (value === 'freeOpen' ? '免费开放景点' : (value === 'paid' ? '付费景点（参考）' : value)));
+      } else if (field.key === 'status') {
+        text = value === 'unused' ? '未使用' : (value === 'available' ? '仍可用' : (value === 'exhausted' ? '次数已用完' : (value === 'visited' ? '已打卡' : value)));
+      } else if (field.key === 'bookable') {
+        text = value === 'sameDay' ? '当日可约' : (value === 'advance' ? '需提前预约' : value);
+      }
+      out.push({ key: field.key, label: field.label, value: value, text: text });
+    });
+    return out;
+  }
+
   function filterOptionHTML(value, label, current) {
     return '<option value="' + esc(value) + '"' + (current === value ? ' selected' : '') + '>' + esc(label) + '</option>';
   }
@@ -277,6 +305,7 @@
     currentRoute: 'home',
     pendingRouteOpts: null,
     benefitView: 'list',
+    benefitFiltersOpen: false,
     mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false }
   };
 
@@ -479,6 +508,7 @@
     if (ROUTE_NAMES.indexOf(name) === -1) name = 'home';
     var prevRoute = ui.currentRoute;
     if (prevRoute === 'map' && name !== 'map') teardownMapPage();
+    if (prevRoute === 'benefits' && name !== 'benefits') ui.benefitFiltersOpen = false;
     ui.currentRoute = name;
     document.body.classList.toggle('is-map-route', name === 'map');
     opts = opts || {};
@@ -1208,6 +1238,33 @@
     return html;
   }
 
+  function benefitFilterToggleLabel(open, count) {
+    return (open ? '收起筛选' : '筛选') + (count ? ' · ' + count : '');
+  }
+
+  function benefitFilterChipsHTML(entries) {
+    return entries.map(function (e) {
+      var text = e.label + ' ' + e.text;
+      return '<button class="filter-chip" type="button" data-action="remove-filter" data-filter-key="' + esc(e.key) + '" aria-label="' + esc('移除筛选：' + e.label + ' ' + e.text) + '"><span>' + esc(text) + '</span><span class="filter-chip-x" aria-hidden="true">×</span></button>';
+    }).join('');
+  }
+
+  function syncBenefitFilterChrome() {
+    var filtersEl = document.querySelector('.filters');
+    if (!filtersEl) return;
+    var open = !!ui.benefitFiltersOpen;
+    var entries = activeFilterEntries();
+    filtersEl.setAttribute('data-filters-open', open ? 'true' : 'false');
+    var btn = $('#benefit-filter-toggle');
+    if (btn) {
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      var label = btn.querySelector('.filter-toggle-label');
+      if (label) label.textContent = benefitFilterToggleLabel(open, entries.length);
+    }
+    var chips = $('#benefit-filter-chips');
+    if (chips) chips.innerHTML = benefitFilterChipsHTML(entries);
+  }
+
   function syncBenefitResults(opts) {
     opts = opts || {};
     var box = $('#benefit-results');
@@ -1237,6 +1294,9 @@
     var statusOpts = statusOptionsHTML(f.status);
     var bookableOpts = bookableOptionsHTML(f.bookable);
     var initialCount = Core.filterAttractions(ALL_SPOTS, ui.filters, state.visits).length;
+    var filterOpen = !!ui.benefitFiltersOpen;
+    var filterEntries = activeFilterEntries();
+    var filterToggleText = benefitFilterToggleLabel(filterOpen, filterEntries.length);
 
     return (
       '<div class="page">' +
@@ -1249,14 +1309,18 @@
             '<button class="btn btn--ghost" type="button" data-action="new-plan">' + icon('plus') + '规划行程</button>' +
           '</div>' +
         '</header>' +
-        '<section class="filters" aria-label="筛选权益">' +
+        '<section class="filters" aria-label="筛选权益" data-filters-open="' + (filterOpen ? 'true' : 'false') + '">' +
           '<div class="search-box">' +
             icon('search') +
             '<label class="visually-hidden" for="benefit-search">搜索权益</label>' +
             '<input class="search-input" id="benefit-search" type="search" data-filter="query" value="' + esc(f.query) + '" placeholder="搜景点、城市、别名或标签" autocomplete="off" spellcheck="false">' +
             '<kbd aria-hidden="true">/</kbd>' +
           '</div>' +
-          '<div class="filter-grid">' +
+          '<div class="filter-tools">' +
+            '<button class="filter-toggle" id="benefit-filter-toggle" type="button" data-action="benefit-filter-toggle" aria-expanded="' + (filterOpen ? 'true' : 'false') + '" aria-controls="benefit-filter-panel"><span class="filter-toggle-label">' + esc(filterToggleText) + '</span></button>' +
+            '<div class="filter-chips" id="benefit-filter-chips" role="group" aria-label="已选筛选条件">' + benefitFilterChipsHTML(filterEntries) + '</div>' +
+          '</div>' +
+          '<div class="filter-grid" id="benefit-filter-panel">' +
             '<div class="field"><label for="filter-city">城市</label><select id="filter-city" data-filter="city">' + cityOpts + '</select></div>' +
             '<div class="field"><label for="filter-grade">等级</label><select id="filter-grade" data-filter="grade">' + gradeOpts + '</select></div>' +
             '<div class="field"><label for="filter-category">类别</label><select id="filter-category" data-filter="category">' + catOpts + '</select></div>' +
@@ -4606,6 +4670,7 @@
         case 'clear-filters':
           ui.filters = defaultFilters();
           render();
+          syncBenefitFilterChrome();
           (function () {
             var input = $('#benefit-search');
             if (input) {
@@ -4616,6 +4681,26 @@
             }
           })();
           break;
+        case 'benefit-filter-toggle':
+          ui.benefitFiltersOpen = !ui.benefitFiltersOpen;
+          syncBenefitFilterChrome();
+          break;
+        case 'remove-filter': {
+          var filterKey = actionEl.getAttribute('data-filter-key');
+          var fieldDef = null;
+          FILTER_FIELDS.forEach(function (fd) { if (fd.key === filterKey) fieldDef = fd; });
+          if (!fieldDef) break;
+          ui.filters[fieldDef.key] = fieldDef.def;
+          var fieldSelect = document.getElementById('filter-' + fieldDef.key);
+          if (fieldSelect) fieldSelect.value = fieldDef.def;
+          syncBenefitFilterChrome();
+          syncBenefitResults();
+          var filterToggleBtn = $('#benefit-filter-toggle');
+          if (filterToggleBtn) {
+            try { filterToggleBtn.focus({ preventScroll: true }); } catch (e1) { filterToggleBtn.focus(); }
+          }
+          break;
+        }
         case 'benefit-view': {
           var nextView = actionEl.getAttribute('data-view');
           if (nextView !== 'list' && nextView !== 'matrix') break;
@@ -4684,6 +4769,7 @@
         var key = t.getAttribute('data-filter');
         if (key === 'query') return;
         ui.filters[key] = t.value;
+        syncBenefitFilterChrome();
         syncBenefitResults();
         return;
       }

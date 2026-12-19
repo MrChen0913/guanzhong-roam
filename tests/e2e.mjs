@@ -679,6 +679,7 @@ const dSearch = await page.evaluate(() => {
   return { pl: pl, pr: pr, svgRight: Math.round(vr.right), textLeft: Math.round(sr.left + pl), kbdLeft: Math.round(kr.left), textRight: Math.round(sr.right - pr) };
 });
 check('桌面权益搜索框：放大镜与 / 提示不压文字，左右内边距充足', dSearch.pl >= 48 && dSearch.pr >= 64 && dSearch.svgRight <= dSearch.textLeft - 8 && dSearch.kbdLeft >= dSearch.textRight + 8, JSON.stringify(dSearch));
+check('桌面筛选切换按钮隐藏且筛选面板可见', (await page.locator('#benefit-filter-toggle').isHidden()) && (await page.locator('#benefit-filter-panel').isVisible()));
 const liveAudit = await page.evaluate(() => ({
   resultsLive: document.querySelector('#benefit-results').getAttribute('aria-live'),
   announcerRole: document.querySelector('#benefit-announcer')?.getAttribute('role') || '',
@@ -2276,6 +2277,27 @@ await mp.waitForSelector('.ledger-row');
 await mp.waitForTimeout(250);
 check('移动端底部页签切到权益清单', (await mp.evaluate(() => location.hash)) === '#/benefits' && (await mp.locator('#mobile-page-label').textContent()) === '权益');
 check('移动端离开地图页后筛选面板开合状态重置', (await mp.evaluate(() => RoamApp.mapView.filtersOpen)) === false);
+const fClosed = await mp.evaluate(() => {
+  const panel = document.querySelector('#benefit-filter-panel');
+  const btn = document.querySelector('#benefit-filter-toggle');
+  return { panelVisible: panel ? panel.getBoundingClientRect().height > 0 : false, expanded: btn?.getAttribute('aria-expanded'), text: btn?.innerText.trim() || '', openAttr: document.querySelector('.filters')?.getAttribute('data-filters-open') };
+});
+check('移动端权益筛选默认收起，搜索框常驻，按钮显示「筛选」', fClosed.panelVisible === false && fClosed.expanded === 'false' && fClosed.text === '筛选' && fClosed.openAttr === 'false' && (await mp.locator('#benefit-search').isVisible()), JSON.stringify(fClosed));
+await mp.locator('#benefit-filter-toggle').click(); await mp.waitForTimeout(150);
+const fOpen = await mp.evaluate(() => ({ visible: !!document.querySelector('#benefit-filter-panel') && document.querySelector('#benefit-filter-panel').getBoundingClientRect().height > 0, expanded: document.querySelector('#benefit-filter-toggle')?.getAttribute('aria-expanded'), text: document.querySelector('#benefit-filter-toggle')?.innerText.trim() || '', selects: [...document.querySelectorAll('#benefit-filter-panel select')].filter(s => s.getBoundingClientRect().height > 0).length }));
+check('移动端展开权益筛选：面板显示且按钮变「收起筛选」', fOpen.visible && fOpen.expanded === 'true' && fOpen.text === '收起筛选' && fOpen.selects === 6, JSON.stringify(fOpen));
+await mp.selectOption('#filter-city', '西安'); await mp.waitForTimeout(160);
+const fActive = await mp.evaluate(() => ({ count: document.querySelectorAll('.ledger-row').length, btn: document.querySelector('#benefit-filter-toggle')?.innerText || '', expanded: document.querySelector('#benefit-filter-toggle')?.getAttribute('aria-expanded'), panelVisible: document.querySelector('#benefit-filter-panel').getBoundingClientRect().height > 0, chips: [...document.querySelectorAll('#benefit-filter-chips button')].map(b => ({ text: b.innerText.trim(), aria: b.getAttribute('aria-label') })) }));
+check('移动端筛选后结果更新、面板保持展开且按钮显示数量', fActive.count === 48 && fActive.expanded === 'true' && fActive.panelVisible === true && /收起筛选\s*·\s*1/.test(fActive.btn) && fActive.chips.length === 1 && fActive.chips[0].text.includes('西安') && fActive.chips[0].aria.includes('城市'), JSON.stringify(fActive));
+await mp.locator('#benefit-filter-chips button').click(); await mp.waitForTimeout(160);
+const fRemoved = await mp.evaluate(() => ({ count: document.querySelectorAll('.ledger-row').length, chips: document.querySelectorAll('#benefit-filter-chips button').length, city: document.querySelector('#filter-city')?.value, btn: document.querySelector('#benefit-filter-toggle')?.innerText || '', focused: document.activeElement?.id || '', expanded: document.querySelector('#benefit-filter-toggle')?.getAttribute('aria-expanded') }));
+check('移动端点已选条件标签可移除该项并恢复结果', fRemoved.count === 124 && fRemoved.chips === 0 && fRemoved.city === '全部' && fRemoved.btn === '收起筛选' && fRemoved.expanded === 'true', JSON.stringify(fRemoved));
+check('移动端移除条件后焦点回到筛选按钮', fRemoved.focused === 'benefit-filter-toggle');
+await mp.locator('.tabbar [data-nav="home"]').click(); await mp.waitForTimeout(180);
+await mp.locator('.tabbar [data-nav="benefits"]').click();
+await mp.waitForSelector('.ledger-row'); await mp.waitForTimeout(220);
+const fReset = await mp.evaluate(() => ({ expanded: document.querySelector('#benefit-filter-toggle')?.getAttribute('aria-expanded'), visible: document.querySelector('#benefit-filter-panel').getBoundingClientRect().height > 0, text: document.querySelector('#benefit-filter-toggle')?.innerText.trim() || '', rows: document.querySelectorAll('.ledger-row').length }));
+check('离开权益页再回来筛选面板恢复收起', fReset.expanded === 'false' && fReset.visible === false && fReset.text === '筛选' && fReset.rows === 124, JSON.stringify(fReset));
 const mSearch = await mp.evaluate(() => {
   const s = document.querySelector('#benefit-search'); const svg = document.querySelector('.search-box > svg'); const kbd = document.querySelector('.search-box kbd');
   const cs = getComputedStyle(s); const sr = s.getBoundingClientRect(); const vr = svg.getBoundingClientRect(); const kr = kbd.getBoundingClientRect();
@@ -2386,6 +2408,12 @@ const xLedger = await xp.evaluate(() => {
   return { sw: doc.scrollWidth, cw: doc.clientWidth, rowSW: row ? row.scrollWidth : 0, rowCW: row ? row.clientWidth : 0, ruleText: rule ? rule.textContent.trim() : '', ruleSW: rule ? rule.scrollWidth : 0, ruleCW: rule ? rule.clientWidth : 0, monthsText: months ? months.textContent.trim() : '', distText: dist ? dist.textContent.trim() : '', headHidden: !thead || getComputedStyle(thead).display === 'none', tdCount: row ? row.querySelectorAll('td[data-label]').length : 0 };
 });
 check('320px 权益清单逐属性卡片无横向溢出且规则/提示、适宜月份完整显示，表头隐藏', xLedger.sw <= xLedger.cw + 1 && xLedger.rowSW <= xLedger.rowCW + 1 && xLedger.ruleSW <= xLedger.ruleCW + 1 && xLedger.ruleText === '法定节假日不可用' && xLedger.monthsText.includes('4–5、9–10 月') && xLedger.distText === '未设家' && xLedger.headHidden && xLedger.tdCount === 11, JSON.stringify(xLedger));
+const xBenefitFilterClosed = await xp.evaluate(() => { const btn = document.querySelector('#benefit-filter-toggle'); const panel = document.querySelector('#benefit-filter-panel'); const r = btn ? btn.getBoundingClientRect() : null; return { visible: !!btn && getComputedStyle(btn).display !== 'none' && r.width > 0 && r.height >= 44, expanded: btn?.getAttribute('aria-expanded'), text: btn?.innerText.trim() || '', panelH: panel ? Math.round(panel.getBoundingClientRect().height) : -1 }; });
+check('320px 权益筛选按钮可见且默认收起', xBenefitFilterClosed.visible && xBenefitFilterClosed.expanded === 'false' && xBenefitFilterClosed.text === '筛选' && xBenefitFilterClosed.panelH === 0, JSON.stringify(xBenefitFilterClosed));
+await xp.locator('#benefit-filter-toggle').click(); await xp.waitForTimeout(140);
+const xBenefitFilterOpen = await xp.evaluate(() => { const doc = document.documentElement; const panel = document.querySelector('#benefit-filter-panel'); const selects = [...document.querySelectorAll('#benefit-filter-panel select')].filter(s => { const r = s.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth; }); return { expanded: document.querySelector('#benefit-filter-toggle')?.getAttribute('aria-expanded'), panelH: Math.round(panel.getBoundingClientRect().height), selects: selects.length, cols: getComputedStyle(panel).gridTemplateColumns.split(' ').length, sw: doc.scrollWidth, cw: doc.clientWidth }; });
+check('320px 展开权益筛选：6 个下拉两列完整可见且不溢出', xBenefitFilterOpen.expanded === 'true' && xBenefitFilterOpen.panelH > 0 && xBenefitFilterOpen.selects === 6 && xBenefitFilterOpen.cols === 2 && xBenefitFilterOpen.sw <= xBenefitFilterOpen.cw + 1, JSON.stringify(xBenefitFilterOpen));
+await xp.locator('#benefit-filter-toggle').click(); await xp.waitForTimeout(120);
 const xSearch = await xp.evaluate(() => {
   const s = document.querySelector('#benefit-search'); const svg = document.querySelector('.search-box > svg'); const kbd = document.querySelector('.search-box kbd');
   const cs = getComputedStyle(s); const sr = s.getBoundingClientRect(); const vr = svg.getBoundingClientRect(); const kr = kbd.getBoundingClientRect();
