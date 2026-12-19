@@ -826,6 +826,33 @@
     return !!(String(f.query || '').trim() || f.city !== '全部' || f.grade !== '全部' || f.category !== '全部' || f.benefit !== 'all' || f.status !== 'all' || f.bookable !== 'all');
   }
 
+  function seasonShortLabel(season) {
+    var map = {
+      '四季皆宜': '四季',
+      '春秋两季': '春秋',
+      '夏秋两季': '夏秋',
+      '冬春两季': '冬春',
+      '春夏秋三季': '春夏秋',
+      '春季': '春',
+      '夏季': '夏',
+      '秋季': '秋',
+      '冬季': '冬'
+    };
+    return map[season] || season || '—';
+  }
+
+  function benefitSpotDistance(a) {
+    var home = Core.normalizePlacePoint(state.home);
+    if (!home) return { kind: 'unset', text: '未设家', km: null };
+    var c = COORDS[String(a.id)];
+    if (!c || typeof c.lng !== 'number' || typeof c.lat !== 'number' || !isFinite(c.lng) || !isFinite(c.lat)) {
+      return { kind: 'none', text: '—', km: null };
+    }
+    var km = Core.distanceKm(home, { lng: c.lng, lat: c.lat });
+    if (km == null) return { kind: 'none', text: '—', km: null };
+    return { kind: 'ok', text: Core.formatDistance(km, false), km: km };
+  }
+
   function renderBenefitResults() {
     var filtered = Core.filterAttractions(ALL_SPOTS, ui.filters, state.visits);
     var stats = Core.getStats(ATTRACTIONS, state.visits, state.cardPrice);
@@ -874,7 +901,7 @@
 
     html +=
       '<div class="ledger-head" aria-hidden="true">' +
-        '<span>权益 / 景点</span><span>卡内权益</span><span>使用进度</span><span>参考门票</span><span></span>' +
+        '<span>季节</span><span>权益 / 景点</span><span>卡内权益</span><span>使用进度</span><span>距离</span><span>参考门票</span><span></span>' +
       '</div>' +
       '<div class="ledger" role="list">';
 
@@ -900,6 +927,10 @@
         usageCls += (u.exhausted ? ' is-exhausted' : (u.used === 0 ? ' is-unused' : ''));
       }
       var season = seasonInfoFor(a);
+      var seasonShort = seasonShortLabel(a.bestSeason || season.season);
+      var seasonTitle = '推荐游玩：' + season.text;
+      var dist = benefitSpotDistance(a);
+      var distCls = 'lr-distance' + (dist.kind === 'unset' ? ' is-unset' : (dist.kind === 'none' ? ' is-none' : ''));
       var rowCls = 'ledger-row' + (season.highlight ? ' is-season' : '') + (freeOpen ? ' is-free-open' : '');
       var benefitHTML;
       if (freeOpen) {
@@ -916,23 +947,29 @@
 
       html +=
         '<button class="' + rowCls + '" type="button" role="listitem" data-action="open-attraction" data-id="' + a.id + '">' +
+          '<span class="lr-season-col" title="' + esc(seasonTitle) + '">' +
+            '<span class="lr-season-short">' + esc(seasonShort) + '</span>' +
+            (season.highlight ? '<span class="season-flag">当季</span>' : '') +
+          '</span>' +
           '<span class="lr-main">' +
             '<span class="lr-name">' +
               '<strong>' + esc(a.name) + '</strong>' +
               (a.grade && a.grade !== '—' ? '<span class="grade-badge">' + esc(a.grade) + '</span>' : '') +
             '</span>' +
             '<span class="lr-meta"><span>' + esc(a.city) + '</span><span>' + esc(a.area) + '</span><span>' + esc(a.category) + '</span></span>' +
-            (tags ? '<span class="lr-tags">' + esc(tags) + '</span>' : '') +
-            '<span class="lr-season' + (season.highlight ? ' is-season' : '') + '"><span>推荐游玩：' + esc(season.text) + '</span>' + (season.highlight ? ' <span class="season-flag">当季推荐</span>' : '') + '</span>' +
-            '<span class="lr-rule">' + esc(ruleLine) + '</span>' +
           '</span>' +
           '<span class="lr-benefit">' + benefitHTML + '</span>' +
           '<span class="lr-usage">' +
             (freeOpen ? '' : dotsHTML(a, u, false)) +
             '<span class="' + usageCls + '">' + esc(usageText) + '</span>' +
           '</span>' +
+          '<span class="' + distCls + '"' + (dist.kind === 'ok' ? ' title="距家直线距离"' : '') + '>' + esc(dist.text) + '</span>' +
           '<span class="lr-price">' + priceHTML + '</span>' +
           '<span class="lr-go" aria-hidden="true">' + icon('arrow') + '</span>' +
+          '<span class="lr-extra">' +
+            (tags ? '<span class="lr-tags">' + esc(tags) + '</span>' : '') +
+            '<span class="lr-rule">' + esc(ruleLine) + '</span>' +
+          '</span>' +
         '</button>';
     });
 

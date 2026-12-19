@@ -600,6 +600,34 @@ const dSearch = await page.evaluate(() => {
 check('桌面权益搜索框：放大镜与 / 提示不压文字，左右内边距充足', dSearch.pl >= 48 && dSearch.pr >= 64 && dSearch.svgRight <= dSearch.textLeft - 8 && dSearch.kbdLeft >= dSearch.textRight + 8, JSON.stringify(dSearch));
 check('清单首行展示使用规则', (await page.locator('.ledger-row').first().innerText()).includes('使用规则：法定节假日不可用'));
 const countRows = async () => page.locator('.ledger-row').count();
+const headSpans = await page.evaluate(() => [...document.querySelectorAll('.ledger-head > span')].map(s => s.textContent.trim()));
+check('权益台账表头 7 列：季节在最左，距离列位于参考门票前', JSON.stringify(headSpans) === JSON.stringify(['季节', '权益 / 景点', '卡内权益', '使用进度', '距离', '参考门票', '']), JSON.stringify(headSpans));
+const ledgerLayout = await page.evaluate(() => {
+  const row = document.querySelector('.ledger-row[data-id="1"]');
+  const sc = row.querySelector('.lr-season-col'), main = row.querySelector('.lr-main'), extra = row.querySelector('.lr-extra'), dist = row.querySelector('.lr-distance');
+  const headFirst = document.querySelector('.ledger-head > span');
+  const tagsInMain = row.querySelectorAll('.lr-main .lr-tags, .lr-main .lr-rule, .lr-main .lr-season, .lr-main .lr-season-col').length;
+  return { seasonLeft: Math.round(sc.getBoundingClientRect().left), mainLeft: Math.round(main.getBoundingClientRect().left), headLeft: Math.round(headFirst.getBoundingClientRect().left), hasExtra: !!extra, extraText: extra ? extra.innerText : '', distText: dist ? dist.textContent.trim() : '', tagsInMain: tagsInMain, extraFull: extra ? Math.round(extra.getBoundingClientRect().width) : 0, rowW: Math.round(row.getBoundingClientRect().width) };
+});
+check('权益行结构：季节列在最左、首列不含标签规则、标签与规则拆分到跨列次级行', ledgerLayout.hasExtra && ledgerLayout.seasonLeft < ledgerLayout.mainLeft && Math.abs(ledgerLayout.seasonLeft - ledgerLayout.headLeft) <= 2 && ledgerLayout.tagsInMain === 0 && ledgerLayout.extraText.includes('道教名山') && ledgerLayout.extraText.includes('使用规则：法定节假日不可用') && ledgerLayout.extraFull >= ledgerLayout.rowW - 80, JSON.stringify(ledgerLayout));
+check('未设家时距离列显示「未设家」', ledgerLayout.distText === '未设家', ledgerLayout.distText);
+const distCheck = await page.evaluate(() => {
+  RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh();
+  const row6 = document.querySelector('.ledger-row[data-id="6"]');
+  const text6 = row6 ? row6.querySelector('.lr-distance').textContent.trim() : '';
+  const exp6 = RoamCore.formatDistance(RoamCore.distanceKm(RoamApp.state.home, window.ROAM_COORDS['6']), false);
+  const savedCoord = window.ROAM_COORDS['101']; delete window.ROAM_COORDS['101']; RoamApp.refresh();
+  const row101 = document.querySelector('.ledger-row[data-id="101"]');
+  const text101 = row101 ? row101.querySelector('.lr-distance').textContent.trim() : '';
+  if (savedCoord) window.ROAM_COORDS['101'] = savedCoord;
+  RoamApp.state.home = null; RoamApp.refresh();
+  const row1 = document.querySelector('.ledger-row[data-id="1"]');
+  const back = row1 ? row1.querySelector('.lr-distance').textContent.trim() : '';
+  return { text6: text6, exp6: exp6, text101: text101, back: back };
+});
+check('距离列：设家后显示距家直线距离，缺坐标显示 —，清家后恢复未设家', /^\d+(\.\d+)? ?(km|m)$/.test(distCheck.text6) && distCheck.text6 === distCheck.exp6 && distCheck.text101 === '—' && distCheck.back === '未设家', JSON.stringify(distCheck));
+const freeExtra = await page.evaluate(() => { const row = document.querySelector('.ledger-row[data-id="101"]'); const extra = row.querySelector('.lr-extra'); return { extra: extra ? extra.innerText : '', main: row.querySelector('.lr-main').innerText, progress: row.querySelector('.lr-usage').innerText, dist: row.querySelector('.lr-distance').textContent.trim() }; });
+check('免费景点行：次级行放开提示与标签，进度显示未到访且距离列存在', freeExtra.extra.includes('免费开放') && freeExtra.extra.includes('开放提示') && freeExtra.extra.includes('周一闭馆') && freeExtra.main.includes('陕西历史博物馆') && !freeExtra.main.includes('开放提示') && freeExtra.progress.includes('未到访') && freeExtra.dist === '未设家', JSON.stringify(freeExtra));
 
 await page.selectOption('#filter-city', '西安'); await settle();
 check('筛选 西安 → 42 项（年卡 32 + 免费景点 10）', (await countRows()) === 42, `实际 ${await countRows()}`);
@@ -611,17 +639,17 @@ check('空态文案提示放宽筛选', (await page.locator('.empty-state--ledge
 await page.locator('.filter-bar [data-action="clear-filters"]').click(); await settle();
 check('清空筛选恢复 112 项', (await countRows()) === 112);
 check('清空后城市下拉回到「全部」', (await page.locator('#filter-city').inputValue()) === '全部');
-check('权益清单每行展示推荐游玩月份与季节', (await page.locator('.lr-season').count()) === 112 && (await page.locator('.ledger-row').first().innerText()).includes('推荐游玩：4–5、9–10 月 · 春秋两季'));
-check('权益清单当季与全年未用尽项高亮并带「当季推荐」徽标（36 项）', (await page.locator('.ledger-row.is-season').count()) === 36 && (await page.locator('.ledger-row.is-season .season-flag', { hasText: '当季推荐' }).count()) === 36, `rows=${await page.locator('.ledger-row.is-season').count()}`);
+check('权益清单每行有独立季节列（简称 + 完整 title），首行季节为春秋', (await page.locator('.lr-season-col').count()) === 112 && (await page.locator('.ledger-row').first().locator('.lr-season-col').innerText()).includes('春秋') && ((await page.locator('.ledger-row').first().locator('.lr-season-col').getAttribute('title')) || '').includes('推荐游玩：4–5、9–10 月 · 春秋两季'));
+check('权益清单当季与全年未用尽项高亮并带「当季」徽标（36 项）', (await page.locator('.ledger-row.is-season').count()) === 36 && (await page.locator('.ledger-row.is-season .season-flag', { hasText: '当季' }).count()) === 36, `rows=${await page.locator('.ledger-row.is-season').count()}`);
 const summerRow = page.locator('.ledger-row', { hasText: '沣东荷苑' });
-check('非当季权益（沣东荷苑）不高亮、无当季徽标', (await summerRow.locator('.lr-season').innerText()).includes('推荐游玩：6–8 月 · 夏季') && (await summerRow.locator('.season-flag').count()) === 0 && !(await summerRow.evaluate(el => el.classList.contains('is-season'))));
+check('非当季权益（沣东荷苑）不高亮、无当季徽标', (await summerRow.locator('.lr-season-col').innerText()).includes('夏') && ((await summerRow.locator('.lr-season-col').getAttribute('title')) || '').includes('推荐游玩：6–8 月 · 夏季') && (await summerRow.locator('.season-flag').count()) === 0 && !(await summerRow.evaluate(el => el.classList.contains('is-season'))));
 const seasonRowStyle = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row.is-season');
   const flag = row ? row.querySelector('.season-flag') : null;
   const rs = row ? getComputedStyle(row) : null; const fs = flag ? getComputedStyle(flag) : null;
   return { shadow: rs ? rs.boxShadow : '', bg: rs ? rs.backgroundImage : '', flagBg: fs ? fs.backgroundImage : '', flagWeight: fs ? parseInt(fs.fontWeight, 10) : 0, flagText: flag ? flag.textContent.trim() : '' };
 });
-check('当季行视觉加强：4px 金条 + 暖金底，徽标为实心金色胶囊', seasonRowStyle.shadow.includes('4px') && seasonRowStyle.bg.includes('linear-gradient') && seasonRowStyle.flagBg.includes('linear-gradient') && seasonRowStyle.flagWeight >= 800 && seasonRowStyle.flagText === '当季推荐', JSON.stringify(seasonRowStyle));
+check('当季行视觉加强：4px 金条 + 暖金底，徽标为实心金色胶囊', seasonRowStyle.shadow.includes('4px') && seasonRowStyle.bg.includes('linear-gradient') && seasonRowStyle.flagBg.includes('linear-gradient') && seasonRowStyle.flagWeight >= 800 && seasonRowStyle.flagText === '当季', JSON.stringify(seasonRowStyle));
 
 await page.fill('#benefit-search', '滑雪'); await settle();
 check('搜索「滑雪」→ 2 项', (await countRows()) === 2, `实际 ${await countRows()}`);
@@ -1570,17 +1598,17 @@ await pp.locator('.spine-nav [data-nav="benefits"]').click();
 await pp.waitForSelector('.ledger-row'); await pSettle(150);
 const ledgerSeason = await pp.evaluate(() => {
   const row = (id) => document.querySelector('.ledger-row[data-id="' + id + '"]');
-  const info = (id) => { const r = row(id); return r ? { cls: r.className, text: r.innerText, flags: r.querySelectorAll('.season-flag').length } : null; };
+  const info = (id) => { const r = row(id); return r ? { cls: r.className, text: r.innerText, title: r.querySelector('.lr-season-col')?.getAttribute('title') || '', short: r.querySelector('.lr-season-short')?.textContent || '', flags: r.querySelectorAll('.season-flag').length } : null; };
   return {
     rows: document.querySelectorAll('.ledger-row').length,
-    seasons: document.querySelectorAll('.lr-season').length,
+    seasons: document.querySelectorAll('.lr-season-col').length,
     highlighted: document.querySelectorAll('.ledger-row.is-season').length,
     flags: document.querySelectorAll('.ledger-row.is-season .season-flag').length,
     r47: info(47), r98: info(98), r10: info(10), r24: info(24)
   };
 });
-check('权益清单季节展示：112 行均含「推荐游玩」，36 项当季高亮并带徽标', ledgerSeason.rows === 112 && ledgerSeason.seasons === 112 && ledgerSeason.highlighted === 36 && ledgerSeason.flags === 36, JSON.stringify({ rows: ledgerSeason.rows, seasons: ledgerSeason.seasons, highlighted: ledgerSeason.highlighted, flags: ledgerSeason.flags }));
-check('清单行季节文案与高亮：圣天湖/城市观光车高亮，荷苑不高亮', ledgerSeason.r47.cls.includes('is-season') && ledgerSeason.r47.flags === 1 && ledgerSeason.r47.text.includes('推荐游玩：12–2 月 · 冬季') && ledgerSeason.r47.text.includes('当季推荐') && ledgerSeason.r10.cls.includes('is-season') && ledgerSeason.r10.text.includes('推荐游玩：全年 · 四季皆宜') && !ledgerSeason.r98.cls.includes('is-season') && ledgerSeason.r98.flags === 0 && ledgerSeason.r98.text.includes('推荐游玩：6–8 月 · 夏季'), JSON.stringify({ r47: ledgerSeason.r47.text.replace(/\n/g, ' | ').slice(0, 200), r98: ledgerSeason.r98.text.replace(/\n/g, ' | ').slice(0, 200) }));
+check('权益清单季节展示：112 行均有独立季节列，36 项当季高亮并带徽标', ledgerSeason.rows === 112 && ledgerSeason.seasons === 112 && ledgerSeason.highlighted === 36 && ledgerSeason.flags === 36, JSON.stringify({ rows: ledgerSeason.rows, seasons: ledgerSeason.seasons, highlighted: ledgerSeason.highlighted, flags: ledgerSeason.flags }));
+check('清单行季节列与高亮：圣天湖/城市观光车高亮，荷苑不高亮', ledgerSeason.r47.cls.includes('is-season') && ledgerSeason.r47.flags === 1 && ledgerSeason.r47.title.includes('推荐游玩：12–2 月 · 冬季') && ledgerSeason.r47.text.includes('当季') && ledgerSeason.r47.short === '冬' && ledgerSeason.r10.cls.includes('is-season') && ledgerSeason.r10.title.includes('推荐游玩：全年 · 四季皆宜') && ledgerSeason.r10.short === '四季' && !ledgerSeason.r98.cls.includes('is-season') && ledgerSeason.r98.flags === 0 && ledgerSeason.r98.title.includes('推荐游玩：6–8 月 · 夏季') && ledgerSeason.r98.short === '夏', JSON.stringify({ r47: ledgerSeason.r47, r98: ledgerSeason.r98 }));
 await pp.locator('.ledger-row[data-id="47"]').click();
 await pp.waitForSelector('#sheet[open] .detail-fact--season');
 const d47 = await pp.evaluate(() => { const f = document.querySelector('.detail-fact--season'); const fl = f.querySelector('.season-flag'); return { text: f.innerText, cls: f.className, flag: fl?.textContent || '', factBgImg: getComputedStyle(f).backgroundImage, flagBg: fl ? getComputedStyle(fl).backgroundImage : '', facts: document.querySelector('.detail-facts').innerText }; });
@@ -1601,9 +1629,9 @@ check('用尽后详情保留推荐季节但去掉当季高亮/徽标', d24.text.
 await pp.keyboard.press('Escape'); await pp.waitForSelector('#sheet', { state: 'hidden' });
 const afterUse24 = await pp.evaluate(() => {
   const r = document.querySelector('.ledger-row[data-id="24"]');
-  return { highlighted: document.querySelectorAll('.ledger-row.is-season').length, flags: document.querySelectorAll('.ledger-row.is-season .season-flag').length, cls: r.className, text: r.innerText, flags24: r.querySelectorAll('.season-flag').length };
+  return { highlighted: document.querySelectorAll('.ledger-row.is-season').length, flags: document.querySelectorAll('.ledger-row.is-season .season-flag').length, cls: r.className, text: r.innerText, title: r.querySelector('.lr-season-col')?.getAttribute('title') || '', flags24: r.querySelectorAll('.season-flag').length };
 });
-check('用尽冬季项后清单高亮与徽标从 36 降为 35，该行无当季徽标', afterUse24.highlighted === 35 && afterUse24.flags === 35 && !afterUse24.cls.includes('is-season') && afterUse24.flags24 === 0 && afterUse24.text.includes('推荐游玩：12–2 月 · 冬季') && afterUse24.text.includes('次数已用完'), JSON.stringify({ h: afterUse24.highlighted, r: afterUse24.text.replace(/\n/g, ' | ').slice(0, 200) }));
+check('用尽冬季项后清单高亮与徽标从 36 降为 35，该行无当季徽标且保留推荐季节', afterUse24.highlighted === 35 && afterUse24.flags === 35 && !afterUse24.cls.includes('is-season') && afterUse24.flags24 === 0 && afterUse24.title.includes('推荐游玩：12–2 月 · 冬季') && afterUse24.text.includes('次数已用完'), JSON.stringify({ h: afterUse24.highlighted, title: afterUse24.title, r: afterUse24.text.replace(/\n/g, ' | ').slice(0, 200) }));
 await pp.locator('.spine-nav [data-nav="map"]').click();
 await pWaitMap(8);
 pm = await pMapAudit();
@@ -1888,6 +1916,8 @@ const mSearch = await mp.evaluate(() => {
   return { pl: pl, pr: pr, svgRight: Math.round(vr.right), textLeft: Math.round(sr.left + pl), kbdLeft: Math.round(kr.left), textRight: Math.round(sr.right - pr), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
 });
 check('移动端权益搜索框：放大镜与 / 提示不压文字且无横向溢出', mSearch.pl >= 44 && mSearch.pr >= 56 && mSearch.svgRight <= mSearch.textLeft - 8 && mSearch.kbdLeft >= mSearch.textRight + 8 && mSearch.sw <= mSearch.cw + 1, JSON.stringify(mSearch));
+const mBenefitLayout = await mp.evaluate(() => { const row = document.querySelector('.ledger-row[data-id="1"]'); const head = document.querySelector('.ledger-head'); const sc = row.querySelector('.lr-season-col'); const dist = row.querySelector('.lr-distance'); const extra = row.querySelector('.lr-extra'); return { headHidden: !head || getComputedStyle(head).display === 'none', scVisible: !!sc && sc.getBoundingClientRect().width > 0, scText: sc ? sc.innerText.trim() : '', distText: dist ? dist.textContent.trim() : '', distWidth: dist ? Math.round(dist.getBoundingClientRect().width) : 0, extraVisible: !!extra && extra.getBoundingClientRect().width > 0, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; });
+check('移动端权益卡片：表头隐藏，仍展示季节列、距离列与次级行且不溢出', mBenefitLayout.headHidden && mBenefitLayout.scVisible && mBenefitLayout.scText.length > 0 && mBenefitLayout.distText === '未设家' && mBenefitLayout.distWidth > 0 && mBenefitLayout.extraVisible && mBenefitLayout.sw <= mBenefitLayout.cw + 1, JSON.stringify(mBenefitLayout));
 await mNoOverflow('移动端权益清单');
 await mShot('mobile-benefits.png');
 
@@ -1960,10 +1990,10 @@ xp.on('pageerror', e => xErrors.push(`[pageerror] ${e.message}`));
 await xp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
 await xp.waitForSelector('.ledger-row');
 const xLedger = await xp.evaluate(() => {
-  const doc = document.documentElement; const row = document.querySelector('.ledger-row'); const rule = row.querySelector('.lr-rule');
-  return { sw: doc.scrollWidth, cw: doc.clientWidth, rowSW: row.scrollWidth, rowCW: row.clientWidth, ruleText: rule ? rule.textContent : '', ruleSW: rule ? rule.scrollWidth : 0, ruleCW: rule ? rule.clientWidth : 0 };
+  const doc = document.documentElement; const row = document.querySelector('.ledger-row'); const rule = row.querySelector('.lr-rule'); const sc = row.querySelector('.lr-season-col'); const dist = row.querySelector('.lr-distance'); const head = document.querySelector('.ledger-head');
+  return { sw: doc.scrollWidth, cw: doc.clientWidth, rowSW: row.scrollWidth, rowCW: row.clientWidth, ruleText: rule ? rule.textContent : '', ruleSW: rule ? rule.scrollWidth : 0, ruleCW: rule ? rule.clientWidth : 0, seasonW: sc ? Math.round(sc.getBoundingClientRect().width) : 0, distText: dist ? dist.textContent.trim() : '', headHidden: !head || getComputedStyle(head).display === 'none' };
 });
-check('320px 权益清单无横向溢出且使用规则完整显示', xLedger.sw <= xLedger.cw + 1 && xLedger.rowSW <= xLedger.rowCW + 1 && xLedger.ruleSW <= xLedger.ruleCW + 1 && xLedger.ruleText === '使用规则：法定节假日不可用', JSON.stringify(xLedger));
+check('320px 权益清单无横向溢出且使用规则完整显示，季节列/距离列可见、表头隐藏', xLedger.sw <= xLedger.cw + 1 && xLedger.rowSW <= xLedger.rowCW + 1 && xLedger.ruleSW <= xLedger.ruleCW + 1 && xLedger.ruleText === '使用规则：法定节假日不可用' && xLedger.seasonW > 0 && xLedger.distText === '未设家' && xLedger.headHidden, JSON.stringify(xLedger));
 const xSearch = await xp.evaluate(() => {
   const s = document.querySelector('#benefit-search'); const svg = document.querySelector('.search-box > svg'); const kbd = document.querySelector('.search-box kbd');
   const cs = getComputedStyle(s); const sr = s.getBoundingClientRect(); const vr = svg.getBoundingClientRect(); const kr = kbd.getBoundingClientRect();
