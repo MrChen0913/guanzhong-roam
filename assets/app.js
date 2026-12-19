@@ -1143,11 +1143,11 @@
         ledgerTd('权益类型', ledgerTypeTag(a), 'lt-type') +
         ledgerTd('价格', priceHTML, 'lt-price') +
         ledgerTd('次数/进度', timesHTML, 'lt-times') +
-        ledgerTd('适宜月份', monthHTML, '', '推荐游玩：' + month.text) +
+        ledgerTd('适宜月份', monthHTML, 'lt-months', '推荐游玩：' + month.text) +
         ledgerTd('距离', esc(dist.text), distCls, dist.kind === 'ok' ? '距家直线距离' : '') +
         ledgerTd('城市·区县', esc(placeText), 'lt-place') +
         ledgerTd('等级·类别', esc(gradeCatText), 'lt-grade-cat') +
-        ledgerTd('预约', esc(reservedText(a))) +
+        ledgerTd('预约', esc(reservedText(a)), 'lt-bookable') +
         ledgerTd('规则/提示', esc(ruleNoteText || '—'), 'lt-rule-note') +
         ledgerTd('详情', '<button class="ledger-detail-btn" type="button" data-action="open-attraction" data-id="' + a.id + '" aria-label="' + esc(detailLabel) + '" title="' + esc(detailLabel) + '">' + icon('arrow') + '</button>', 'lt-detail') +
       '</tr>'
@@ -1202,13 +1202,16 @@
     var html =
       '<div class="filter-bar" data-result-count="' + filtered.length + '">' +
         '<div class="filter-summary">' +
-          '<span>筛出 <strong>' + filtered.length + '</strong> 项</span>' +
-          '<span class="sep" aria-hidden="true">·</span>' +
-          '<span class="filter-breakdown">年卡 ' + cardCount + ' · 免费景点 ' + freeOpenCount + ' · 付费景点 ' + paidCount + '</span>' +
-          '<span class="sep" aria-hidden="true">·</span>' +
-          '<span>其中待用免费价值 <strong>¥' + money(waitingFree) + '</strong></span>' +
-          '<span class="sep" aria-hidden="true">·</span>' +
-          '<span class="filter-count">年卡已记录 ' + stats.totalVisits + ' 次</span>' +
+          '<div class="filter-summary-main">' +
+            '<span>筛出 <strong>' + filtered.length + '</strong> 项</span>' +
+            '<span class="sep" aria-hidden="true">·</span>' +
+            '<span class="filter-breakdown">年卡 ' + cardCount + ' · 免费景点 ' + freeOpenCount + ' · 付费景点 ' + paidCount + '</span>' +
+          '</div>' +
+          '<div class="filter-summary-sub">' +
+            '<span>其中待用免费价值 <strong>¥' + money(waitingFree) + '</strong></span>' +
+            '<span class="sep" aria-hidden="true">·</span>' +
+            '<span class="filter-count">年卡已记录 ' + stats.totalVisits + ' 次</span>' +
+          '</div>' +
         '</div>' +
         '<div class="filter-bar-actions">' +
           viewSwitchHTML +
@@ -1303,7 +1306,7 @@
         '<header class="page-head">' +
           '<div class="page-head-copy">' +
             '<h1 class="page-title"><span class="title-seal" aria-hidden="true">册</span>权益清单</h1>' +
-            '<p class="page-lead">' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处免费开放景点与 ' + PAID_SPOTS.length + ' 处付费参考景点按最新签约资源整理成一本台账：每项标出适宜月份、可用次数与使用规则，补贴票另标卡内价与差价；免费/付费景点为非年卡参考，可记录到访与加入行程，不计入年卡总账。点任意一行，记入园或到访、写备注、加进行程。</p>' +
+            '<p class="page-lead">' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处免费开放景点与 ' + PAID_SPOTS.length + ' 处付费参考景点，按最新签约资源整理成一本台账；点任意一行，记入园或到访、写备注、加进行程。免费/付费景点为非年卡参考，不计入年卡总账，完整口径见页尾。</p>' +
           '</div>' +
           '<div class="page-head-aside">' +
             '<button class="btn btn--ghost" type="button" data-action="new-plan">' + icon('plus') + '规划行程</button>' +

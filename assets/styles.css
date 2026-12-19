@@ -2112,25 +2112,61 @@ input[type='date'] {
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
-  padding-top: 2px;
+  margin: 0 0 12px;
+  padding: 10px 12px 10px 14px;
   font-size: 13px;
   color: var(--ink-soft);
+  background: rgba(251, 246, 234, 0.72);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--cinnabar);
+  border-radius: 2px;
 }
 
 .filter-summary {
   display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.filter-summary-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.filter-summary-main > span:first-child {
+  white-space: nowrap;
+}
+
+.filter-summary-main strong {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 19px;
+  color: var(--cinnabar-deep);
+  line-height: 1.2;
+}
+
+.filter-summary-sub {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 2px 8px;
+  font-size: 11.5px;
+  color: var(--ink-faint);
   line-height: 1.6;
 }
 
-.filter-summary strong {
-  font-family: var(--font-title);
-  font-weight: 400;
-  font-size: 18px;
-  color: var(--cinnabar-deep);
-  line-height: 1.2;
+.filter-summary-sub strong {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--ink-soft);
 }
 
 .filter-summary .sep {
@@ -2512,6 +2548,7 @@ input[type='date'] {
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
   background-color: var(--paper-light, #FCF8EE);
+  border-right: 1px solid var(--line);
 }
 
 .ledger-table thead .lt-id {
@@ -2522,6 +2559,10 @@ input[type='date'] {
 .ledger-row {
   cursor: pointer;
   transition: background-color 0.16s;
+}
+
+.ledger-table tbody tr.ledger-row:nth-child(even) {
+  background-color: rgba(250, 244, 230, 0.56);
 }
 
 .ledger-row:focus-visible {
@@ -2590,7 +2631,19 @@ input[type='date'] {
   min-width: 132px;
 }
 
+.ledger-table td.lt-place,
+.ledger-table td.lt-grade-cat,
+.ledger-table td.lt-bookable {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.ledger-table td.lt-rule-note {
+  color: var(--ink-soft);
+}
+
 .lt-price-main {
+  font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }

@@ -680,6 +680,17 @@ const dSearch = await page.evaluate(() => {
 });
 check('桌面权益搜索框：放大镜与 / 提示不压文字，左右内边距充足', dSearch.pl >= 48 && dSearch.pr >= 64 && dSearch.svgRight <= dSearch.textLeft - 8 && dSearch.kbdLeft >= dSearch.textRight + 8, JSON.stringify(dSearch));
 check('桌面筛选切换按钮隐藏且筛选面板可见', (await page.locator('#benefit-filter-toggle').isHidden()) && (await page.locator('#benefit-filter-panel').isVisible()));
+const ledgerClasses = await page.evaluate(() => {
+  const row = document.querySelector('.ledger-row');
+  return { tds: row.querySelectorAll('td').length, cls: [...row.children].map(el => el.className) };
+});
+const ledgerClassTokens = ledgerClasses.cls.join(' ').split(/\s+/);
+check('明细表 12 个单元格各有稳定类名（编号 + 11 列）', ledgerClasses.tds === 11 && ['lt-name', 'lt-type', 'lt-price', 'lt-times', 'lt-months', 'lt-distance', 'lt-place', 'lt-grade-cat', 'lt-bookable', 'lt-rule-note', 'lt-detail'].every(c => ledgerClassTokens.includes(c)), JSON.stringify(ledgerClasses));
+const toolbarTier = await page.evaluate(() => {
+  const bar = document.querySelector('.filter-bar');
+  return { summaryMain: bar.querySelector('.filter-summary-main')?.innerText || '', summarySub: bar.querySelector('.filter-summary-sub')?.innerText || '' };
+});
+check('结果工具条摘要分主/次两层且文案保持', toolbarTier.summaryMain.includes('筛出 124 项') && toolbarTier.summaryMain.includes('年卡 100') && toolbarTier.summarySub.includes('待用免费价值') && toolbarTier.summarySub.includes('年卡已记录 0 次'), JSON.stringify(toolbarTier));
 const liveAudit = await page.evaluate(() => ({
   resultsLive: document.querySelector('#benefit-results').getAttribute('aria-live'),
   announcerRole: document.querySelector('#benefit-announcer')?.getAttribute('role') || '',
