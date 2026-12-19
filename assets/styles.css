@@ -2352,12 +2352,6 @@ input[type='date'] {
   border-style: dotted;
 }
 
-.mx-chip-tag--paid {
-  color: #233D6B;
-  background: linear-gradient(180deg, #EAF0FA, #D8E3F3);
-  border-color: rgba(47, 79, 140, 0.35);
-}
-
 .mx-chip.is-exhausted {
   color: var(--ink-faint);
   background: rgba(244, 241, 234, 0.75);
@@ -2379,6 +2373,12 @@ input[type='date'] {
   background: linear-gradient(180deg, #F6E3B6, #EFD28F);
   border: 1px solid rgba(122, 83, 18, 0.38);
   border-radius: 2px;
+}
+
+.mx-chip-tag--paid {
+  color: #233D6B;
+  background: linear-gradient(180deg, #EAF0FA, #D8E3F3);
+  border-color: rgba(47, 79, 140, 0.35);
 }
 
 .mx-chip-mark {
@@ -6526,13 +6526,6 @@ body.is-map-route .site-foot {
   box-shadow: 0 0 0 2px var(--gold), 0 0 0 4px rgba(216, 163, 62, 0.25);
 }
 
-.map-legend-pin--paid {
-  color: #FFF7EA;
-  background: var(--indigo);
-  border-color: #FFF7EA;
-  box-shadow: 0 0 0 1px var(--indigo);
-}
-
 .map-legend-pin {
   display: inline-grid;
   place-items: center;
@@ -6548,6 +6541,15 @@ body.is-map-route .site-foot {
   border: 2px dashed #FFF7EA;
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--teal);
+}
+
+.map-legend-pin--paid {
+  color: #FFF7EA;
+  background: var(--indigo);
+  border-style: double;
+  border-width: 3px;
+  border-color: #FFF7EA;
+  box-shadow: 0 0 0 1px var(--indigo);
 }
 
 /* ————— 地图标记 ————— */

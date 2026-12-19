@@ -307,6 +307,6 @@ git commit -m "docs: 更新月份、付费景点、明细表与地图图标说�
 
 ## 实现与验证记录（2026-12-19）
 
-- Task 1 `2cae72c` 完成（dataset PASS、core 57 项 PASS、node --check 0）；Task 2 `ee9fb44` 完成（e2e 492 项 PASS）；Task 3 `82a1136` 完成（e2e 493 项 PASS）；Task 4 文档/截图/最终验证与审查。
-- 最终验证：`node tests/dataset.test.js` PASS；`node tests/core.test.js` PASS 57 项；`node --check` 全 0；`node tests/e2e.mjs` TOTAL 493 FAILED 0；真实高德冒烟 LIVE SUMMARY: PASS 14 FAIL 0。
+- Task 1 `2cae72c` 完成（dataset PASS、core 57 项 PASS、node --check 0）；Task 2 `ee9fb44` 完成（e2e 492 项 PASS）；Task 3 `82a1136` 完成（e2e 499 项 PASS）；Task 4 文档/截图/最终验证与审查。
+- 最终验证：`node tests/dataset.test.js` PASS；`node tests/core.test.js` PASS 57 项；`node --check` 全 0；`node tests/e2e.mjs` TOTAL 499 FAILED 0；真实高德冒烟 LIVE SUMMARY: PASS 14 FAIL 0。
 - 移动端预览卡底部为避让 36px 图标按钮由 124px 调整为 136px（属布局实现细节，不改变任务目标）。

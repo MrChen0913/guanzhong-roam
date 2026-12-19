@@ -154,9 +154,9 @@
 
 - 分支 `feat/months-paid-icons` 上按计划 4 个任务完成并提交：
   1. `2cae72c feat(data): 改为适宜月份并新增付费参考景点编号 301–312`（`assets/data.js` 移除全部 `bestSeason` 并修订 6 项 `bestMonths`，免费景点 id 201–212、新增 `paidSpots` 12 项 301–312；`assets/coords.js` 124 项坐标；`assets/core.js` 新增 `isPaidSpot` / `isReferenceSpot` / `monthStateOf`（保留 `seasonStateOf` 别名）/ `remapReferenceIds` 与参考景点统计隔离；`sw.js` 升 `v12`；dataset/core 测试）。
-  2. `ee9fb44 feat(benefits): 明细表格化、月份二维表与付费参考景点`（权益 22 列语义明细表 + 手机逐属性卡片、月份条件分组二维表与排序、免费/付费参考景点在清单/详情/行程/地图/筛选的完整口径、旧免费编号 101–112 → 201–212 启动与导入迁移；e2e 492 项通过）。
-  3. `82a1136 feat(map): 右下角工具按钮改为纯图标`（`index.html` 新增 `i-legend`；图例 / 家 / 我的位置三按钮改为 38px（手机 36px）纯图标按钮，`aria-label`/`title` 随状态更新；删除按钮文字与 `.map-legend-toggle::after`；手机预览卡底部改 `bottom: 136px` 以避让 36px 图标 dock；e2e 493 项通过）。
+  2. `ee9fb44 feat(benefits): 明细表格化、月份二维表与付费参考景点`（权益 22 列语义明细表 + 手机逐属性卡片、月份条件分组二维表与排序、免费/付费参考景点在清单/详情/行程/地图/筛选的完整口径、旧免费编号 101–112 → 201–212 启动与导入迁移；e2e 492 项通过（最终含审查修复 499 项））。
+  3. `82a1136 feat(map): 右下角工具按钮改为纯图标`（`index.html` 新增 `i-legend`；图例 / 家 / 我的位置三按钮改为 38px（手机 36px）纯图标按钮，`aria-label`/`title` 随状态更新；删除按钮文字与 `.map-legend-toggle::after`；手机预览卡底部改 `bottom: 136px` 以避让 36px 图标 dock；e2e 499 项通过）。
   4. 文档、README、设计与计划归档、截图更新与最终验证（本文件与提交记录）。
-- 自动化测试：`node tests/dataset.test.js` PASS（100 项年卡 + 12 免费 + 12 付费参考，124 项坐标，SW v12）；`node tests/core.test.js` PASS **57 项**；全部修改 JS `node --check` 退出码 0；`node tests/e2e.mjs` **493 项检查全部通过（失败 0）**。
+- 自动化测试：`node tests/dataset.test.js` PASS（100 项年卡 + 12 免费 + 12 付费参考，124 项坐标，SW v12）；`node tests/core.test.js` PASS **57 项**；全部修改 JS `node --check` 退出码 0；`node tests/e2e.mjs` **499 项检查全部通过（失败 0）**。
 - 真实高德联网冒烟（本机真实凭据，不读取/输出凭据内容）：桌面 1440×1000 与手机 390×844 真实地图就绪，124 图钉（12 免费 + 12 付费）、41 本月高亮、底图 canvas、纯图标 dock（38/36px，图例 7 行）、家菜单 3 项、西安筛选 48、付费 301 预览卡（付费景点参考 / ¥120 / 非年卡权益不计入 / 参考提示）、圣天湖本月推荐卡、行程地图 3 站，0 console.error / pageerror / 本地请求失败；**LIVE SUMMARY: PASS 14 FAIL 0**。重拍 `desktop-map.png`、`desktop-map-trips.png`、`mobile-map.png`、`mobile-map-card.png` 及权益/二维表截图。
 - 独立审查（final whole-branch review）：见提交后的最终审查记录；如发现 Critical / Important 将在同一修复轮处理并复跑全套测试。

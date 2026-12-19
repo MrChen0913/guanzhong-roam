@@ -4758,6 +4758,12 @@
         if (e.key === 'Tab') trapTab(e, sheetDialog);
         return;
       }
+      var ledgerRow = e.target && e.target.closest ? e.target.closest('.ledger-row') : null;
+      if (ledgerRow && e.target === ledgerRow && (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar')) {
+        e.preventDefault();
+        openAttraction(Number(ledgerRow.getAttribute('data-id')));
+        return;
+      }
       if (e.key === 'Enter' && e.target && e.target.id === 'map-search') {
         if (ui.currentRoute !== 'map' || !mapCtl.mounted || mapCtl.status !== 'ready') return;
         var mapRes = Core.selectMapAttractions(ALL_SPOTS, state.visits, ui.mapView);
