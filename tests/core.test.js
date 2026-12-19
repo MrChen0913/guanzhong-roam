@@ -1017,4 +1017,21 @@ test('免费景点：validateImport 允许不限次到访与加入行程，仍�
   assert.deepStrictEqual(legacyRes.state.plans[0].stops, [3]);
 });
 
+test('距离分档：7 个固定档位边界与非法输入', () => {
+  assert.deepStrictEqual(core.DISTANCE_BANDS, ['≤5 km', '5–10 km', '10–20 km', '20–50 km', '50–100 km', '100–200 km', '>200 km']);
+  assert.strictEqual(core.distanceBand(0), '≤5 km');
+  assert.strictEqual(core.distanceBand(5), '≤5 km');
+  assert.strictEqual(core.distanceBand(5.01), '5–10 km');
+  assert.strictEqual(core.distanceBand(10), '5–10 km');
+  assert.strictEqual(core.distanceBand(20), '10–20 km');
+  assert.strictEqual(core.distanceBand(50), '20–50 km');
+  assert.strictEqual(core.distanceBand(100), '50–100 km');
+  assert.strictEqual(core.distanceBand(200), '100–200 km');
+  assert.strictEqual(core.distanceBand(200.1), '>200 km');
+  assert.strictEqual(core.distanceBand(-1), '');
+  assert.strictEqual(core.distanceBand(NaN), '');
+  assert.strictEqual(core.distanceBand(Infinity), '');
+  assert.strictEqual(core.distanceBand('5'), '');
+});
+
 console.log(`core.test.js: PASS — ${passed} 项测试全部通过`);

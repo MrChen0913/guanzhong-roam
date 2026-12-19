@@ -414,6 +414,19 @@
     return String(Math.round(km)) + sep + 'km';
   }
 
+  var DISTANCE_BANDS = ['≤5 km', '5–10 km', '10–20 km', '20–50 km', '50–100 km', '100–200 km', '>200 km'];
+
+  function distanceBand(km) {
+    if (typeof km !== 'number' || !isFinite(km) || km < 0) return '';
+    if (km <= 5) return DISTANCE_BANDS[0];
+    if (km <= 10) return DISTANCE_BANDS[1];
+    if (km <= 20) return DISTANCE_BANDS[2];
+    if (km <= 50) return DISTANCE_BANDS[3];
+    if (km <= 100) return DISTANCE_BANDS[4];
+    if (km <= 200) return DISTANCE_BANDS[5];
+    return DISTANCE_BANDS[6];
+  }
+
   function regionOf(attraction) {
     if (!attraction || typeof attraction !== 'object' || Array.isArray(attraction)) return 'outside';
     if (attraction.city === '西安') return 'xian';
@@ -901,6 +914,8 @@
     sanitizeStoredLocations: sanitizeStoredLocations,
     distanceKm: distanceKm,
     formatDistance: formatDistance,
+    DISTANCE_BANDS: DISTANCE_BANDS,
+    distanceBand: distanceBand,
     SHAANXI_CITIES: SHAANXI_CITIES,
     regionOf: regionOf,
     gradeKey: gradeKey,
