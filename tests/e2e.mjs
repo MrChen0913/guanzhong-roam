@@ -1003,7 +1003,15 @@ await page.waitForSelector('#sheet[open] #log-visit-form');
 check('景点详情弹层标题', (await page.locator('#sheet-title').textContent()) === '西安秦岭野生动物园');
 check('详情初始「还剩 1 次」', (await page.locator('#usage-heading').textContent()) === '还剩 1 次');
 check('详情展示门市价 ¥80 与免费权益', (await page.locator('.detail-banner').innerText()).includes('¥80') && (await page.locator('.detail-banner').innerText()).includes('免费'));
-check('详情展示限次、使用规则与须知口径', (await page.locator('.detail-facts').innerText()).includes('免费 · 限 1 次') && (await page.locator('.detail-rule').innerText()).includes('使用规则') && (await page.locator('.detail-rule').innerText()).includes('法定节假日不可用') && (await page.locator('.detail-note').innerText()).includes('本卡权益限 1 次') && (await page.locator('.detail-note').innerText()).includes('使用规则：法定节假日不可用'));
+check('详情展示限次与使用规则', (await page.locator('.detail-facts').innerText()).includes('免费 · 限 1 次') && (await page.locator('.detail-rule').innerText()).includes('使用规则') && (await page.locator('.detail-rule').innerText()).includes('法定节假日不可用'));
+const noticeClosed = await page.evaluate(() => { const el = document.querySelector('.detail-note'); const p = el?.querySelector('p'); return { exists: !!el, open: el?.hasAttribute('open') || false, bodyVisible: p ? (p.checkVisibility ? p.checkVisibility() : p.getClientRects().length > 0) : false }; });
+check('行前须知默认收起', noticeClosed.exists && noticeClosed.open === false && noticeClosed.bodyVisible === false, JSON.stringify(noticeClosed));
+const planAddClosed = await page.evaluate(() => { const el = document.querySelector('.plan-add'); const f = document.querySelector('#new-plan-add-form'); return { exists: !!el, open: el?.hasAttribute('open') || false, formVisible: f ? (f.checkVisibility ? f.checkVisibility() : f.getClientRects().length > 0) : false }; });
+check('加入行程默认收起，展开前不显示表单', planAddClosed.exists && planAddClosed.open === false && planAddClosed.formVisible === false, JSON.stringify(planAddClosed));
+await page.locator('.detail-note summary').click(); await settle();
+check('展开行前须知后显示预约、次数与规则口径', (await page.locator('.detail-note').innerText()).includes('本卡权益限 1 次') && (await page.locator('.detail-note').innerText()).includes('使用规则：法定节假日不可用') && (await page.locator('.detail-note').innerText()).includes('官方小程序'));
+await page.locator('.plan-add summary').click(); await settle();
+check('展开加入行程后显示原有表单', (await page.locator('.plan-add').getAttribute('open')) !== null && (await page.locator('#new-plan-add-form').isVisible()));
 const detailSeason5 = await page.locator('.detail-fact--season').innerText();
 check('详情基础信息展示推荐游玩月份（非本月无徽标、无季节文案）', detailSeason5.includes('推荐游玩') && detailSeason5.includes('4–5、9–10 月') && !detailSeason5.includes('春秋两季') && (await page.locator('.detail-fact--season.is-season').count()) === 0 && (await page.locator('.detail-fact--season .season-flag').count()) === 0, detailSeason5.replace(/\n/g, ' | '));
 const fullInfo5 = await page.evaluate(() => {
@@ -1011,16 +1019,23 @@ const fullInfo5 = await page.evaluate(() => {
   const dts = sec ? [...sec.querySelectorAll('dt')].map(d => d.textContent.trim()) : [];
   const pairs = {};
   if (sec) [...sec.querySelectorAll('dt')].forEach(dt => { const dd = dt.nextElementSibling; pairs[dt.textContent.trim()] = dd ? dd.textContent.trim() : ''; });
-  return { exists: !!sec, labels: dts, pairs };
+  const wideLabels = sec ? [...sec.querySelectorAll('.detail-info-grid > div.is-wide dt')].map(d => d.textContent.trim()) : [];
+  const grid = sec ? sec.querySelector('.detail-info-grid') : null;
+  const firstWide = sec ? sec.querySelector('.detail-info-grid > div.is-wide') : null;
+  return { exists: !!sec, labels: dts, pairs, wideLabels, wideCount: sec ? sec.querySelectorAll('.detail-info-grid > div.is-wide').length : 0, gridW: grid ? grid.getBoundingClientRect().width : 0, wideW: firstWide ? firstWide.getBoundingClientRect().width : 0 };
 });
 const expectedFullLabels = ['编号', '名称', '简称', '权益类型', '城市', '区县', '等级', '类别', '参考门票', '卡内价', '单次省', '限次', '适宜月份', '预约', '规则/提示', '标签', '别名', '简介'];
 check('景点详情展示完整资料 18 项（编号、简称、别名、类型等全部字段）', fullInfo5.exists && JSON.stringify(fullInfo5.labels) === JSON.stringify(expectedFullLabels) && fullInfo5.pairs['编号'] === '5' && fullInfo5.pairs['名称'] === '西安秦岭野生动物园' && fullInfo5.pairs['简称'] === '秦岭野生动物园' && fullInfo5.pairs['权益类型'] === '免费权益' && fullInfo5.pairs['城市'] === '西安' && fullInfo5.pairs['区县'] === '长安区' && fullInfo5.pairs['等级'] === '4A' && fullInfo5.pairs['类别'] === '亲子乐园' && fullInfo5.pairs['参考门票'] === '¥80' && fullInfo5.pairs['卡内价'] === '免费' && fullInfo5.pairs['单次省'] === '¥80' && fullInfo5.pairs['限次'] === '限 1 次' && fullInfo5.pairs['适宜月份'] === '4–5、9–10 月' && fullInfo5.pairs['预约'] === '需提前 1 天预约' && fullInfo5.pairs['规则/提示'] === '法定节假日不可用' && fullInfo5.pairs['标签'] === '动物 · 亲子 · 车行区' && fullInfo5.pairs['别名'] === '野生动物园' && fullInfo5.pairs['简介'].includes('秦岭脚下'), JSON.stringify(fullInfo5));
+check('完整资料长字段跨两列排版（名称/规则提示/标签/别名/简介）', JSON.stringify(fullInfo5.wideLabels) === JSON.stringify(['名称', '规则/提示', '标签', '别名', '简介']) && fullInfo5.wideCount === 5 && fullInfo5.wideW > fullInfo5.gridW * 0.9, JSON.stringify({ wideLabels: fullInfo5.wideLabels, wideCount: fullInfo5.wideCount, gridW: fullInfo5.gridW, wideW: fullInfo5.wideW }));
 await page.fill('#log-visit-note', XSS_NOTE); await settle();
 check('备注字数计数更新', (await page.locator('#log-note-count').textContent()) === `${XSS_NOTE.length}/60`);
+await page.evaluate(() => { const b = document.querySelector('.sheet-body'); if (b) b.scrollTop = 0; }); await settle(120);
 await shot('desktop-detail.png', { fullPage: false });
 await page.locator('#log-visit-form button[type="submit"]').click();
 await page.waitForFunction(() => document.querySelector('#usage-heading')?.textContent === '已用完');
 check('打卡后变为「已用完」', (await page.locator('#usage-heading').textContent()) === '已用完');
+const foldPersist = await page.evaluate(() => ({ planOpen: document.querySelector('.plan-add')?.hasAttribute('open') || false, noticeOpen: document.querySelector('.detail-note')?.hasAttribute('open') || false, planFormVisible: !!document.querySelector('#new-plan-add-form') && document.querySelector('#new-plan-add-form').getBoundingClientRect().height > 0 }));
+check('打卡重渲染后已展开的折叠区保持展开', foldPersist.planOpen && foldPersist.noticeOpen && foldPersist.planFormVisible, JSON.stringify(foldPersist));
 check('用尽后隐藏打卡表单并提示不能继续', (await page.locator('#log-visit-form').count()) === 0 && (await page.locator('.sheet-body').innerText()).includes('不能继续打卡'));
 const st1 = await page.evaluate(() => RoamApp.state);
 check('状态记录 1 条入园记录', st1.visits.length === 1 && st1.visits[0].attractionId === 5 && st1.visits[0].date === today);
@@ -1173,6 +1188,12 @@ check('编辑保存后卡片高亮并聚焦', (await page.locator('.plan-card.is
 
 // —— 详情：加入已有行程 / 新建行程并加入 ——
 await page.evaluate(() => RoamApp.openAttraction(7));
+await page.waitForSelector('#sheet[open] .plan-add');
+const planFold7 = await page.evaluate(() => { const el = document.querySelector('.plan-add'); const f = document.querySelector('#add-to-plan-form'); return { open: el?.hasAttribute('open') || false, formVisible: f ? (f.checkVisibility ? f.checkVisibility() : f.getClientRects().length > 0) : false, summary: el?.querySelector('summary')?.innerText || '' }; });
+check('新开景点详情的加入行程默认收起', planFold7.open === false && planFold7.formVisible === false && planFold7.summary.includes('加入行程'), JSON.stringify(planFold7));
+await page.locator('.plan-add summary').focus();
+check('加入行程摘要可用键盘聚焦', (await page.evaluate(() => document.activeElement?.tagName)) === 'SUMMARY');
+await page.keyboard.press('Enter'); await settle();
 await page.waitForSelector('#sheet[open] #add-to-plan-form');
 check('未用完景点详情显示打卡表单与加入行程', (await page.locator('#log-visit-form').count()) === 1 && (await page.locator('#add-to-plan-form').count()) === 1);
 const planOptions = await page.locator('#plan-add-existing option').allInnerTexts();
@@ -1180,6 +1201,7 @@ check('加入已有行程下拉含当前未来行程', planOptions.length === 1 
 await page.locator('#add-to-plan-form button[type="submit"]').click();
 await page.waitForFunction(() => RoamApp.state.plans[0].stops.length === 4);
 check('已把太平国家森林公园加入已有行程', JSON.stringify(await page.evaluate(() => RoamApp.state.plans[0].stops)) === '[76,74,11,7]');
+check('加入行程重渲染后折叠区仍展开', (await page.locator('.plan-add').getAttribute('open')) !== null && (await page.locator('#add-to-plan-form').isVisible()));
 // 同一景点再次加入应拒绝
 await page.locator('#add-to-plan-form button[type="submit"]').click(); await settle(120);
 check('重复加入同一景点被拒绝（仍 4 处）', (await page.evaluate(() => RoamApp.state.plans[0].stops.length)) === 4);
@@ -2371,6 +2393,10 @@ check('移动端详情弹层贴合视口且内容不横向溢出', sheetBox.dial
 const mSheetGeo = await mp.evaluate(() => { const r = document.querySelector('#sheet .sheet-inner').getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, vw: innerWidth, vh: innerHeight }; });
 check('移动端详情为贴底抽屉（底边贴视口底部、左右贴边）', Math.abs(mSheetGeo.bottom - mSheetGeo.vh) <= 1 && Math.abs(mSheetGeo.left) <= 1 && Math.abs(mSheetGeo.right - mSheetGeo.vw) <= 1, JSON.stringify(mSheetGeo));
 check('移动端弹层主按钮触控高度 ≥ 44px', sheetBox.btnH >= 44, JSON.stringify(sheetBox));
+const mFacts = await mp.evaluate(() => { const facts = document.querySelector('.detail-facts'); const items = [...facts.querySelectorAll('.detail-fact')].map(f => { const r = f.getBoundingClientRect(); return { top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width), text: f.innerText }; }); return { cols: getComputedStyle(facts).gridTemplateColumns.split(' ').length, items, factsH: Math.round(facts.getBoundingClientRect().height) }; });
+check('移动端详情四项概况改为 2×2 紧凑格', mFacts.cols === 2 && mFacts.items.length === 4 && Math.abs(mFacts.items[0].top - mFacts.items[1].top) <= 1 && Math.abs(mFacts.items[2].top - mFacts.items[3].top) <= 1 && mFacts.items[2].top > mFacts.items[0].top && mFacts.factsH <= 240, JSON.stringify(mFacts));
+const mFold = await mp.evaluate(() => { const pa = document.querySelector('.plan-add'); const nt = document.querySelector('.detail-note'); const f = document.querySelector('#new-plan-add-form'); const p = nt?.querySelector('p'); return { planOpen: pa?.hasAttribute('open') || false, planFormVisible: f ? (f.checkVisibility ? f.checkVisibility() : f.getClientRects().length > 0) : false, noticeOpen: nt?.hasAttribute('open') || false, noticeBodyVisible: p ? (p.checkVisibility ? p.checkVisibility() : p.getClientRects().length > 0) : true }; });
+check('移动端详情：加入行程与行前须知默认收起', mFold.planOpen === false && mFold.planFormVisible === false && mFold.noticeOpen === false && mFold.noticeBodyVisible === false, JSON.stringify(mFold));
 await mShot('mobile-detail.png', false);
 // 移动端快捷打卡一次（验证触控路径）
 await mp.locator('#log-visit-form button[type="submit"]').click();
@@ -2729,6 +2755,7 @@ const subsidyRow = await sp.locator('.ledger-row', { hasText: '武当山风景�
 check('补贴票清单行展示「补贴票」「限 1 次」与使用规则', subsidyRow.includes('补贴票') && subsidyRow.includes('限 1 次') && subsidyRow.includes('法定节假日不可用'), subsidyRow.replace(/\n/g, ' | '));
 await sp.locator('.ledger-row', { hasText: '武当山风景区（新）' }).click();
 await sp.waitForSelector('#sheet[open] #log-visit-form');
+await sp.locator('.detail-note summary').click(); await sp.waitForTimeout(120);
 check('补贴票详情展示限次、使用规则与须知', (await sp.locator('.detail-facts').innerText()).includes('补贴票 · 限 1 次') && (await sp.locator('.detail-rule').innerText()).includes('法定节假日不可用') && (await sp.locator('.detail-note').innerText()).includes('补贴票每次入园按卡内价 ¥120 补差') && (await sp.locator('#usage-heading').textContent()) === '还剩 1 次');
 await sp.locator('#log-visit-form button[type="submit"]').click();
 await sp.waitForFunction(() => document.querySelector('#usage-heading')?.textContent === '已用完');
@@ -2814,6 +2841,12 @@ const freeDetail = await fsp.evaluate(() => ({
 }));
 check('免费景点详情：显示免费开放/不计入/已到访，不显示卡内价与单次省下，本月徽标不含剩余次数', freeDetail.title === '陕西历史博物馆' && freeDetail.banner.includes('免费') && freeDetail.banner.includes('不计入') && freeDetail.banner.includes('已到访') && !freeDetail.banner.includes('¥') && freeDetail.facts.includes('免费开放') && freeDetail.rule.includes('开放提示') && freeDetail.rule.includes('周一闭馆') && freeDetail.usage.includes('到访记录') && !freeDetail.usage.includes('还剩') && freeDetail.submitText.includes('记一次到访') && freeDetail.seasonFlag === '本月推荐', JSON.stringify(freeDetail));
 check('免费景点详情完整资料 18 项（不适用项显示 —，别名完整）', Object.keys(freeDetail.fullPairs).length === 18 && freeDetail.fullPairs['编号'] === '201' && freeDetail.fullPairs['简称'] === '陕西历史博物馆' && freeDetail.fullPairs['权益类型'] === '免费开放景点' && freeDetail.fullPairs['参考门票'] === '免费' && freeDetail.fullPairs['卡内价'] === '—' && freeDetail.fullPairs['单次省'] === '—' && freeDetail.fullPairs['限次'] === '不限' && freeDetail.fullPairs['规则/提示'].includes('周一闭馆') && freeDetail.fullPairs['别名'] === '陕历博、陕西历史博物馆', JSON.stringify(freeDetail.fullPairs));
+const freeNoticeClosed = await fsp.evaluate(() => { const el = document.querySelector('.detail-note'); const p = el?.querySelector('p'); return { open: el?.hasAttribute('open') || false, bodyVisible: p ? (p.checkVisibility ? p.checkVisibility() : p.getClientRects().length > 0) : true }; });
+check('免费景点详情行前须知默认收起', freeNoticeClosed.open === false && freeNoticeClosed.bodyVisible === false, JSON.stringify(freeNoticeClosed));
+await fsp.locator('.detail-note summary').click(); await fspotSettle(120);
+const freeNoticeText = await fsp.locator('.detail-note').innerText();
+check('免费景点行前须知展开后说明免费开放性质与官方公告口径', freeNoticeText.includes('免费开放景点（非年卡权益）') && freeNoticeText.includes('官方公告') && freeNoticeText.includes('官方小程序'), freeNoticeText.replace(/\n/g, ' | ').slice(0, 220));
+await fsp.evaluate(() => { const el = document.querySelector('.plan-add'); if (el && !el.hasAttribute('open')) el.querySelector('summary').click(); }); await fspotSettle(120);
 for (let i = 1; i <= 2; i += 1) {
   await fsp.locator('#log-visit-form button[type="submit"]').click();
   await fsp.waitForFunction((n) => RoamApp.state.visits.filter(v => v.attractionId === 201).length === n, i);
@@ -2825,9 +2858,11 @@ const freeAfterVisits = await fsp.evaluate(() => ({
   historyText: document.querySelector('.visit-history')?.innerText || '',
   usage: document.querySelector('.usage-panel')?.innerText || '',
   stillHasForm: !!document.querySelector('#log-visit-form'),
+  planAddOpen: document.querySelector('.plan-add')?.hasAttribute('open') || false,
   toast: document.querySelector('#toast-region')?.innerText || ''
 }));
 check('免费景点可不限次数记到访：连续 2 次成功、历史 2 条且不显示 +¥0', freeAfterVisits.visits === 2 && freeAfterVisits.history === 2 && freeAfterVisits.stillHasForm && freeAfterVisits.usage.includes('已到访 2 次') && freeAfterVisits.historyText.includes('免费开放') && !freeAfterVisits.historyText.includes('+¥0') && freeAfterVisits.toast.includes('到访'), JSON.stringify(freeAfterVisits));
+check('免费景点到访重渲染后加入行程折叠区保持展开', freeAfterVisits.planAddOpen && (await fsp.locator('#plan-add-title-input').isVisible()));
 const statsAfterFree = await fsp.evaluate(() => RoamCore.getStats(CARD_DATA.attractions, RoamApp.state.visits, RoamApp.state.cardPrice));
 check('免费景点到访不改变年卡总账（累计省下/回本/待用免费价值等）', JSON.stringify(statsAfterFree) === JSON.stringify(statsBeforeFree), JSON.stringify({ before: statsBeforeFree, after: statsAfterFree }));
 
@@ -2898,6 +2933,9 @@ const paidDetail = await fsp.evaluate(() => ({
 }));
 check('付费景点详情：参考门票 ¥120、不计入年卡、记一次到访，本月徽标不含剩余次数', paidDetail.title === '秦始皇帝陵博物院（兵马俑）' && paidDetail.banner.includes('¥120') && paidDetail.banner.includes('不计入') && paidDetail.banner.includes('已到访') && paidDetail.facts.includes('付费景点（非年卡权益）') && paidDetail.rule.includes('参考提示') && paidDetail.rule.includes('官方公告') && paidDetail.usage.includes('到访记录') && !paidDetail.usage.includes('还剩') && paidDetail.submitText.includes('记一次到访') && paidDetail.flag === '本月推荐', JSON.stringify(paidDetail));
 check('付费景点详情完整资料 18 项（参考价、不限、别名完整）', Object.keys(paidDetail.fullPairs).length === 18 && paidDetail.fullPairs['编号'] === '301' && paidDetail.fullPairs['简称'] === '兵马俑' && paidDetail.fullPairs['权益类型'] === '付费景点（参考）' && paidDetail.fullPairs['参考门票'] === '¥120' && paidDetail.fullPairs['卡内价'] === '—' && paidDetail.fullPairs['单次省'] === '—' && paidDetail.fullPairs['限次'] === '不限' && paidDetail.fullPairs['规则/提示'].includes('官方公告') && paidDetail.fullPairs['别名'].includes('兵马俑'), JSON.stringify(paidDetail.fullPairs));
+await fsp.locator('.detail-note summary').click(); await fspotSettle(120);
+const paidNoticeText = await fsp.locator('.detail-note').innerText();
+check('付费景点行前须知展开后说明付费参考性质与官方公告口径', paidNoticeText.includes('付费景点（参考，非年卡权益）') && paidNoticeText.includes('官方公告') && paidNoticeText.includes('官方小程序'), paidNoticeText.replace(/\n/g, ' | ').slice(0, 220));
 await fsp.locator('#log-visit-form button[type="submit"]').click();
 await fsp.waitForFunction(() => RoamApp.state.visits.filter(v => v.attractionId === 301).length === 1);
 await fspotSettle(120);

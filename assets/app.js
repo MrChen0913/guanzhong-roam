@@ -3210,7 +3210,24 @@
       var newBody = dialog.querySelector('.sheet-body');
       if (newBody) newBody.scrollTop = opts.scrollTop != null ? opts.scrollTop : prevScroll;
     }
+    if (ui.sheet && ui.sheet.type === 'detail') bindDetailFoldState(dialog);
     if (opts.focusSelector) focusInSheet(opts.focusSelector);
+  }
+
+  function bindDetailFoldState(dialog) {
+    if (!dialog || !ui.sheet || ui.sheet.type !== 'detail') return;
+    var planAdd = dialog.querySelector('.plan-add');
+    if (planAdd) {
+      planAdd.addEventListener('toggle', function () {
+        if (ui.sheet && ui.sheet.type === 'detail' && dialog.contains(planAdd)) ui.sheet.planAddOpen = !!planAdd.open;
+      });
+    }
+    var note = dialog.querySelector('.detail-note');
+    if (note) {
+      note.addEventListener('toggle', function () {
+        if (ui.sheet && ui.sheet.type === 'detail' && dialog.contains(note)) ui.sheet.noticeOpen = !!note.open;
+      });
+    }
   }
 
   function presentSheet(opts) {
@@ -3278,12 +3295,14 @@
       ['别名', (a.aliases || []).join('、') || '—'],
       ['简介', a.blurb || '—']
     ];
+    var wideFields = ['名称', '简介', '规则/提示', '标签', '别名'];
     return (
       '<section class="detail-fullinfo" aria-labelledby="fullinfo-heading">' +
         '<h3 class="detail-note-title" id="fullinfo-heading">完整资料</h3>' +
         '<dl class="detail-info-grid">' +
           rows.map(function (row) {
-            return '<div><dt>' + esc(row[0]) + '</dt><dd>' + esc(row[1]) + '</dd></div>';
+            var wide = wideFields.indexOf(row[0]) !== -1 ? ' class="is-wide"' : '';
+            return '<div' + wide + '><dt>' + esc(row[0]) + '</dt><dd>' + esc(row[1]) + '</dd></div>';
           }).join('') +
         '</dl>' +
       '</section>'
@@ -3424,10 +3443,18 @@
     }
 
     var futurePlans = summarizePlans().future;
+    var planFoldHint = futurePlans.length ? '已有 ' + futurePlans.length + ' 条未来行程，可直接加入或新建' : '新建一条行程并加入';
     var planAddHTML =
-      '<section class="plan-add" aria-labelledby="plan-add-heading">' +
-        '<h3 class="panel-title" id="plan-add-heading">加入行程 <small>顺手排进下一次出发</small></h3>' +
-        '<p class="muted-line">把它加进一条未来的行程，或者直接为它新建一条。</p>';
+      '<details class="plan-add" aria-labelledby="plan-add-heading"' + (ui.sheet && ui.sheet.planAddOpen ? ' open' : '') + '>' +
+        '<summary class="plan-add-summary fold-summary">' +
+          '<span class="fold-summary-main">' +
+            '<span class="panel-title plan-add-title" id="plan-add-heading">加入行程 <small>顺手排进下一次出发</small></span>' +
+            '<span class="fold-summary-hint">' + esc(planFoldHint) + '</span>' +
+          '</span>' +
+          '<span class="fold-chevron" aria-hidden="true">' + icon('chevron') + '</span>' +
+        '</summary>' +
+        '<div class="plan-add-body">' +
+          '<p class="muted-line">把它加进一条未来的行程，或者直接为它新建一条。</p>';
     if (futurePlans.length) {
       var opts = '';
       futurePlans.forEach(function (entry) {
@@ -3457,27 +3484,42 @@
           '<p class="form-error" id="plan-add-error" role="alert" tabindex="-1" hidden></p>' +
           '<button class="btn btn--primary" type="submit">' + icon('plus') + '新建行程并加入</button>' +
         '</form>' +
-      '</section>';
+        '</div>' +
+      '</details>';
 
+    var noticeFoldHint = referenceOpen ? '预约、性质说明与官方公告口径' : '预约、次数、使用规则与目录版本说明';
+    var noteHead =
+      '<summary class="detail-note-summary fold-summary">' +
+        '<span class="fold-summary-main">' +
+          '<span class="detail-note-title" id="notice-heading">行前须知与口径说明</span>' +
+          '<span class="fold-summary-hint">' + esc(noticeFoldHint) + '</span>' +
+        '</span>' +
+        '<span class="fold-chevron" aria-hidden="true">' + icon('chevron') + '</span>' +
+      '</summary>';
+    var noteOpenAttr = ui.sheet && ui.sheet.noticeOpen ? ' open' : '';
     var noteHTML;
     if (referenceOpen) {
       noteHTML =
-        '<section class="detail-note">' +
-          '<h3 class="detail-note-title">行前须知</h3>' +
-          '<p>预约：' + (a.reservationDays > 0 ? '本册参考清单标注通常需提前 ' + a.reservationDays + ' 天预约；请以景区官方公告与官方小程序实际预约为准。' : '本册参考清单标注为无需提前预约；周末与节假日仍建议出发前确认开放与预约要求。') + '</p>' +
-          '<p>性质：' + (freeOpen ? '免费开放景点（非年卡权益）' : '付费景点（参考，非年卡权益）') + '，不计入年卡次数、回本与待用免费价值；到访记录不限次数，仅作为你的个人足迹。</p>' +
-          '<p>' + (freeOpen ? '开放提示：' : '参考提示：') + esc(freeOpen ? a.freeNote : a.paidNote) + '</p>' +
-          '<p>以上为年卡之外的' + (freeOpen ? '免费开放景点' : '付费参考景点') + '参考清单（目录版本 ' + esc(META.catalogVersion) + '）；票价、开放时间、预约、闭园与园内另收费项目均以景区官方公告为准。</p>' +
-        '</section>';
+        '<details class="detail-note" aria-labelledby="notice-heading"' + noteOpenAttr + '>' +
+          noteHead +
+          '<div class="detail-note-body">' +
+            '<p>预约：' + (a.reservationDays > 0 ? '本册参考清单标注通常需提前 ' + a.reservationDays + ' 天预约；请以景区官方公告与官方小程序实际预约为准。' : '本册参考清单标注为无需提前预约；周末与节假日仍建议出发前确认开放与预约要求。') + '</p>' +
+            '<p>性质：' + (freeOpen ? '免费开放景点（非年卡权益）' : '付费景点（参考，非年卡权益）') + '，不计入年卡次数、回本与待用免费价值；到访记录不限次数，仅作为你的个人足迹。</p>' +
+            '<p>' + (freeOpen ? '开放提示：' : '参考提示：') + esc(freeOpen ? a.freeNote : a.paidNote) + '</p>' +
+            '<p>以上为年卡之外的' + (freeOpen ? '免费开放景点' : '付费参考景点') + '参考清单（目录版本 ' + esc(META.catalogVersion) + '）；票价、开放时间、预约、闭园与园内另收费项目均以景区官方公告为准。</p>' +
+          '</div>' +
+        '</details>';
     } else {
       noteHTML =
-        '<section class="detail-note">' +
-          '<h3 class="detail-note-title">行前须知</h3>' +
-          '<p>预约：' + (a.reservationDays > 0 ? '本册目录标注需提前 ' + a.reservationDays + ' 天预约，行程页会按出发日倒推出最晚预约日；请以官方小程序实际可约场次为准。' : '本册目录标注为当天可约；周末与节假日仍建议提前在官方小程序确认。') + '</p>' +
-          '<p>次数：本卡权益限 ' + a.limit + ' 次' + (free ? '，免费权益。' : '，补贴票每次入园按卡内价 ¥' + money(a.cardPrice) + ' 补差。') + '本册只统计你手动记录的入园次数。</p>' +
-          '<p>使用规则：' + esc(a.rule) + '。具体以官方小程序当日展示为准。</p>' +
-          '<p>以上按最新签约资源（2027.3）整理；场次、闭园、节假日加价与预约规则以「畅游西安 / 陕西旅游年票」官方小程序实时展示为准。</p>' +
-        '</section>';
+        '<details class="detail-note" aria-labelledby="notice-heading"' + noteOpenAttr + '>' +
+          noteHead +
+          '<div class="detail-note-body">' +
+            '<p>预约：' + (a.reservationDays > 0 ? '本册目录标注需提前 ' + a.reservationDays + ' 天预约，行程页会按出发日倒推出最晚预约日；请以官方小程序实际可约场次为准。' : '本册目录标注为当天可约；周末与节假日仍建议提前在官方小程序确认。') + '</p>' +
+            '<p>次数：本卡权益限 ' + a.limit + ' 次' + (free ? '，免费权益。' : '，补贴票每次入园按卡内价 ¥' + money(a.cardPrice) + ' 补差。') + '本册只统计你手动记录的入园次数。</p>' +
+            '<p>使用规则：' + esc(a.rule) + '。具体以官方小程序当日展示为准。</p>' +
+            '<p>以上按最新签约资源（2027.3）整理；场次、闭园、节假日加价与预约规则以「畅游西安 / 陕西旅游年票」官方小程序实时展示为准。</p>' +
+          '</div>' +
+        '</details>';
     }
 
     var bannerHTML = referenceOpen
@@ -3801,7 +3843,7 @@
       toast('没有找到这项权益，请刷新页面后再试。', 'error');
       return;
     }
-    ui.sheet = { type: 'detail', attractionId: a.id };
+    ui.sheet = { type: 'detail', attractionId: a.id, planAddOpen: false, noticeOpen: false };
     presentSheet({ focusSelector: '.sheet-close' });
   }
 
