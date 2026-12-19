@@ -718,6 +718,120 @@ check('清空筛选恢复 112 项且预约要求回到全部', (await countRows(
 await noOverflow('桌面权益清单');
 await shot('desktop-benefits.png');
 
+// —— 权益清单：季节 × 距离二维表 ——
+const viewToggle = await page.evaluate(() => {
+  const btns = [...document.querySelectorAll('.filter-bar .view-switch [data-action="benefit-view"]')];
+  return {
+    count: btns.length,
+    labels: btns.map(b => b.textContent.trim()),
+    pressed: btns.map(b => b.getAttribute('aria-pressed')),
+    active: btns.map(b => b.classList.contains('is-active')),
+    rows: document.querySelectorAll('.ledger-row').length
+  };
+});
+check('权益清单默认明细视图并显示「明细 / 季节 × 距离」切换按钮', viewToggle.count === 2 && viewToggle.labels.join('|') === '明细|季节 × 距离' && viewToggle.pressed.join('|') === 'true|false' && viewToggle.active.join('|') === 'true|false' && viewToggle.rows === 112, JSON.stringify(viewToggle));
+await page.locator('[data-action="benefit-view"][data-view="matrix"]').click(); await settle();
+const matrixNoHome = await page.evaluate(() => {
+  const table = document.querySelector('.ledger-matrix');
+  const heads = table ? [...table.querySelectorAll('thead th')] : [];
+  const rows = table ? [...table.querySelectorAll('tbody tr')] : [];
+  const seasonRows = rows.map(tr => ({
+    season: tr.getAttribute('data-season'),
+    highlight: tr.classList.contains('is-season'),
+    flag: tr.querySelector('.season-flag')?.textContent.trim() || '',
+    count: tr.querySelector('.mx-row-count')?.textContent.trim() || '',
+    chips: tr.querySelectorAll('.mx-chip').length
+  }));
+  return {
+    table: !!table,
+    isSemanticTable: table ? table.tagName === 'TABLE' : false,
+    caption: table?.querySelector('caption')?.textContent || '',
+    heads: heads.map(th => th.innerText.replace(/\s+/g, ' ').trim()),
+    colCounts: heads.slice(1).map(th => Number((th.querySelector('.mx-col-count')?.textContent || '0').trim())),
+    colScopes: heads.map(th => th.getAttribute('scope')),
+    rowScopes: rows.map(tr => tr.querySelector('th')?.getAttribute('scope') || ''),
+    seasonRows,
+    chipCount: document.querySelectorAll('.ledger-matrix .mx-chip').length,
+    freeChips: document.querySelectorAll('.ledger-matrix .mx-chip.is-free-open').length,
+    seasonChips: document.querySelectorAll('.ledger-matrix .mx-chip.is-season').length,
+    hint: document.querySelector('.matrix-hint')?.textContent || '',
+    ledgerRows: document.querySelectorAll('.ledger-row').length,
+    ledgerHead: document.querySelectorAll('.ledger-head').length,
+    pressed: [...document.querySelectorAll('[data-action="benefit-view"]')].map(b => b.getAttribute('aria-pressed')).join('|'),
+    active: document.activeElement?.getAttribute('data-view') || ''
+  };
+});
+check('切到二维表：语义表格替代逐行明细，按钮状态与焦点更新', matrixNoHome.table && matrixNoHome.isSemanticTable && matrixNoHome.ledgerRows === 0 && matrixNoHome.ledgerHead === 0 && matrixNoHome.pressed === 'false|true' && matrixNoHome.active === 'matrix' && matrixNoHome.colScopes.join('|') === 'col|col' && matrixNoHome.rowScopes.every(s => s === 'row'), JSON.stringify({ table: matrixNoHome.table, rows: matrixNoHome.ledgerRows, head: matrixNoHome.ledgerHead, pressed: matrixNoHome.pressed, active: matrixNoHome.active, colScopes: matrixNoHome.colScopes }));
+check('二维表未设家：单列「未设家」、9 个季节行按固定顺序且计数正确', matrixNoHome.heads.length === 2 && matrixNoHome.heads[0] === '季节 / 距离' && matrixNoHome.heads[1].includes('未设家') && matrixNoHome.heads[1].includes('112') && matrixNoHome.colCounts.join('|') === '112' && matrixNoHome.seasonRows.length === 9 && matrixNoHome.seasonRows.map(r => r.season).join('|') === '四季皆宜|春秋两季|春夏秋三季|夏秋两季|冬春两季|春季|夏季|秋季|冬季' && matrixNoHome.seasonRows.reduce((sum, r) => sum + Number(r.count), 0) === 112 && matrixNoHome.seasonRows.reduce((sum, r) => sum + r.chips, 0) === 112 && matrixNoHome.hint.includes('设家'), JSON.stringify({ heads: matrixNoHome.heads, rows: matrixNoHome.seasonRows }));
+check('二维表全部 112 标签（含 12 免费景点、36 当季）且仅当季行带徽标', matrixNoHome.chipCount === 112 && matrixNoHome.freeChips === 12 && matrixNoHome.seasonChips === 36 && matrixNoHome.caption.includes('推荐季节') && matrixNoHome.seasonRows.filter(r => r.highlight).map(r => r.season).join('|') === '四季皆宜|冬春两季|冬季' && matrixNoHome.seasonRows.filter(r => r.highlight).every(r => r.flag === '当季') && matrixNoHome.seasonRows.find(r => r.season === '夏季').highlight === false, JSON.stringify({ chips: matrixNoHome.chipCount, free: matrixNoHome.freeChips, season: matrixNoHome.seasonChips, hl: matrixNoHome.seasonRows.filter(r => r.highlight).map(r => r.season) }));
+await page.evaluate(() => { RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh(); }); await settle();
+const matrixHome = await page.evaluate(() => {
+  const table = document.querySelector('.ledger-matrix');
+  const heads = table ? [...table.querySelectorAll('thead th')] : [];
+  return {
+    labels: heads.slice(1).map(th => th.querySelector('.mx-col-label')?.textContent.trim() || ''),
+    colCounts: heads.slice(1).map(th => Number((th.querySelector('.mx-col-count')?.textContent || '0').trim())),
+    chips: table ? table.querySelectorAll('.mx-chip').length : 0,
+    hint: document.querySelectorAll('.matrix-hint').length
+  };
+});
+check('二维表设家：7 个固定距离档、列计数与标签总数均为 112 且无未设家提示', JSON.stringify(matrixHome.labels) === JSON.stringify(['≤5 km', '5–10 km', '10–20 km', '20–50 km', '50–100 km', '100–200 km', '>200 km']) && matrixHome.colCounts.reduce((a, b) => a + b, 0) === 112 && matrixHome.chips === 112 && matrixHome.hint === 0, JSON.stringify(matrixHome));
+await noOverflow('桌面权益清单二维表');
+await shot('desktop-benefits-matrix.png');
+await page.evaluate(() => { RoamApp.state.home = null; RoamApp.refresh(); }); await settle();
+const matrixUnknown = await page.evaluate(() => {
+  RoamApp.state.home = { lng: 108.94, lat: 34.26 };
+  const saved = window.ROAM_COORDS['101'];
+  delete window.ROAM_COORDS['101'];
+  RoamApp.refresh();
+  const table = document.querySelector('.ledger-matrix');
+  const heads = table ? [...table.querySelectorAll('thead th')] : [];
+  const labels = heads.slice(1).map(th => th.querySelector('.mx-col-label')?.textContent.trim() || '');
+  const counts = heads.slice(1).map(th => Number((th.querySelector('.mx-col-count')?.textContent || '0').trim()));
+  const chip101 = table ? table.querySelector('.mx-chip[data-id="101"]') : null;
+  const cell101 = chip101 ? chip101.closest('td') : null;
+  const result = {
+    heads: heads.length,
+    labels: labels,
+    counts: counts,
+    chip101: !!chip101,
+    cellIndex: cell101 ? cell101.cellIndex : -1,
+    cellText: cell101 ? cell101.innerText : '',
+    chips: table ? table.querySelectorAll('.mx-chip').length : 0
+  };
+  if (saved) window.ROAM_COORDS['101'] = saved;
+  RoamApp.state.home = null;
+  RoamApp.refresh();
+  const after = document.querySelector('.ledger-matrix');
+  result.afterHeads = after ? after.querySelectorAll('thead th').length : 0;
+  result.afterHint = document.querySelector('.matrix-hint')?.textContent || '';
+  result.afterChips = after ? after.querySelectorAll('.mx-chip').length : 0;
+  return result;
+});
+check('二维表缺坐标归入「距离未知」列，清家后恢复单列「未设家」', matrixUnknown.heads === 9 && matrixUnknown.labels.length === 8 && matrixUnknown.labels[7] === '距离未知' && matrixUnknown.counts[7] === 1 && matrixUnknown.counts.reduce((a, b) => a + b, 0) === 112 && matrixUnknown.chip101 && matrixUnknown.cellIndex === 8 && matrixUnknown.cellText.includes('陕西历史博物馆') && matrixUnknown.chips === 112 && matrixUnknown.afterHeads === 2 && matrixUnknown.afterHint.includes('设家') && matrixUnknown.afterChips === 112, JSON.stringify(matrixUnknown));
+await page.selectOption('#filter-city', '西安'); await settle();
+const matrixFiltered = await page.evaluate(() => ({ table: !!document.querySelector('.ledger-matrix'), chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, summary: document.querySelector('.filter-summary').innerText, rowChips: [...document.querySelectorAll('.ledger-matrix tbody tr')].reduce((s, tr) => s + tr.querySelectorAll('.mx-chip').length, 0) }));
+check('二维表沿用筛选：西安筛出 42 个标签且保持二维表视图', matrixFiltered.table && matrixFiltered.chips === 42 && matrixFiltered.rowChips === 42 && matrixFiltered.summary.includes('筛出 42 项'), JSON.stringify(matrixFiltered));
+await page.locator('.filter-bar [data-action="clear-filters"]').click(); await settle();
+check('二维表清空筛选恢复 112 标签且仍为二维表', (await page.locator('.ledger-matrix').count()) === 1 && (await page.locator('.ledger-matrix .mx-chip').count()) === 112);
+await page.fill('#benefit-search', '滑雪'); await settle();
+const matrixSearch = await page.evaluate(() => ({ chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, text: document.querySelector('#benefit-results').innerText, table: !!document.querySelector('.ledger-matrix') }));
+check('二维表搜索「滑雪」→ 2 个标签且结果正确', matrixSearch.table && matrixSearch.chips === 2 && matrixSearch.text.includes('际华冰雪') && matrixSearch.text.includes('热雪奇迹'), JSON.stringify({ chips: matrixSearch.chips }));
+await page.fill('#benefit-search', '不存在的关键词xyz'); await settle();
+const matrixEmpty = await page.evaluate(() => ({ empty: !!document.querySelector('.empty-state--ledger'), table: !!document.querySelector('.ledger-matrix'), toggle: document.querySelectorAll('.filter-bar [data-action="benefit-view"]').length, pressed: document.querySelector('[data-action="benefit-view"][data-view="matrix"]')?.getAttribute('aria-pressed') || '' }));
+check('二维表无结果显示空态且切换按钮保留', matrixEmpty.empty && !matrixEmpty.table && matrixEmpty.toggle === 2 && matrixEmpty.pressed === 'true', JSON.stringify(matrixEmpty));
+await page.locator('.empty-state--ledger [data-action="clear-filters"]').click(); await settle();
+check('二维表空态清空筛选恢复 112 标签', (await page.locator('.ledger-matrix .mx-chip').count()) === 112 && (await page.locator('#benefit-search').inputValue()) === '');
+await page.locator('.ledger-matrix .mx-chip[data-id="101"]').click();
+await page.waitForSelector('#sheet[open] #log-visit-form');
+check('二维表标签点击打开既有景点详情', (await page.locator('#sheet-title').textContent()) === '陕西历史博物馆');
+await page.keyboard.press('Escape'); await page.waitForSelector('#sheet', { state: 'hidden' });
+const matrixAfterSheet = await page.evaluate(() => ({ table: !!document.querySelector('.ledger-matrix'), pressed: document.querySelector('[data-action="benefit-view"][data-view="matrix"]')?.getAttribute('aria-pressed') || '' }));
+check('关闭详情后保持二维表视图', matrixAfterSheet.table && matrixAfterSheet.pressed === 'true', JSON.stringify(matrixAfterSheet));
+await page.locator('[data-action="benefit-view"][data-view="list"]').click(); await settle();
+const backToList = await page.evaluate(() => ({ rows: document.querySelectorAll('.ledger-row').length, matrix: !!document.querySelector('.ledger-matrix'), pressed: [...document.querySelectorAll('[data-action="benefit-view"]')].map(b => b.getAttribute('aria-pressed')).join('|'), active: document.activeElement?.getAttribute('data-view') || '' }));
+check('切回明细视图恢复 112 行、按钮与焦点', backToList.rows === 112 && !backToList.matrix && backToList.pressed === 'true|false' && backToList.active === 'list', JSON.stringify(backToList));
+
 // —— 景点详情：打卡、次数用尽、转义、刷新保留 ——
 const XSS_NOTE = '<img src=x onerror="window.__xss=1"> 第一次逛动物园';
 await page.locator('.ledger-row', { hasText: '西安秦岭野生动物园' }).click();
@@ -1950,6 +2064,23 @@ check('移动端权益卡片：表头隐藏，仍展示季节列、距离列与�
 await mNoOverflow('移动端权益清单');
 await mShot('mobile-benefits.png');
 
+// 移动端二维表
+await mp.locator('[data-action="benefit-view"][data-view="matrix"]').click(); await mp.waitForTimeout(200);
+const mMxUnset = await mp.evaluate(() => ({ heads: [...document.querySelectorAll('.ledger-matrix thead th')].map(th => th.innerText.replace(/\s+/g, ' ').trim()), chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+check('移动端二维表未设家单列且页面不横向溢出', mMxUnset.heads.length === 2 && mMxUnset.heads[1].includes('未设家') && mMxUnset.chips === 112 && mMxUnset.sw <= mMxUnset.cw + 1, JSON.stringify(mMxUnset));
+await mp.evaluate(() => { RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh(); }); await mp.waitForTimeout(200);
+const mMxHome = await mp.evaluate(() => {
+  const wrap = document.querySelector('.ledger-matrix-wrap'); const seasonTh = document.querySelector('.ledger-matrix tbody th'); const r = wrap.getBoundingClientRect();
+  return { labels: [...document.querySelectorAll('.ledger-matrix thead th')].slice(1).map(th => th.querySelector('.mx-col-label')?.textContent.trim() || ''), heads: document.querySelectorAll('.ledger-matrix thead th').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapSW: wrap.scrollWidth, wrapCW: wrap.clientWidth, wrapLeft: Math.round(r.left), wrapRight: Math.round(r.right), vw: window.innerWidth, sticky: getComputedStyle(seasonTh).position, overflowX: getComputedStyle(wrap).overflowX };
+});
+check('移动端设家后二维表 7 档内部横向滚动、季节列固定、页面不溢出', mMxHome.heads === 8 && mMxHome.labels[0] === '≤5 km' && mMxHome.labels[6] === '>200 km' && mMxHome.chips === 112 && mMxHome.sw <= mMxHome.cw + 1 && mMxHome.wrapSW > mMxHome.wrapCW && mMxHome.wrapLeft >= 0 && mMxHome.wrapRight <= mMxHome.vw && mMxHome.sticky === 'sticky' && (mMxHome.overflowX === 'auto' || mMxHome.overflowX === 'scroll'), JSON.stringify(mMxHome));
+await hideToasts(mp);
+await mp.locator('.ledger-matrix-wrap').scrollIntoViewIfNeeded(); await mp.waitForTimeout(120);
+await mp.screenshot({ path: path.join(SHOTS, 'mobile-benefits-matrix.png'), fullPage: false });
+await mp.evaluate(() => { RoamApp.state.home = null; RoamApp.refresh(); }); await mp.waitForTimeout(150);
+await mp.locator('[data-action="benefit-view"][data-view="list"]').click(); await mp.waitForTimeout(150);
+check('移动端切回明细视图恢复 112 张卡片', (await mp.locator('.ledger-row').count()) === 112 && (await mp.locator('.ledger-matrix').count()) === 0);
+
 // 移动端详情弹层
 await mp.evaluate(() => RoamApp.openAttraction(5));
 await mp.waitForSelector('#sheet[open] #log-visit-form');
@@ -2030,6 +2161,15 @@ const xSearch = await xp.evaluate(() => {
   return { pl: pl, pr: pr, svgRight: Math.round(vr.right), textLeft: Math.round(sr.left + pl), kbdLeft: Math.round(kr.left), textRight: Math.round(sr.right - pr) };
 });
 check('320px 权益搜索框：放大镜与 / 提示不压文字', xSearch.pl >= 44 && xSearch.pr >= 56 && xSearch.svgRight <= xSearch.textLeft - 8 && xSearch.kbdLeft >= xSearch.textRight + 8, JSON.stringify(xSearch));
+await xp.locator('[data-action="benefit-view"][data-view="matrix"]').click(); await xp.waitForTimeout(150);
+const xMx = await xp.evaluate(() => { const wrap = document.querySelector('.ledger-matrix-wrap'); const th = document.querySelector('.ledger-matrix tbody th'); const r = wrap ? wrap.getBoundingClientRect() : null; return { table: !!document.querySelector('.ledger-matrix'), heads: document.querySelectorAll('.ledger-matrix thead th').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapRight: r ? Math.round(r.right) : 0, sticky: th ? getComputedStyle(th).position : '' }; });
+check('320px 二维表未设家单列、无页面横向溢出且季节列固定', xMx.table && xMx.heads === 2 && xMx.chips === 112 && xMx.sw <= xMx.cw + 1 && xMx.wrapRight <= 320 && xMx.sticky === 'sticky', JSON.stringify(xMx));
+await xp.evaluate(() => { RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh(); }); await xp.waitForTimeout(150);
+const xMxHome = await xp.evaluate(() => { const wrap = document.querySelector('.ledger-matrix-wrap'); return { heads: document.querySelectorAll('.ledger-matrix thead th').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapSW: wrap.scrollWidth, wrapCW: wrap.clientWidth, wrapRight: Math.round(wrap.getBoundingClientRect().right) }; });
+check('320px 设家后二维表在自身容器内横向滚动且不撑破页面', xMxHome.heads === 8 && xMxHome.chips === 112 && xMxHome.sw <= xMxHome.cw + 1 && xMxHome.wrapSW > xMxHome.wrapCW && xMxHome.wrapRight <= 320, JSON.stringify(xMxHome));
+await xp.evaluate(() => { RoamApp.state.home = null; RoamApp.refresh(); }); await xp.waitForTimeout(150);
+await xp.locator('[data-action="benefit-view"][data-view="list"]').click(); await xp.waitForTimeout(150);
+check('320px 切回明细视图恢复 112 张卡片', (await xp.locator('.ledger-row').count()) === 112 && (await xp.locator('.ledger-matrix').count()) === 0);
 await xp.evaluate(() => RoamApp.openAttraction(1));
 await xp.waitForSelector('#sheet[open] #log-visit-form');
 await xp.waitForTimeout(150);

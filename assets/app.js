@@ -254,6 +254,7 @@
     lastFocused: null,
     currentRoute: 'home',
     pendingRouteOpts: null,
+    benefitView: 'list',
     mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false }
   };
 
@@ -853,6 +854,131 @@
     return { kind: 'ok', text: Core.formatDistance(km, false), km: km };
   }
 
+  var MATRIX_SEASON_ORDER = ['四季皆宜', '春秋两季', '春夏秋三季', '夏秋两季', '冬春两季', '春季', '夏季', '秋季', '冬季'];
+
+  function benefitMatrixColumns(items) {
+    var home = Core.normalizePlacePoint(state.home);
+    if (!home) return [{ key: 'unset', label: '未设家' }];
+    var cols = Core.DISTANCE_BANDS.map(function (band) {
+      return { key: band, label: band };
+    });
+    var hasUnknown = items.some(function (a) {
+      return benefitSpotDistance(a).kind === 'none';
+    });
+    if (hasUnknown) cols.push({ key: 'unknown', label: '距离未知' });
+    return cols;
+  }
+
+  function benefitMatrixBucket(a) {
+    var dist = benefitSpotDistance(a);
+    if (dist.kind === 'unset') return 'unset';
+    if (dist.kind === 'none') return 'unknown';
+    return Core.distanceBand(dist.km) || 'unknown';
+  }
+
+  function matrixUsageText(a, u, freeOpen) {
+    if (freeOpen) return u.used > 0 ? '已到访 ' + u.used + ' 次' : '未到访';
+    if (u.exhausted) return '次数已用完';
+    if (u.used === 0) return '未使用';
+    return '已用 ' + u.used + ' / ' + u.limit + ' 次';
+  }
+
+  function benefitMatrixChipHTML(a) {
+    var u = Core.usageOf(a, state.visits);
+    var freeOpen = isFreeOpen(a);
+    var season = seasonInfoFor(a);
+    var dist = benefitSpotDistance(a);
+    var visited = u.used > 0;
+    var exhausted = !freeOpen && u.exhausted;
+    var statusText = matrixUsageText(a, u, freeOpen);
+    var distLabel = dist.kind === 'ok' ? '距家 ' + dist.text : dist.text;
+    var aria = a.name + (freeOpen ? ' · 免费开放景点' : '') + ' · 推荐游玩：' + season.text + ' · ' + distLabel + ' · ' + statusText;
+    var cls = 'mx-chip' + (season.highlight ? ' is-season' : '') + (freeOpen ? ' is-free-open' : '') + (visited ? ' is-visited' : '') + (exhausted ? ' is-exhausted' : '');
+    var mark = '';
+    if (visited || exhausted) mark = '<span class="mx-chip-mark" aria-hidden="true">' + (exhausted ? '×' : '✓') + '</span>';
+    return (
+      '<button class="' + cls + '" type="button" data-action="open-attraction" data-id="' + a.id + '" aria-label="' + esc(aria) + '" title="' + esc(aria) + '">' +
+        (freeOpen ? '<span class="mx-chip-tag">免</span>' : '') +
+        '<span class="mx-chip-name">' + esc(a.name) + '</span>' +
+        mark +
+      '</button>'
+    );
+  }
+
+  function benefitMatrixHTML(items) {
+    var home = Core.normalizePlacePoint(state.home);
+    var cols = benefitMatrixColumns(items);
+    var groups = {};
+    var extraSeason = {};
+    MATRIX_SEASON_ORDER.forEach(function (s) { groups[s] = []; });
+    items.forEach(function (a) {
+      var s = a.bestSeason || seasonInfoFor(a).season;
+      if (Object.prototype.hasOwnProperty.call(groups, s)) groups[s].push(a);
+      else {
+        if (!extraSeason[s]) extraSeason[s] = [];
+        extraSeason[s].push(a);
+      }
+    });
+    var seasonNames = MATRIX_SEASON_ORDER.filter(function (s) { return groups[s].length > 0; });
+    Object.keys(extraSeason).forEach(function (s) { seasonNames.push(s); });
+
+    var colCounts = cols.map(function () { return 0; });
+    var colIndex = {};
+    cols.forEach(function (c, i) { colIndex[c.key] = i; });
+    var cells = {};
+    seasonNames.forEach(function (s) {
+      var row = groups[s] || extraSeason[s] || [];
+      cells[s] = cols.map(function () { return []; });
+      row.forEach(function (a) {
+        var bucket = benefitMatrixBucket(a);
+        var idx = Object.prototype.hasOwnProperty.call(colIndex, bucket) ? colIndex[bucket] : -1;
+        if (idx >= 0) {
+          cells[s][idx].push(a);
+          colCounts[idx] += 1;
+        }
+      });
+    });
+
+    var html = home
+      ? ''
+      : '<p class="matrix-hint">尚未设家，距离仅按「未设家」一列显示；到地图页右下角「家」设家后，可按 7 个距离档查看分布。</p>';
+    html +=
+      '<div class="ledger-matrix-wrap">' +
+        '<table class="ledger-matrix">' +
+          '<caption class="visually-hidden">筛选结果按推荐季节与距家距离分布</caption>' +
+          '<thead><tr>' +
+            '<th scope="col" class="mx-corner">季节 / 距离</th>' +
+            cols.map(function (c, i) {
+              return '<th scope="col" class="mx-col"><span class="mx-col-label">' + esc(c.label) + '</span><span class="mx-col-count">' + colCounts[i] + '</span></th>';
+            }).join('') +
+          '</tr></thead>' +
+          '<tbody>';
+
+    seasonNames.forEach(function (s) {
+      var row = groups[s] || extraSeason[s] || [];
+      var anySeason = row.some(function (a) { return seasonInfoFor(a).highlight; });
+      html +=
+        '<tr class="mx-row' + (anySeason ? ' is-season' : '') + '" data-season="' + esc(s) + '">' +
+          '<th scope="row" class="mx-season">' +
+            '<span class="mx-season-name">' + esc(s) + '</span>' +
+            '<span class="mx-row-meta"><span class="mx-row-count">' + row.length + '</span>' +
+              (anySeason ? '<span class="season-flag">当季</span>' : '') +
+            '</span>' +
+          '</th>';
+      cells[s].forEach(function (list) {
+        if (!list.length) {
+          html += '<td class="mx-cell is-empty"><span aria-hidden="true">—</span></td>';
+        } else {
+          html += '<td class="mx-cell"><div class="mx-chips">' + list.map(benefitMatrixChipHTML).join('') + '</div></td>';
+        }
+      });
+      html += '</tr>';
+    });
+
+    html += '</tbody></table></div>';
+    return html;
+  }
+
   function renderBenefitResults() {
     var filtered = Core.filterAttractions(ALL_SPOTS, ui.filters, state.visits);
     var stats = Core.getStats(ATTRACTIONS, state.visits, state.cardPrice);
@@ -872,6 +998,12 @@
     });
     waitingFree = Core.round2(waitingFree);
 
+    var viewSwitchHTML =
+      '<div class="view-switch" role="group" aria-label="权益显示方式">' +
+        '<button class="view-switch-btn' + (ui.benefitView === 'list' ? ' is-active' : '') + '" type="button" data-action="benefit-view" data-view="list" aria-pressed="' + (ui.benefitView === 'list' ? 'true' : 'false') + '">明细</button>' +
+        '<button class="view-switch-btn' + (ui.benefitView === 'matrix' ? ' is-active' : '') + '" type="button" data-action="benefit-view" data-view="matrix" aria-pressed="' + (ui.benefitView === 'matrix' ? 'true' : 'false') + '">季节 × 距离</button>' +
+      '</div>';
+
     var html =
       '<div class="filter-bar">' +
         '<div class="filter-summary">' +
@@ -883,9 +1015,12 @@
           '<span class="sep" aria-hidden="true">·</span>' +
           '<span class="filter-count">年卡已记录 ' + stats.totalVisits + ' 次</span>' +
         '</div>' +
-        (hasActiveFilters()
-          ? '<button class="link-btn" type="button" data-action="clear-filters">清空筛选</button>'
-          : '<span class="muted-line">全册 ' + ATTRACTIONS.length + ' 项年卡权益 + ' + FREE_SPOTS.length + ' 处免费开放景点 · 10 城</span>') +
+        '<div class="filter-bar-actions">' +
+          viewSwitchHTML +
+          (hasActiveFilters()
+            ? '<button class="link-btn" type="button" data-action="clear-filters">清空筛选</button>'
+            : '<span class="muted-line">全册 ' + ATTRACTIONS.length + ' 项年卡权益 + ' + FREE_SPOTS.length + ' 处免费开放景点 · 10 城</span>') +
+        '</div>' +
       '</div>';
 
     if (!filtered.length) {
@@ -896,6 +1031,11 @@
           '<p>换个关键词，或者放宽城市、等级、类别、状态与预约要求筛选。搜索支持名称、别名、区域、标签与开放提示，多个词用空格分开。</p>' +
           '<button class="btn btn--primary" type="button" data-action="clear-filters">清空全部筛选</button>' +
         '</div>';
+      return html;
+    }
+
+    if (ui.benefitView === 'matrix') {
+      html += benefitMatrixHTML(filtered);
       return html;
     }
 
@@ -4278,6 +4418,19 @@
             }
           })();
           break;
+        case 'benefit-view': {
+          var nextView = actionEl.getAttribute('data-view');
+          if (nextView !== 'list' && nextView !== 'matrix') break;
+          if (ui.benefitView !== nextView) {
+            ui.benefitView = nextView;
+            syncBenefitResults();
+          }
+          var viewBtn = document.querySelector('#benefit-results [data-action="benefit-view"][data-view="' + nextView + '"]');
+          if (viewBtn) {
+            try { viewBtn.focus({ preventScroll: true }); } catch (e1) { viewBtn.focus(); }
+          }
+          break;
+        }
         case 'new-plan':
           openPlanEditor(null, {});
           break;
