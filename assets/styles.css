@@ -901,7 +901,7 @@ input[type='date'] {
   pointer-events: none;
 }
 
-.search-input {
+.search-box .search-input {
   height: 54px;
   padding: 0 68px 0 50px;
   font-size: 16px;
@@ -2207,28 +2207,29 @@ input[type='date'] {
 }
 
 .ledger-row.is-season {
-  background: linear-gradient(90deg, rgba(243, 226, 184, 0.48), rgba(251, 246, 234, 0.16) 56%, transparent);
-  box-shadow: inset 3px 0 0 var(--gold);
+  background: linear-gradient(90deg, rgba(243, 226, 184, 0.84), rgba(243, 226, 184, 0.4) 54%, rgba(251, 246, 234, 0.24));
+  box-shadow: inset 4px 0 0 var(--gold), inset 0 0 0 1px rgba(216, 163, 62, 0.22);
 }
 
 .ledger-row.is-season:hover {
-  background: linear-gradient(90deg, rgba(243, 226, 184, 0.62), rgba(251, 246, 234, 0.32) 60%, rgba(251, 246, 234, 0.6));
-  box-shadow: inset 3px 0 0 var(--gold);
+  background: linear-gradient(90deg, rgba(243, 226, 184, 0.94), rgba(243, 226, 184, 0.52) 58%, rgba(251, 246, 234, 0.62));
+  box-shadow: inset 4px 0 0 var(--gold), inset 0 0 0 1px rgba(216, 163, 62, 0.32);
 }
 
 .season-flag {
   display: inline-flex;
   align-items: center;
-  padding: 1px 7px;
+  padding: 2px 8px;
   font-size: 10.5px;
   font-weight: 800;
-  line-height: 1.6;
+  line-height: 1.55;
   letter-spacing: 0.03em;
-  color: var(--gold-ink);
+  color: #3A2508;
   white-space: nowrap;
-  background: rgba(216, 163, 62, 0.22);
-  border: 1px solid rgba(122, 83, 18, 0.3);
+  background: linear-gradient(180deg, #F8DE9B, var(--gold) 62%, #C69236);
+  border: 1px solid rgba(90, 58, 14, 0.45);
   border-radius: 999px;
+  box-shadow: 0 1px 2px rgba(90, 58, 14, 0.24);
 }
 
 .lr-benefit {
@@ -2748,6 +2749,11 @@ input[type='date'] {
   font-size: 11px;
   line-height: 1.5;
   color: var(--ink-faint);
+}
+
+.detail-fact--season.is-season {
+  background: linear-gradient(180deg, rgba(243, 226, 184, 0.62), rgba(243, 226, 184, 0.28)), rgba(243, 226, 184, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(216, 163, 62, 0.32), inset 0 -3px 0 var(--gold);
 }
 
 .detail-fact--season.is-season > svg {
@@ -4889,9 +4895,9 @@ input[type='date'] {
     flex-wrap: wrap;
   }
 
-  .search-input {
+  .search-box .search-input {
     height: 50px;
-    padding-right: 52px;
+    padding: 0 60px 0 50px;
   }
 
   .ledger-head {
@@ -6123,23 +6129,54 @@ body.is-map-route .site-foot {
 }
 
 .map-pin.is-season .map-pin-body {
-  box-shadow: 0 0 0 3px var(--gold), 0 0 0 6px rgba(216, 163, 62, 0.24), 0 3px 9px rgba(7, 22, 19, 0.38);
-  animation: map-season-breathe 2.8s ease-in-out infinite;
+  box-shadow: 0 0 0 3px #FFD36A, 0 0 0 7px rgba(216, 163, 62, 0.4), 0 0 0 12px rgba(216, 163, 62, 0.18), 0 3px 10px rgba(7, 22, 19, 0.42);
+  animation: map-season-breathe 2.4s ease-in-out infinite;
 }
 
 .map-pin.is-season.is-selected .map-pin-body,
 .map-pin.is-season:hover .map-pin-body {
-  box-shadow: 0 0 0 3px #FFF7EA, 0 0 0 6px var(--gold), 0 0 0 9px rgba(216, 163, 62, 0.28), 0 4px 12px rgba(7, 22, 19, 0.45);
+  box-shadow: 0 0 0 3px #FFF7EA, 0 0 0 7px var(--gold), 0 0 0 12px rgba(216, 163, 62, 0.34), 0 4px 12px rgba(7, 22, 19, 0.48);
   animation: none;
 }
 
 @keyframes map-season-breathe {
   0%, 100% {
-    box-shadow: 0 0 0 3px var(--gold), 0 0 0 6px rgba(216, 163, 62, 0.24), 0 3px 9px rgba(7, 22, 19, 0.38);
+    box-shadow: 0 0 0 3px #FFD36A, 0 0 0 7px rgba(216, 163, 62, 0.4), 0 0 0 12px rgba(216, 163, 62, 0.18), 0 3px 10px rgba(7, 22, 19, 0.42);
   }
   50% {
-    box-shadow: 0 0 0 3px var(--gold), 0 0 0 10px rgba(216, 163, 62, 0.08), 0 3px 9px rgba(7, 22, 19, 0.38);
+    box-shadow: 0 0 0 3px #FFD36A, 0 0 0 7px rgba(216, 163, 62, 0.5), 0 0 0 16px rgba(216, 163, 62, 0.06), 0 3px 10px rgba(7, 22, 19, 0.42);
   }
+}
+
+.map-pin-season {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  font-family: var(--font-body);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  color: #3A2508;
+  pointer-events: none;
+  background: linear-gradient(180deg, #FBE7AE, #D8A33E 68%, #B9822A);
+  border: 1.5px solid #FFF7EA;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(7, 22, 19, 0.35);
+}
+
+.map-pin--grade-5a .map-pin-season,
+.map-pin--grade-4a .map-pin-season {
+  top: -9px;
+  left: -9px;
+  width: 19px;
+  height: 19px;
+  font-size: 10.5px;
 }
 
 .map-pin-flag {
@@ -6473,11 +6510,12 @@ body.is-map-route .site-foot {
 }
 
 .map-card-season.is-season {
-  padding: 5px 8px;
+  padding: 6px 9px;
   font-weight: 700;
   color: var(--gold-ink);
-  background: rgba(243, 226, 184, 0.42);
-  border-left: 3px solid var(--gold);
+  background: linear-gradient(90deg, rgba(243, 226, 184, 0.82), rgba(243, 226, 184, 0.38));
+  border-left: 4px solid var(--gold);
+  box-shadow: inset 0 0 0 1px rgba(216, 163, 62, 0.24);
 }
 
 .map-card-season-text {
@@ -6898,6 +6936,12 @@ body.is-map-route .site-foot {
   .map-legend-ring {
     width: 11px;
     height: 11px;
+  }
+
+  .map-legend-pin {
+    width: 14px;
+    height: 14px;
+    font-size: 7.5px;
   }
 
   .map-card {

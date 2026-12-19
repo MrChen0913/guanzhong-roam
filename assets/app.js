@@ -1647,6 +1647,7 @@
     return '<button type="button" class="' + cls + '" data-attraction-id="' + a.id + '" style="--pin-size:' + size + 'px" title="' + esc(title) + '" aria-label="' + esc(title) + '">' +
       '<span class="map-pin-label">' + esc(short) + '</span>' +
       '<span class="map-pin-body"><span class="map-pin-grade">' + esc(gradeText) + '</span></span>' +
+      (seasonInfo.highlight ? '<span class="map-pin-season" aria-hidden="true">当</span>' : '') +
       (status === 'visited' ? '<span class="map-pin-flag map-pin-flag--visited" aria-hidden="true">✓</span>' : '') +
       (status === 'exhausted' ? '<span class="map-pin-flag map-pin-flag--exhausted" aria-hidden="true">×</span>' : '') +
       (distCompact ? '<span class="map-pin-dist">' + esc(distCompact) + '</span>' : '') +
@@ -1674,7 +1675,7 @@
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">当季</span>' +
-        '<span class="map-legend-item"><i class="map-legend-ring" aria-hidden="true"></i>金色光圈 = 当季可游且还有次数</span>' +
+        '<span class="map-legend-item"><i class="map-legend-ring" aria-hidden="true"></i>金色光环 +「当」角标 = 当季可游且还有次数</span>' +
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">距家</span>' +

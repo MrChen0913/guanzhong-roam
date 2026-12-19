@@ -377,6 +377,7 @@ const pinAudit = await page.evaluate(() => {
       region: (html.match(/map-pin--region-([a-z]+)/) || [])[1],
       gradeText: (html.match(/map-pin-grade">([^<]+)</) || [])[1],
       season: html.indexOf('is-season') !== -1,
+      seasonBadge: html.indexOf('map-pin-season') !== -1,
       visited: html.indexOf('map-pin--visited') !== -1,
       exhausted: html.indexOf('map-pin--exhausted') !== -1,
       flagVisited: html.indexOf('map-pin-flag--visited') !== -1,
@@ -388,6 +389,7 @@ const pinAudit = await page.evaluate(() => {
   return {
     count: pins.length,
     seasonCount: pins.filter(m => String(m.content).indexOf('is-season') !== -1).length,
+    seasonBadgeCount: pins.filter(m => String(m.content).indexOf('is-season') !== -1 && String(m.content).indexOf('map-pin-season') !== -1 && String(m.content).indexOf('>当<') !== -1).length,
     flagCount: pins.filter(m => String(m.content).indexOf('map-pin-flag') !== -1).length,
     distCount: pins.filter(m => String(m.content).indexOf('map-pin-dist') !== -1).length,
     p5: info(4), p5off: info(3), p4: info(47), p3: info(16), p2: info(70), p2b: info(84), pa: info(10), pn: info(12),
@@ -398,9 +400,10 @@ check('112 个独立图钉且未打卡时无角标、无距离标签', pinAudit.
 check('图钉按等级缩放并动态偏移：5A 44 / 4A 36 / 3A 30 / 2A 26 / A 24 / 演 24', pinAudit.p5.grade === '5a' && pinAudit.p5.ox === -22 && pinAudit.p5.oy === -50 && pinAudit.p5.gradeText === '5A' && pinAudit.p4 && pinAudit.p4.grade === '4a' && pinAudit.p4.ox === -18 && pinAudit.p4.oy === -42 && pinAudit.p3.grade === '3a' && pinAudit.p3.ox === -15 && pinAudit.p3.oy === -36 && pinAudit.p3.gradeText === '3A' && pinAudit.p2.grade === '2a' && pinAudit.p2.ox === -13 && pinAudit.p2.oy === -32 && pinAudit.p2b.grade === '2a' && pinAudit.p2b.ox === -13 && pinAudit.p2b.oy === -32 && pinAudit.pa.grade === 'a' && pinAudit.pa.ox === -12 && pinAudit.pa.oy === -30 && pinAudit.pa.gradeText === 'A' && pinAudit.pn.grade === 'none' && pinAudit.pn.ox === -12 && pinAudit.pn.oy === -30 && pinAudit.pa && pinAudit.pn.gradeText === '演', JSON.stringify({ p5: pinAudit.p5 && [pinAudit.p5.grade, pinAudit.p5.ox, pinAudit.p5.oy], p4: [pinAudit.p4 && pinAudit.p4.ox, pinAudit.p4.oy], p3: pinAudit.p3 && [pinAudit.p3.grade, pinAudit.p3.ox, pinAudit.p3.oy], p2: pinAudit.p2 && [pinAudit.p2.grade, pinAudit.p2.ox, pinAudit.p2.oy], pa: pinAudit.pa && [pinAudit.pa.grade, pinAudit.pa.gradeText], pn: pinAudit.pn && [pinAudit.pn.grade, pinAudit.pn.gradeText] }));
 check('图钉按区域着色：西安朱砂 / 陕西其他松青 / 省外靛蓝', pinAudit.xian.region === 'xian' && pinAudit.shaanxi.region === 'shaanxi' && pinAudit.outside.region === 'outside' && pinAudit.ski.region === 'shaanxi', JSON.stringify({ xian: pinAudit.xian.region, shaanxi: pinAudit.shaanxi.region, outside: pinAudit.outside.region }));
 check('当季与全年未用尽项高亮（12 月共 36 项：31 项年卡 + 5 处免费景点），非当季不高亮', pinAudit.seasonCount === 36 && pinAudit.p4.season && pinAudit.p4.z === 132 && pinAudit.ski.season && pinAudit.ski.z === 132 && pinAudit.p2.season && pinAudit.p2.z === 132 && pinAudit.pa.season && pinAudit.pa.z === 132 && pinAudit.pn.season && pinAudit.pn.z === 132 && pinAudit.p5.season && pinAudit.p5.z === 132 && !pinAudit.summer.season && pinAudit.summer.z === 120 && !pinAudit.p5off.season && pinAudit.p5off.z === 120, JSON.stringify({ seasonCount: pinAudit.seasonCount, p4z: pinAudit.p4.z, summerz: pinAudit.summer.z, p3z: pinAudit.p5off && pinAudit.p5off.z }));
+check('当季图钉均带金色「当」角标（36 项），非当季无角标', pinAudit.seasonBadgeCount === 36 && pinAudit.p4.seasonBadge && !pinAudit.summer.seasonBadge, JSON.stringify({ badge: pinAudit.seasonBadgeCount, p4: pinAudit.p4.seasonBadge, summer: pinAudit.summer.seasonBadge }));
 check('图钉 title 含短名、等级、推荐季节文案', pinAudit.p4.title.indexOf('圣天湖') !== -1 && pinAudit.p4.title.indexOf('4A') !== -1 && pinAudit.p4.title.indexOf('12–2 月 · 冬季') !== -1, pinAudit.p4.title);
 const legendInit = await page.evaluate(() => { const el = document.querySelector('#map-legend'); const html = el ? el.innerHTML : ''; const text = el ? el.innerText : ''; const r = el ? el.getBoundingClientRect() : null; const stage = document.querySelector('#map-stage').getBoundingClientRect(); const dock = document.querySelector('#map-dock').getBoundingClientRect(); return { visible: !!el && !el.hidden && !!r && r.width > 0 && r.height > 0, hasXian: html.indexOf('map-legend-dot--xian') !== -1, hasShaanxi: html.indexOf('map-legend-dot--shaanxi') !== -1, hasOutside: html.indexOf('map-legend-dot--outside') !== -1, hasFlag: html.indexOf('map-legend-flag--visited') !== -1 && html.indexOf('map-legend-flag--exhausted') !== -1, hasRing: html.indexOf('map-legend-ring') !== -1, text: text, left: r && Math.round(r.left), right: r && Math.round(r.right), bottom: r && Math.round(r.bottom), vw: innerWidth, stageBottom: Math.round(stage.bottom), stageRight: Math.round(stage.right), dockRight: Math.round(dock.right), dockBottom: Math.round(dock.bottom) }; });
-check('图例说明区域颜色、等级大小、打卡状态、当季金环与距家提示', legendInit.visible && legendInit.hasXian && legendInit.hasShaanxi && legendInit.hasOutside && legendInit.hasFlag && legendInit.hasRing && legendInit.text.includes('5A') && legendInit.text.includes('已打卡') && legendInit.text.includes('已用尽') && legendInit.text.includes('未打卡') && legendInit.text.includes('当季可游且还有次数') && legendInit.text.includes('设置家后显示'), legendInit.text.replace(/\n/g, ' | '));
+check('图例说明区域颜色、等级大小、打卡状态、当季金环角标、距家与免费景点提示', legendInit.visible && legendInit.hasXian && legendInit.hasShaanxi && legendInit.hasOutside && legendInit.hasFlag && legendInit.hasRing && legendInit.text.includes('5A') && legendInit.text.includes('已打卡') && legendInit.text.includes('已用尽') && legendInit.text.includes('未打卡') && legendInit.text.includes('当季可游且还有次数') && legendInit.text.includes('角标') && legendInit.text.includes('免费开放景点') && legendInit.text.includes('设置家后显示'), legendInit.text.replace(/\n/g, ' | '));
 check('桌面图例位于地图右下角 dock，不溢出视口', legendInit.left >= 0 && legendInit.right <= legendInit.vw && legendInit.right >= legendInit.vw - 48 && legendInit.bottom <= legendInit.stageBottom && legendInit.dockRight >= legendInit.stageRight - 20 && legendInit.dockBottom >= legendInit.stageBottom - 20, JSON.stringify({ l: legendInit.left, r: legendInit.right, b: legendInit.bottom, vw: legendInit.vw, dockR: legendInit.dockRight, dockB: legendInit.dockBottom }));
 const mapToolsInit = await page.evaluate(() => {
   const locate = document.querySelector('[data-action="map-locate"]');
@@ -588,6 +591,13 @@ check('离开地图页销毁实例、清理覆盖物并移除 is-map-route', awa
 check('离开地图页后筛选面板开合状态重置为收起', (await page.evaluate(() => RoamApp.mapView.filtersOpen)) === false);
 check('导航到权益清单并更新 hash', (await page.evaluate(() => location.hash)) === '#/benefits');
 check('权益清单全册 112 行（100 年卡 + 12 免费景点）', (await page.locator('.ledger-row').count()) === 112);
+const dSearch = await page.evaluate(() => {
+  const s = document.querySelector('#benefit-search'); const svg = document.querySelector('.search-box > svg'); const kbd = document.querySelector('.search-box kbd');
+  const cs = getComputedStyle(s); const sr = s.getBoundingClientRect(); const vr = svg.getBoundingClientRect(); const kr = kbd.getBoundingClientRect();
+  const pl = parseFloat(cs.paddingLeft); const pr = parseFloat(cs.paddingRight);
+  return { pl: pl, pr: pr, svgRight: Math.round(vr.right), textLeft: Math.round(sr.left + pl), kbdLeft: Math.round(kr.left), textRight: Math.round(sr.right - pr) };
+});
+check('桌面权益搜索框：放大镜与 / 提示不压文字，左右内边距充足', dSearch.pl >= 48 && dSearch.pr >= 64 && dSearch.svgRight <= dSearch.textLeft - 8 && dSearch.kbdLeft >= dSearch.textRight + 8, JSON.stringify(dSearch));
 check('清单首行展示使用规则', (await page.locator('.ledger-row').first().innerText()).includes('使用规则：法定节假日不可用'));
 const countRows = async () => page.locator('.ledger-row').count();
 
@@ -605,6 +615,13 @@ check('权益清单每行展示推荐游玩月份与季节', (await page.locator
 check('权益清单当季与全年未用尽项高亮并带「当季推荐」徽标（36 项）', (await page.locator('.ledger-row.is-season').count()) === 36 && (await page.locator('.ledger-row.is-season .season-flag', { hasText: '当季推荐' }).count()) === 36, `rows=${await page.locator('.ledger-row.is-season').count()}`);
 const summerRow = page.locator('.ledger-row', { hasText: '沣东荷苑' });
 check('非当季权益（沣东荷苑）不高亮、无当季徽标', (await summerRow.locator('.lr-season').innerText()).includes('推荐游玩：6–8 月 · 夏季') && (await summerRow.locator('.season-flag').count()) === 0 && !(await summerRow.evaluate(el => el.classList.contains('is-season'))));
+const seasonRowStyle = await page.evaluate(() => {
+  const row = document.querySelector('.ledger-row.is-season');
+  const flag = row ? row.querySelector('.season-flag') : null;
+  const rs = row ? getComputedStyle(row) : null; const fs = flag ? getComputedStyle(flag) : null;
+  return { shadow: rs ? rs.boxShadow : '', bg: rs ? rs.backgroundImage : '', flagBg: fs ? fs.backgroundImage : '', flagWeight: fs ? parseInt(fs.fontWeight, 10) : 0, flagText: flag ? flag.textContent.trim() : '' };
+});
+check('当季行视觉加强：4px 金条 + 暖金底，徽标为实心金色胶囊', seasonRowStyle.shadow.includes('4px') && seasonRowStyle.bg.includes('linear-gradient') && seasonRowStyle.flagBg.includes('linear-gradient') && seasonRowStyle.flagWeight >= 800 && seasonRowStyle.flagText === '当季推荐', JSON.stringify(seasonRowStyle));
 
 await page.fill('#benefit-search', '滑雪'); await settle();
 check('搜索「滑雪」→ 2 项', (await countRows()) === 2, `实际 ${await countRows()}`);
@@ -1534,8 +1551,11 @@ await pp.keyboard.press('Escape'); await pSettle(100);
 const pickEsc = await pp.evaluate(() => ({ mode: RoamApp.mapView.pickMode, pressed: document.querySelector('[data-action="map-home-menu"]').getAttribute('aria-pressed'), menuHidden: document.querySelector('#map-home-menu').hidden, menuOpen: RoamApp.mapView.homeMenuOpen }));
 check('家按钮可再次进入点选，Escape 取消点选并收起菜单', pickAgain.mode === 'home' && pickAgain.pressed === 'true' && !pickAgain.menuHidden && pickEsc.mode === null && pickEsc.pressed === 'false' && pickEsc.menuHidden && pickEsc.menuOpen === false, JSON.stringify({ again: pickAgain, esc: pickEsc }));
 await pp.evaluate(() => window.__mapStub.clickMarker(47)); await pSettle(160);
-const card47 = await pp.evaluate(() => ({ text: document.querySelector('#map-card').innerText, seasonCls: document.querySelector('#map-card .map-card-season')?.className || '', seasonText: document.querySelector('#map-card .map-card-season')?.innerText || '', flag: document.querySelector('#map-card .map-card-season .season-flag')?.textContent || '', distCount: document.querySelectorAll('#map-card .map-card-distance').length }));
-check('地图预览卡（当季）：圣天湖高亮并显示「当季推荐 · 还有 3 次」', card47.text.includes('推荐游玩：12–2 月 · 冬季') && card47.seasonCls.includes('is-season') && card47.flag === '当季推荐 · 还有 3 次' && card47.distCount === 0, JSON.stringify({ cls: card47.seasonCls, flag: card47.flag }));
+const card47 = await pp.evaluate(() => {
+  const s = document.querySelector('#map-card .map-card-season'); const fl = s ? s.querySelector('.season-flag') : null;
+  return { text: document.querySelector('#map-card').innerText, seasonCls: s?.className || '', seasonText: s?.innerText || '', flag: fl?.textContent || '', seasonBgImg: s ? getComputedStyle(s).backgroundImage : '', flagBg: fl ? getComputedStyle(fl).backgroundImage : '', distCount: document.querySelectorAll('#map-card .map-card-distance').length };
+});
+check('地图预览卡（当季）：圣天湖高亮并显示「当季推荐 · 还有 3 次」，金色提示更醒目', card47.text.includes('推荐游玩：12–2 月 · 冬季') && card47.seasonCls.includes('is-season') && card47.flag === '当季推荐 · 还有 3 次' && card47.distCount === 0 && card47.seasonBgImg.includes('linear-gradient') && card47.flagBg.includes('linear-gradient'), JSON.stringify({ cls: card47.seasonCls, flag: card47.flag, bg: card47.seasonBgImg, fbg: card47.flagBg }));
 await pp.evaluate(() => window.__mapStub.clickMarker(10)); await pSettle(160);
 const card10 = await pp.evaluate(() => ({ seasonText: document.querySelector('#map-card .map-card-season')?.innerText || '', cls: document.querySelector('#map-card .map-card-season')?.className || '', flag: document.querySelector('#map-card .map-card-season .season-flag')?.textContent || '' }));
 check('全年项（城市观光车）预览卡显示 hightlight 与「全年 · 四季皆宜」', card10.seasonText.includes('推荐游玩：全年 · 四季皆宜') && card10.cls.includes('is-season') && card10.flag === '当季推荐 · 还有 1 次', JSON.stringify(card10));
@@ -1563,8 +1583,8 @@ check('权益清单季节展示：112 行均含「推荐游玩」，36 项当季
 check('清单行季节文案与高亮：圣天湖/城市观光车高亮，荷苑不高亮', ledgerSeason.r47.cls.includes('is-season') && ledgerSeason.r47.flags === 1 && ledgerSeason.r47.text.includes('推荐游玩：12–2 月 · 冬季') && ledgerSeason.r47.text.includes('当季推荐') && ledgerSeason.r10.cls.includes('is-season') && ledgerSeason.r10.text.includes('推荐游玩：全年 · 四季皆宜') && !ledgerSeason.r98.cls.includes('is-season') && ledgerSeason.r98.flags === 0 && ledgerSeason.r98.text.includes('推荐游玩：6–8 月 · 夏季'), JSON.stringify({ r47: ledgerSeason.r47.text.replace(/\n/g, ' | ').slice(0, 200), r98: ledgerSeason.r98.text.replace(/\n/g, ' | ').slice(0, 200) }));
 await pp.locator('.ledger-row[data-id="47"]').click();
 await pp.waitForSelector('#sheet[open] .detail-fact--season');
-const d47 = await pp.evaluate(() => { const f = document.querySelector('.detail-fact--season'); return { text: f.innerText, cls: f.className, flag: f.querySelector('.season-flag')?.textContent || '', facts: document.querySelector('.detail-facts').innerText }; });
-check('景点详情（当季）：推荐游玩 + 当季推荐徽标 + 剩余次数', d47.facts.includes('推荐游玩') && d47.text.includes('12–2 月 · 冬季') && d47.cls.includes('is-season') && d47.flag === '当季推荐 · 还有 3 次', JSON.stringify(d47));
+const d47 = await pp.evaluate(() => { const f = document.querySelector('.detail-fact--season'); const fl = f.querySelector('.season-flag'); return { text: f.innerText, cls: f.className, flag: fl?.textContent || '', factBgImg: getComputedStyle(f).backgroundImage, flagBg: fl ? getComputedStyle(fl).backgroundImage : '', facts: document.querySelector('.detail-facts').innerText }; });
+check('景点详情（当季）：推荐游玩 + 当季推荐徽标 + 剩余次数，金色底更醒目', d47.facts.includes('推荐游玩') && d47.text.includes('12–2 月 · 冬季') && d47.cls.includes('is-season') && d47.flag === '当季推荐 · 还有 3 次' && d47.factBgImg.includes('linear-gradient') && d47.flagBg.includes('linear-gradient'), JSON.stringify(d47));
 await pp.keyboard.press('Escape'); await pp.waitForSelector('#sheet', { state: 'hidden' });
 await pp.locator('.ledger-row[data-id="98"]').click();
 await pp.waitForSelector('#sheet[open] .detail-fact--season');
@@ -1772,7 +1792,7 @@ const mLegendOpen = await mp.evaluate(() => {
   const stage = document.querySelector('#map-stage').getBoundingClientRect();
   return { open: wrap.classList.contains('is-open'), expanded: btn.getAttribute('aria-expanded'), text: btn.innerText.trim(), legendVisible: getComputedStyle(lg).display !== 'none' && lr.width > 0 && lr.height > 0, left: Math.round(lr.left), right: Math.round(lr.right), top: Math.round(lr.top), bottom: Math.round(lr.bottom), sw: lg.scrollWidth, cw: lg.clientWidth, rows: lg.querySelectorAll('.map-legend-row').length, legendText: lg.innerText, btnTop: Math.round(br.top), btnBottom: Math.round(br.bottom), toolBottom: Math.round(tr.bottom), toolLeft: Math.round(tr.left), toolRight: Math.round(tr.right), toolSW: tb.scrollWidth, toolCW: tb.clientWidth, stageTop: Math.round(stage.top), stageBottom: Math.round(stage.bottom), vw: innerWidth };
 });
-check('移动端图例在右下角按钮行上方展开，6 行完整可见、不溢出且不遮工具条', mLegendOpen.open && mLegendOpen.expanded === 'true' && mLegendOpen.text === '收起图例' && mLegendOpen.legendVisible && mLegendOpen.rows === 6 && ['区域', '等级', '状态', '当季', '距家', '免费'].every(t => mLegendOpen.legendText.includes(t)) && mLegendOpen.left >= 0 && mLegendOpen.right <= mLegendOpen.vw && mLegendOpen.right >= mLegendOpen.vw - 24 && mLegendOpen.sw <= mLegendOpen.cw + 1 && mLegendOpen.top >= mLegendOpen.toolBottom && mLegendOpen.bottom >= mLegendOpen.btnTop - 12 && mLegendOpen.bottom <= mLegendOpen.btnTop + 1 && mLegendOpen.btnBottom <= mLegendOpen.stageBottom && mLegendOpen.toolSW <= mLegendOpen.toolCW + 1, JSON.stringify(mLegendOpen));
+check('移动端图例在右下角按钮行上方展开，6 行完整可见、不溢出且不遮工具条', mLegendOpen.open && mLegendOpen.expanded === 'true' && mLegendOpen.text === '收起图例' && mLegendOpen.legendVisible && mLegendOpen.rows === 6 && ['区域', '等级', '状态', '当季', '距家', '免费'].every(t => mLegendOpen.legendText.includes(t)) && mLegendOpen.legendText.includes('角标') && mLegendOpen.left >= 0 && mLegendOpen.right <= mLegendOpen.vw && mLegendOpen.right >= mLegendOpen.vw - 24 && mLegendOpen.sw <= mLegendOpen.cw + 1 && mLegendOpen.top >= mLegendOpen.toolBottom && mLegendOpen.bottom >= mLegendOpen.btnTop - 12 && mLegendOpen.bottom <= mLegendOpen.btnTop + 1 && mLegendOpen.btnBottom <= mLegendOpen.stageBottom && mLegendOpen.toolSW <= mLegendOpen.toolCW + 1, JSON.stringify(mLegendOpen));
 await mp.locator('[data-action="map-legend-toggle"]').click(); await mp.waitForTimeout(140);
 const mLegendClosed = await mp.evaluate(() => { const wrap = document.querySelector('#map-legend-wrap'); const lg = document.querySelector('#map-legend'); const btn = document.querySelector('[data-action="map-legend-toggle"]'); return { open: wrap.classList.contains('is-open'), expanded: btn.getAttribute('aria-expanded'), text: btn.innerText.trim(), legendH: Math.round(lg.getBoundingClientRect().height) }; });
 check('移动端再次点按「收起图例」恢复默认折叠', !mLegendClosed.open && mLegendClosed.expanded === 'false' && mLegendClosed.text === '图例' && mLegendClosed.legendH === 0, JSON.stringify(mLegendClosed));
@@ -1861,6 +1881,13 @@ await mp.waitForSelector('.ledger-row');
 await mp.waitForTimeout(250);
 check('移动端底部页签切到权益清单', (await mp.evaluate(() => location.hash)) === '#/benefits' && (await mp.locator('#mobile-page-label').textContent()) === '权益');
 check('移动端离开地图页后筛选面板开合状态重置', (await mp.evaluate(() => RoamApp.mapView.filtersOpen)) === false);
+const mSearch = await mp.evaluate(() => {
+  const s = document.querySelector('#benefit-search'); const svg = document.querySelector('.search-box > svg'); const kbd = document.querySelector('.search-box kbd');
+  const cs = getComputedStyle(s); const sr = s.getBoundingClientRect(); const vr = svg.getBoundingClientRect(); const kr = kbd.getBoundingClientRect();
+  const pl = parseFloat(cs.paddingLeft); const pr = parseFloat(cs.paddingRight);
+  return { pl: pl, pr: pr, svgRight: Math.round(vr.right), textLeft: Math.round(sr.left + pl), kbdLeft: Math.round(kr.left), textRight: Math.round(sr.right - pr), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+});
+check('移动端权益搜索框：放大镜与 / 提示不压文字且无横向溢出', mSearch.pl >= 44 && mSearch.pr >= 56 && mSearch.svgRight <= mSearch.textLeft - 8 && mSearch.kbdLeft >= mSearch.textRight + 8 && mSearch.sw <= mSearch.cw + 1, JSON.stringify(mSearch));
 await mNoOverflow('移动端权益清单');
 await mShot('mobile-benefits.png');
 
@@ -1937,6 +1964,13 @@ const xLedger = await xp.evaluate(() => {
   return { sw: doc.scrollWidth, cw: doc.clientWidth, rowSW: row.scrollWidth, rowCW: row.clientWidth, ruleText: rule ? rule.textContent : '', ruleSW: rule ? rule.scrollWidth : 0, ruleCW: rule ? rule.clientWidth : 0 };
 });
 check('320px 权益清单无横向溢出且使用规则完整显示', xLedger.sw <= xLedger.cw + 1 && xLedger.rowSW <= xLedger.rowCW + 1 && xLedger.ruleSW <= xLedger.ruleCW + 1 && xLedger.ruleText === '使用规则：法定节假日不可用', JSON.stringify(xLedger));
+const xSearch = await xp.evaluate(() => {
+  const s = document.querySelector('#benefit-search'); const svg = document.querySelector('.search-box > svg'); const kbd = document.querySelector('.search-box kbd');
+  const cs = getComputedStyle(s); const sr = s.getBoundingClientRect(); const vr = svg.getBoundingClientRect(); const kr = kbd.getBoundingClientRect();
+  const pl = parseFloat(cs.paddingLeft); const pr = parseFloat(cs.paddingRight);
+  return { pl: pl, pr: pr, svgRight: Math.round(vr.right), textLeft: Math.round(sr.left + pl), kbdLeft: Math.round(kr.left), textRight: Math.round(sr.right - pr) };
+});
+check('320px 权益搜索框：放大镜与 / 提示不压文字', xSearch.pl >= 44 && xSearch.pr >= 56 && xSearch.svgRight <= xSearch.textLeft - 8 && xSearch.kbdLeft >= xSearch.textRight + 8, JSON.stringify(xSearch));
 await xp.evaluate(() => RoamApp.openAttraction(1));
 await xp.waitForSelector('#sheet[open] #log-visit-form');
 await xp.waitForTimeout(150);
@@ -1977,7 +2011,7 @@ const xLegend = await xp.evaluate(() => {
   const doc = document.documentElement;
   return { open: document.querySelector('#map-legend-wrap').classList.contains('is-open'), expanded: btn.getAttribute('aria-expanded'), text: btn.innerText.trim(), sw: doc.scrollWidth, cw: doc.clientWidth, legendLeft: Math.round(lr.left), legendRight: Math.round(lr.right), legendTop: Math.round(lr.top), legendBottom: Math.round(lr.bottom), legendSW: lg.scrollWidth, legendCW: lg.clientWidth, rows: lg.querySelectorAll('.map-legend-row').length, legendText: lg.innerText, toolLeft: Math.round(tr.left), toolRight: Math.round(tr.right), toolBottom: Math.round(tr.bottom), toolSW: tb.scrollWidth, toolCW: tb.clientWidth, stageBottom: Math.round(stage.bottom), btnTop: Math.round(br.top), btnBottom: Math.round(br.bottom), btnLeft: Math.round(br.left), btnRight: Math.round(br.right), btnSW: btn.scrollWidth, btnCW: btn.clientWidth };
 });
-check('320px 图例在右下角按钮上方展开，6 行完整不溢出不遮工具条', xLegend.open && xLegend.expanded === 'true' && xLegend.text === '收起图例' && xLegend.sw <= xLegend.cw + 1 && xLegend.rows === 6 && ['区域', '等级', '状态', '当季', '距家', '免费'].every(t => xLegend.legendText.includes(t)) && xLegend.legendLeft >= 0 && xLegend.legendRight <= 320 && xLegend.legendRight >= 320 - 24 && xLegend.legendSW <= xLegend.legendCW + 1 && xLegend.legendTop >= xLegend.toolBottom && xLegend.legendBottom >= xLegend.btnTop - 12 && xLegend.legendBottom <= xLegend.btnTop + 1 && xLegend.btnBottom <= xLegend.stageBottom && xLegend.btnLeft >= 0 && xLegend.btnRight <= 320 && xLegend.btnSW <= xLegend.btnCW + 1 && xLegend.toolSW <= xLegend.toolCW + 1, JSON.stringify(xLegend));
+check('320px 图例在右下角按钮上方展开，6 行完整不溢出不遮工具条', xLegend.open && xLegend.expanded === 'true' && xLegend.text === '收起图例' && xLegend.sw <= xLegend.cw + 1 && xLegend.rows === 6 && ['区域', '等级', '状态', '当季', '距家', '免费'].every(t => xLegend.legendText.includes(t)) && xLegend.legendText.includes('角标') && xLegend.legendLeft >= 0 && xLegend.legendRight <= 320 && xLegend.legendRight >= 320 - 24 && xLegend.legendSW <= xLegend.legendCW + 1 && xLegend.legendTop >= xLegend.toolBottom && xLegend.legendBottom >= xLegend.btnTop - 12 && xLegend.legendBottom <= xLegend.btnTop + 1 && xLegend.btnBottom <= xLegend.stageBottom && xLegend.btnLeft >= 0 && xLegend.btnRight <= 320 && xLegend.btnSW <= xLegend.btnCW + 1 && xLegend.toolSW <= xLegend.toolCW + 1, JSON.stringify(xLegend));
 await xp.locator('[data-action="map-legend-toggle"]').click(); await xp.waitForTimeout(140);
 const xLegendClosed = await xp.evaluate(() => { const lg = document.querySelector('#map-legend'); const wrap = document.querySelector('#map-legend-wrap'); return { open: wrap.classList.contains('is-open'), expanded: document.querySelector('[data-action="map-legend-toggle"]').getAttribute('aria-expanded'), h: Math.round(lg.getBoundingClientRect().height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; });
 check('320px 图例再次点按恢复折叠', !xLegendClosed.open && xLegendClosed.expanded === 'false' && xLegendClosed.h === 0 && xLegendClosed.sw <= xLegendClosed.cw + 1, JSON.stringify(xLegendClosed));
@@ -2226,9 +2260,10 @@ const freeDetail = await fsp.evaluate(() => ({
   rule: document.querySelector('.detail-rule')?.innerText || '',
   usage: document.querySelector('.usage-panel')?.innerText || '',
   submitText: document.querySelector('#log-visit-form button[type="submit"]')?.innerText || '',
+  seasonFlag: document.querySelector('.detail-fact--season .season-flag')?.textContent || '',
   formInside: !!document.querySelector('.detail-banner')?.closest('#sheet')
 }));
-check('免费景点详情：显示免费开放/不计入/已到访，不显示卡内价与单次省下', freeDetail.title === '陕西历史博物馆' && freeDetail.banner.includes('免费') && freeDetail.banner.includes('不计入') && freeDetail.banner.includes('已到访') && !freeDetail.banner.includes('¥') && freeDetail.facts.includes('免费开放') && freeDetail.rule.includes('开放提示') && freeDetail.rule.includes('周一闭馆') && freeDetail.usage.includes('到访记录') && !freeDetail.usage.includes('还剩') && freeDetail.submitText.includes('记一次到访'), JSON.stringify(freeDetail));
+check('免费景点详情：显示免费开放/不计入/已到访，不显示卡内价与单次省下，当季徽标不含剩余次数', freeDetail.title === '陕西历史博物馆' && freeDetail.banner.includes('免费') && freeDetail.banner.includes('不计入') && freeDetail.banner.includes('已到访') && !freeDetail.banner.includes('¥') && freeDetail.facts.includes('免费开放') && freeDetail.rule.includes('开放提示') && freeDetail.rule.includes('周一闭馆') && freeDetail.usage.includes('到访记录') && !freeDetail.usage.includes('还剩') && freeDetail.submitText.includes('记一次到访') && freeDetail.seasonFlag === '当季推荐', JSON.stringify(freeDetail));
 for (let i = 1; i <= 2; i += 1) {
   await fsp.locator('#log-visit-form button[type="submit"]').click();
   await fsp.waitForFunction((n) => RoamApp.state.visits.filter(v => v.attractionId === 101).length === n, i);
