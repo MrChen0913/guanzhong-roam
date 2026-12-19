@@ -1020,12 +1020,19 @@
     return html;
   }
 
-  var LEDGER_COLUMNS = ['编号', '名称', '简称', '权益类型', '卡内价', '限次', '使用进度', '参考门票', '单次省', '距离', '适宜月份', '城市', '区县', '等级', '类别', '预约', '使用规则', '开放/参考提示', '标签', '别名', '简介', '详情'];
+  var LEDGER_COLUMNS = ['编号', '名称', '权益类型', '价格', '次数/进度', '适宜月份', '距离', '城市·区县', '等级·类别', '预约', '规则/提示', '详情'];
 
   function ledgerKindOf(a) {
     if (isFreeOpen(a)) return 'free';
     if (isPaidOpen(a)) return 'paid';
     return 'card';
+  }
+
+  function ledgerTypeText(a) {
+    if (isFreeOpen(a)) return '免费开放景点';
+    if (isPaidOpen(a)) return '付费景点（参考）';
+    if (a.cardPrice > 0) return '补贴票';
+    return '免费权益';
   }
 
   function ledgerTypeTag(a) {
@@ -1062,14 +1069,23 @@
     } else {
       usageText = '已用 ' + u.used + ' / ' + u.limit + ' 次';
     }
-    var usageHTML = (referenceOpen ? '' : dotsHTML(a, u, false)) + '<span class="' + usageCls + '">' + esc(usageText) + '</span>';
-    var cardPriceText = referenceOpen ? '—' : (a.cardPrice === 0 ? '免费' : '¥' + money(a.cardPrice));
     var limitText = referenceOpen ? '不限' : '限 ' + a.limit + ' 次';
-    var gateText = freeOpen ? '免费' : '¥' + money(a.gatePrice);
-    var saveText = referenceOpen ? '—' : '¥' + money(save);
-    var noteText = freeOpen ? a.freeNote : (paidOpen ? a.paidNote : '—');
-    var tagsText = (a.tags || []).join(' · ') || '—';
-    var aliasesText = (a.aliases || []).join('、') || '—';
+    var timesHTML = (referenceOpen ? '' : dotsHTML(a, u, false)) +
+      '<span class="lt-limit">' + esc(limitText) + '</span>' +
+      '<span class="lt-times-sep"> · </span>' +
+      '<span class="' + usageCls + '">' + esc(usageText) + '</span>';
+    var priceHTML;
+    if (freeOpen) {
+      priceHTML = esc('免费');
+    } else if (paidOpen) {
+      priceHTML = esc('参考 ¥' + money(a.gatePrice));
+    } else {
+      var flowText = '¥' + money(a.gatePrice) + ' → ' + (a.cardPrice === 0 ? '免费' : '¥' + money(a.cardPrice));
+      priceHTML = '<span class="lt-price-main">' + esc(flowText) + '</span> <span class="lt-price-sub">· 省 ¥' + esc(money(save)) + '</span>';
+    }
+    var placeText = (a.city || '—') + ' · ' + (a.area || '—');
+    var gradeCatText = (a.grade || '—') + ' · ' + (a.category || '—');
+    var ruleNoteText = freeOpen ? a.freeNote : (paidOpen ? a.paidNote : a.rule);
     var monthHTML = '<span class="lt-months">' + esc(month.text) + '</span>' + (month.highlight ? '<span class="season-flag">本月</span>' : '');
     var distCls = 'lt-distance' + (dist.kind === 'unset' ? ' is-unset' : (dist.kind === 'none' ? ' is-none' : ''));
     var rowCls = 'ledger-row' + (month.highlight ? ' is-season' : '') + (freeOpen ? ' is-free-open' : '') + (paidOpen ? ' is-paid-open' : '');
@@ -1079,25 +1095,15 @@
       '<tr class="' + rowCls + '" data-id="' + a.id + '" data-kind="' + kind + '" data-action="open-attraction" tabindex="0">' +
         '<th scope="row" class="lt-id">' + a.id + '</th>' +
         ledgerTd('名称', '<button class="ledger-name-btn" type="button" data-action="open-attraction" data-id="' + a.id + '">' + esc(a.name) + '</button>', 'lt-name') +
-        ledgerTd('简称', esc(a.shortName || '—')) +
         ledgerTd('权益类型', ledgerTypeTag(a), 'lt-type') +
-        ledgerTd('卡内价', esc(cardPriceText)) +
-        ledgerTd('限次', esc(limitText)) +
-        ledgerTd('使用进度', usageHTML) +
-        ledgerTd('参考门票', esc(gateText)) +
-        ledgerTd('单次省', esc(saveText)) +
-        ledgerTd('距离', esc(dist.text), distCls, dist.kind === 'ok' ? '距家直线距离' : '') +
+        ledgerTd('价格', priceHTML, 'lt-price') +
+        ledgerTd('次数/进度', timesHTML, 'lt-times') +
         ledgerTd('适宜月份', monthHTML, '', '推荐游玩：' + month.text) +
-        ledgerTd('城市', esc(a.city || '—')) +
-        ledgerTd('区县', esc(a.area || '—')) +
-        ledgerTd('等级', esc(a.grade || '—')) +
-        ledgerTd('类别', esc(a.category || '—')) +
+        ledgerTd('距离', esc(dist.text), distCls, dist.kind === 'ok' ? '距家直线距离' : '') +
+        ledgerTd('城市·区县', esc(placeText), 'lt-place') +
+        ledgerTd('等级·类别', esc(gradeCatText), 'lt-grade-cat') +
         ledgerTd('预约', esc(reservedText(a))) +
-        ledgerTd('使用规则', esc(a.rule || '—')) +
-        ledgerTd('开放/参考提示', esc(noteText || '—')) +
-        ledgerTd('标签', esc(tagsText)) +
-        ledgerTd('别名', esc(aliasesText)) +
-        ledgerTd('简介', esc(a.blurb || '—')) +
+        ledgerTd('规则/提示', esc(ruleNoteText || '—'), 'lt-rule-note') +
         ledgerTd('详情', '<button class="ledger-detail-btn" type="button" data-action="open-attraction" data-id="' + a.id + '" aria-label="' + esc(detailLabel) + '" title="' + esc(detailLabel) + '">' + icon('arrow') + '</button>', 'lt-detail') +
       '</tr>'
     );
@@ -3145,6 +3151,43 @@
 
   // ————————————————————— 景点详情弹层 ——————————————————————————
 
+  function detailFullInfoHTML(a, season) {
+    var freeOpen = isFreeOpen(a);
+    var paidOpen = isPaidOpen(a);
+    var referenceOpen = freeOpen || paidOpen;
+    var save = referenceOpen ? null : Core.round2(a.gatePrice - a.cardPrice);
+    var rows = [
+      ['编号', String(a.id)],
+      ['名称', a.name],
+      ['简称', a.shortName || '—'],
+      ['权益类型', ledgerTypeText(a)],
+      ['城市', a.city || '—'],
+      ['区县', a.area || '—'],
+      ['等级', a.grade || '—'],
+      ['类别', a.category || '—'],
+      ['参考门票', freeOpen ? '免费' : '¥' + money(a.gatePrice)],
+      ['卡内价', referenceOpen ? '—' : (a.cardPrice === 0 ? '免费' : '¥' + money(a.cardPrice))],
+      ['单次省', referenceOpen ? '—' : '¥' + money(save)],
+      ['限次', referenceOpen ? '不限' : '限 ' + a.limit + ' 次'],
+      ['适宜月份', season.text],
+      ['预约', reservedText(a)],
+      ['规则/提示', freeOpen ? (a.freeNote || '—') : (paidOpen ? (a.paidNote || '—') : (a.rule || '—'))],
+      ['标签', (a.tags || []).join(' · ') || '—'],
+      ['别名', (a.aliases || []).join('、') || '—'],
+      ['简介', a.blurb || '—']
+    ];
+    return (
+      '<section class="detail-fullinfo" aria-labelledby="fullinfo-heading">' +
+        '<h3 class="detail-note-title" id="fullinfo-heading">完整资料</h3>' +
+        '<dl class="detail-info-grid">' +
+          rows.map(function (row) {
+            return '<div><dt>' + esc(row[0]) + '</dt><dd>' + esc(row[1]) + '</dd></div>';
+          }).join('') +
+        '</dl>' +
+      '</section>'
+    );
+  }
+
   function renderDetailSheet() {
     var sheet = ui.sheet;
     if (!sheet || sheet.type !== 'detail') return '';
@@ -3382,6 +3425,7 @@
             planAddHTML +
           '</div>' +
         '</div>' +
+        detailFullInfoHTML(a, season) +
         noteHTML +
       sheetFootHTML()
     );

@@ -2408,7 +2408,7 @@ input[type='date'] {
 
 .ledger-table {
   width: 100%;
-  min-width: 1960px;
+  min-width: 1420px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 12px;
@@ -2506,33 +2506,47 @@ input[type='date'] {
   min-width: 130px;
 }
 
-.ledger-table td[data-label="使用进度"] {
-  min-width: 112px;
+.ledger-table td[data-label="价格"] {
+  min-width: 190px;
 }
 
-.ledger-table td[data-label="使用规则"] {
-  min-width: 170px;
+.ledger-table td[data-label="次数/进度"] {
+  min-width: 140px;
 }
 
-.ledger-table td[data-label="开放/参考提示"] {
-  min-width: 260px;
+.ledger-table td[data-label="规则/提示"] {
+  min-width: 250px;
 }
 
-.ledger-table td[data-label="标签"] {
-  min-width: 150px;
+.ledger-table td[data-label="城市·区县"] {
+  min-width: 140px;
 }
 
-.ledger-table td[data-label="别名"] {
-  min-width: 120px;
-}
-
-.ledger-table td[data-label="简介"] {
-  min-width: 280px;
-  max-width: 360px;
+.ledger-table td[data-label="等级·类别"] {
+  min-width: 140px;
 }
 
 .ledger-table td[data-label="适宜月份"] {
   min-width: 132px;
+}
+
+.lt-price-main {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.lt-price-sub {
+  font-size: 11px;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.lt-limit {
+  font-weight: 700;
+}
+
+.lt-times-sep {
+  color: var(--ink-faint);
 }
 
 .ledger-name-btn {
@@ -5418,6 +5432,10 @@ input[type='date'] {
     grid-template-columns: 1fr;
   }
 
+  .detail-info-grid {
+    grid-template-columns: 1fr;
+  }
+
   .detail-fact {
     padding: 10px 0;
     border-left: 0;
@@ -6587,6 +6605,51 @@ body.is-map-route .site-foot {
 .map-pin--paid .map-pin-body {
   border-style: double;
   border-width: 3px;
+}
+
+.detail-fullinfo {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.detail-fullinfo .detail-note-title {
+  margin-bottom: 8px;
+}
+
+.detail-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+  margin: 0;
+}
+
+.detail-info-grid > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.detail-info-grid dt {
+  flex: 0 0 5.2em;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.6;
+  letter-spacing: 0.04em;
+  color: var(--ink-faint);
+}
+
+.detail-info-grid dd {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .detail-banner--paid {

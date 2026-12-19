@@ -635,10 +635,12 @@ const dSearch = await page.evaluate(() => {
   return { pl: pl, pr: pr, svgRight: Math.round(vr.right), textLeft: Math.round(sr.left + pl), kbdLeft: Math.round(kr.left), textRight: Math.round(sr.right - pr) };
 });
 check('桌面权益搜索框：放大镜与 / 提示不压文字，左右内边距充足', dSearch.pl >= 48 && dSearch.pr >= 64 && dSearch.svgRight <= dSearch.textLeft - 8 && dSearch.kbdLeft >= dSearch.textRight + 8, JSON.stringify(dSearch));
-check('清单首行使用规则列展示使用规则', (await page.locator('.ledger-row').first().locator('td[data-label="使用规则"]').textContent()).trim() === '法定节假日不可用');
+check('清单首行规则/提示列展示使用规则', (await page.locator('.ledger-row').first().locator('td[data-label="规则/提示"]').textContent()).trim() === '法定节假日不可用');
 const countRows = async () => page.locator('.ledger-row').count();
 const headSpans = await page.evaluate(() => [...document.querySelectorAll('.ledger-table thead th')].map(s => s.textContent.trim()));
-check('权益明细表 22 列表头：编号第一，按重要程度排序', JSON.stringify(headSpans) === JSON.stringify(['编号', '名称', '简称', '权益类型', '卡内价', '限次', '使用进度', '参考门票', '单次省', '距离', '适宜月份', '城市', '区县', '等级', '类别', '预约', '使用规则', '开放/参考提示', '标签', '别名', '简介', '详情']), JSON.stringify(headSpans));
+const expectedLedgerHead = ['编号', '名称', '权益类型', '价格', '次数/进度', '适宜月份', '距离', '城市·区县', '等级·类别', '预约', '规则/提示', '详情'];
+const expectedLedgerLabels = expectedLedgerHead.slice(1);
+check('权益明细表 12 列表头：编号第一，合并相似列并隐藏简介等', JSON.stringify(headSpans) === JSON.stringify(expectedLedgerHead), JSON.stringify(headSpans));
 const ledgerLayout = await page.evaluate(() => {
   const wrap = document.querySelector('.ledger-table-wrap');
   const table = document.querySelector('.ledger-table');
@@ -651,13 +653,13 @@ const ledgerLayout = await page.evaluate(() => {
     hasTable: !!table, wrapOverflow: wrap ? getComputedStyle(wrap).overflowX : '',
     oldHead: document.querySelectorAll('.ledger-head').length, oldLedger: document.querySelectorAll('.ledger').length,
     firstId: first ? first.textContent.trim() : '', labels, sticky: first ? getComputedStyle(first).position : '',
-    name: cell('名称'), short: cell('简称'), type: cell('权益类型'), cardPrice: cell('卡内价'), limit: cell('限次'), usage: cell('使用进度'), gate: cell('参考门票'), save: cell('单次省'), months: cell('适宜月份'), city: cell('城市'), area: cell('区县'), grade: cell('等级'), category: cell('类别'), reserve: cell('预约'), rule: cell('使用规则'), note: cell('开放/参考提示'), tags: cell('标签'), aliases: cell('别名'), blurb: cell('简介'), dist: cell('距离'),
+    name: cell('名称'), type: cell('权益类型'), price: cell('价格'), times: cell('次数/进度'), months: cell('适宜月份'), dist: cell('距离'), place: cell('城市·区县'), gradeCat: cell('等级·类别'), reserve: cell('预约'), ruleNote: cell('规则/提示'),
     noGroupedMeta: row ? row.querySelectorAll('.lr-main, .lr-extra, .lr-season-col').length : -1,
     docSW: document.documentElement.scrollWidth, docCW: document.documentElement.clientWidth
   };
 });
-check('明细表替换旧卡片：语义表格、每属性独立列、编号固定首列', ledgerLayout.hasTable && ledgerLayout.oldHead === 0 && ledgerLayout.oldLedger === 0 && ledgerLayout.firstId === '1' && ledgerLayout.sticky === 'sticky' && JSON.stringify(ledgerLayout.labels) === JSON.stringify(['名称', '简称', '权益类型', '卡内价', '限次', '使用进度', '参考门票', '单次省', '距离', '适宜月份', '城市', '区县', '等级', '类别', '预约', '使用规则', '开放/参考提示', '标签', '别名', '简介', '详情']) && ledgerLayout.noGroupedMeta === 0 && (ledgerLayout.wrapOverflow === 'auto' || ledgerLayout.wrapOverflow === 'scroll') && ledgerLayout.docSW <= ledgerLayout.docCW + 1, JSON.stringify({ first: ledgerLayout.firstId, labels: ledgerLayout.labels, sticky: ledgerLayout.sticky, wrapOverflow: ledgerLayout.wrapOverflow }));
-check('明细表拆分展示每个属性值（首行武当山）', ledgerLayout.name === '武当山风景区（新）' && ledgerLayout.short === '武当山' && ledgerLayout.type === '补贴票' && ledgerLayout.cardPrice === '¥120' && ledgerLayout.limit === '限 1 次' && ledgerLayout.usage.includes('未使用') && ledgerLayout.gate === '¥240' && ledgerLayout.save === '¥120' && ledgerLayout.months === '4–5、9–10 月' && ledgerLayout.city === '十堰' && ledgerLayout.area === '丹江口市' && ledgerLayout.grade === '5A' && ledgerLayout.category === '自然山水' && ledgerLayout.reserve === '需提前 1 天预约' && ledgerLayout.rule === '法定节假日不可用' && ledgerLayout.note === '—' && ledgerLayout.tags.includes('道教名山') && ledgerLayout.aliases.includes('武当山') && ledgerLayout.blurb.includes('道教名山') && ledgerLayout.dist === '未设家', JSON.stringify(ledgerLayout));
+check('明细表替换旧卡片：语义表格 12 列、编号固定首列', ledgerLayout.hasTable && ledgerLayout.oldHead === 0 && ledgerLayout.oldLedger === 0 && ledgerLayout.firstId === '1' && ledgerLayout.sticky === 'sticky' && JSON.stringify(ledgerLayout.labels) === JSON.stringify(expectedLedgerLabels) && ledgerLayout.noGroupedMeta === 0 && (ledgerLayout.wrapOverflow === 'auto' || ledgerLayout.wrapOverflow === 'scroll') && ledgerLayout.docSW <= ledgerLayout.docCW + 1, JSON.stringify({ first: ledgerLayout.firstId, labels: ledgerLayout.labels, sticky: ledgerLayout.sticky, wrapOverflow: ledgerLayout.wrapOverflow }));
+check('明细表合并列展示首行武当山（价格 / 次数进度 / 城市区县 / 等级类别 / 规则提示）', ledgerLayout.name === '武当山风景区（新）' && ledgerLayout.type === '补贴票' && ledgerLayout.price === '¥240 → ¥120 · 省 ¥120' && ledgerLayout.times === '限 1 次 · 未使用' && ledgerLayout.months === '4–5、9–10 月' && ledgerLayout.dist === '未设家' && ledgerLayout.place === '十堰 · 丹江口市' && ledgerLayout.gradeCat === '5A · 自然山水' && ledgerLayout.reserve === '需提前 1 天预约' && ledgerLayout.ruleNote === '法定节假日不可用' && !JSON.stringify(ledgerLayout).includes('undefined') && !JSON.stringify(ledgerLayout).includes('NaN'), JSON.stringify(ledgerLayout));
 const rowKeyboard = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row[data-id="1"]');
   const btn = row ? row.querySelector('.ledger-name-btn') : null;
@@ -698,15 +700,21 @@ check('距离列：设家后显示距家直线距离，缺坐标显示 —，清
 const freeRowInfo = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row[data-id="201"]');
   const cell = (label) => { const td = row ? row.querySelector('td[data-label="' + label + '"]') : null; return td ? td.textContent.trim() : ''; };
-  return { kind: row ? row.getAttribute('data-kind') : '', id: row ? row.querySelector('th.lt-id').textContent.trim() : '', type: cell('权益类型'), cardPrice: cell('卡内价'), limit: cell('限次'), usage: cell('使用进度'), gate: cell('参考门票'), save: cell('单次省'), months: cell('适宜月份'), city: cell('城市'), rule: cell('使用规则'), note: cell('开放/参考提示'), dist: cell('距离'), dots: row ? row.querySelectorAll('.quota-dots').length : -1, cls: row ? row.className : '' };
+  return { kind: row ? row.getAttribute('data-kind') : '', id: row ? row.querySelector('th.lt-id').textContent.trim() : '', type: cell('权益类型'), price: cell('价格'), times: cell('次数/进度'), months: cell('适宜月份'), place: cell('城市·区县'), gradeCat: cell('等级·类别'), ruleNote: cell('规则/提示'), dist: cell('距离'), dots: row ? row.querySelectorAll('.quota-dots').length : -1, cls: row ? row.className : '' };
 });
-check('免费景点行：各属性独立列，不限次、免费、开放提示独立成列', freeRowInfo.kind === 'free' && freeRowInfo.id === '201' && freeRowInfo.type === '免费开放景点' && freeRowInfo.cardPrice === '—' && freeRowInfo.limit === '不限' && freeRowInfo.usage === '未到访' && freeRowInfo.gate === '免费' && freeRowInfo.save === '—' && freeRowInfo.months === '全年本月' && freeRowInfo.city === '西安' && freeRowInfo.rule === '常年免费开放' && freeRowInfo.note.includes('周一闭馆') && freeRowInfo.dist === '未设家' && freeRowInfo.dots === 0 && freeRowInfo.cls.includes('is-free-open'), JSON.stringify(freeRowInfo));
+check('免费景点行：合并列展示免费/不限/未到访/开放提示与地区等级', freeRowInfo.kind === 'free' && freeRowInfo.id === '201' && freeRowInfo.type === '免费开放景点' && freeRowInfo.price === '免费' && freeRowInfo.times === '不限 · 未到访' && freeRowInfo.months === '全年本月' && freeRowInfo.place === '西安 · 雁塔区' && freeRowInfo.gradeCat === '— · 博物馆' && freeRowInfo.ruleNote.includes('周一闭馆') && freeRowInfo.dist === '未设家' && freeRowInfo.dots === 0 && freeRowInfo.cls.includes('is-free-open'), JSON.stringify(freeRowInfo));
 const paidRowInfo = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row[data-id="301"]');
   const cell = (label) => { const td = row ? row.querySelector('td[data-label="' + label + '"]') : null; return td ? td.textContent.trim() : ''; };
-  return { kind: row ? row.getAttribute('data-kind') : '', id: row ? row.querySelector('th.lt-id').textContent.trim() : '', type: cell('权益类型'), cardPrice: cell('卡内价'), limit: cell('限次'), usage: cell('使用进度'), gate: cell('参考门票'), save: cell('单次省'), months: cell('适宜月份'), city: cell('城市'), rule: cell('使用规则'), note: cell('开放/参考提示'), dots: row ? row.querySelectorAll('.quota-dots').length : -1, cls: row ? row.className : '' };
+  return { kind: row ? row.getAttribute('data-kind') : '', id: row ? row.querySelector('th.lt-id').textContent.trim() : '', type: cell('权益类型'), price: cell('价格'), times: cell('次数/进度'), months: cell('适宜月份'), place: cell('城市·区县'), gradeCat: cell('等级·类别'), ruleNote: cell('规则/提示'), dots: row ? row.querySelectorAll('.quota-dots').length : -1, cls: row ? row.className : '' };
 });
-check('付费参考景点行：属性拆分、参考门票与付费提示、不计年卡', paidRowInfo.kind === 'paid' && paidRowInfo.id === '301' && paidRowInfo.type === '付费景点（参考）' && paidRowInfo.cardPrice === '—' && paidRowInfo.limit === '不限' && paidRowInfo.usage === '未到访' && paidRowInfo.gate === '¥120' && paidRowInfo.save === '—' && paidRowInfo.months === '全年本月' && paidRowInfo.city === '西安' && paidRowInfo.rule.includes('官方公告') && paidRowInfo.note.includes('官方公告') && paidRowInfo.dots === 0 && paidRowInfo.cls.includes('is-paid-open'), JSON.stringify(paidRowInfo));
+check('付费参考景点行：参考价/不限/未到访/参考提示合并展示，不计年卡', paidRowInfo.kind === 'paid' && paidRowInfo.id === '301' && paidRowInfo.type === '付费景点（参考）' && paidRowInfo.price === '参考 ¥120' && paidRowInfo.times === '不限 · 未到访' && paidRowInfo.months === '全年本月' && paidRowInfo.place === '西安 · 临潼区' && paidRowInfo.gradeCat === '5A · 博物馆' && paidRowInfo.ruleNote.includes('官方公告') && paidRowInfo.dots === 0 && paidRowInfo.cls.includes('is-paid-open'), JSON.stringify(paidRowInfo));
+const discountRowInfo = await page.evaluate(() => {
+  const row = document.querySelector('.ledger-row[data-id="2"]');
+  const cell = (label) => { const td = row ? row.querySelector('td[data-label="' + label + '"]') : null; return td ? td.textContent.trim() : ''; };
+  return { name: cell('名称'), type: cell('权益类型'), price: cell('价格'), times: cell('次数/进度'), place: cell('城市·区县'), gradeCat: cell('等级·类别') };
+});
+check('补贴票合并列口径（金丝峡）：¥100 → ¥50、省 ¥50、限 1 次未使用', discountRowInfo.name === '金丝峡' && discountRowInfo.type === '补贴票' && discountRowInfo.price === '¥100 → ¥50 · 省 ¥50' && discountRowInfo.times === '限 1 次 · 未使用' && discountRowInfo.place === '商洛 · 商南县' && discountRowInfo.gradeCat === '5A · 自然山水', JSON.stringify(discountRowInfo));
 
 await page.selectOption('#filter-city', '西安'); await settle();
 check('筛选 西安 → 48 项（年卡 32 + 免费景点 10 + 付费景点 6）', (await countRows()) === 48, `实际 ${await countRows()}`);
@@ -918,6 +926,15 @@ check('详情展示门市价 ¥80 与免费权益', (await page.locator('.detail
 check('详情展示限次、使用规则与须知口径', (await page.locator('.detail-facts').innerText()).includes('免费 · 限 1 次') && (await page.locator('.detail-rule').innerText()).includes('使用规则') && (await page.locator('.detail-rule').innerText()).includes('法定节假日不可用') && (await page.locator('.detail-note').innerText()).includes('本卡权益限 1 次') && (await page.locator('.detail-note').innerText()).includes('使用规则：法定节假日不可用'));
 const detailSeason5 = await page.locator('.detail-fact--season').innerText();
 check('详情基础信息展示推荐游玩月份（非本月无徽标、无季节文案）', detailSeason5.includes('推荐游玩') && detailSeason5.includes('4–5、9–10 月') && !detailSeason5.includes('春秋两季') && (await page.locator('.detail-fact--season.is-season').count()) === 0 && (await page.locator('.detail-fact--season .season-flag').count()) === 0, detailSeason5.replace(/\n/g, ' | '));
+const fullInfo5 = await page.evaluate(() => {
+  const sec = document.querySelector('.detail-fullinfo');
+  const dts = sec ? [...sec.querySelectorAll('dt')].map(d => d.textContent.trim()) : [];
+  const pairs = {};
+  if (sec) [...sec.querySelectorAll('dt')].forEach(dt => { const dd = dt.nextElementSibling; pairs[dt.textContent.trim()] = dd ? dd.textContent.trim() : ''; });
+  return { exists: !!sec, labels: dts, pairs };
+});
+const expectedFullLabels = ['编号', '名称', '简称', '权益类型', '城市', '区县', '等级', '类别', '参考门票', '卡内价', '单次省', '限次', '适宜月份', '预约', '规则/提示', '标签', '别名', '简介'];
+check('景点详情展示完整资料 18 项（编号、简称、别名、类型等全部字段）', fullInfo5.exists && JSON.stringify(fullInfo5.labels) === JSON.stringify(expectedFullLabels) && fullInfo5.pairs['编号'] === '5' && fullInfo5.pairs['名称'] === '西安秦岭野生动物园' && fullInfo5.pairs['简称'] === '秦岭野生动物园' && fullInfo5.pairs['权益类型'] === '免费权益' && fullInfo5.pairs['城市'] === '西安' && fullInfo5.pairs['区县'] === '长安区' && fullInfo5.pairs['等级'] === '4A' && fullInfo5.pairs['类别'] === '亲子乐园' && fullInfo5.pairs['参考门票'] === '¥80' && fullInfo5.pairs['卡内价'] === '免费' && fullInfo5.pairs['单次省'] === '¥80' && fullInfo5.pairs['限次'] === '限 1 次' && fullInfo5.pairs['适宜月份'] === '4–5、9–10 月' && fullInfo5.pairs['预约'] === '需提前 1 天预约' && fullInfo5.pairs['规则/提示'] === '法定节假日不可用' && fullInfo5.pairs['标签'] === '动物 · 亲子 · 车行区' && fullInfo5.pairs['别名'] === '野生动物园' && fullInfo5.pairs['简介'].includes('秦岭脚下'), JSON.stringify(fullInfo5));
 await page.fill('#log-visit-note', XSS_NOTE); await settle();
 check('备注字数计数更新', (await page.locator('#log-note-count').textContent()) === `${XSS_NOTE.length}/60`);
 await shot('desktop-detail.png', { fullPage: false });
@@ -2168,7 +2185,7 @@ const mBenefitLayout = await mp.evaluate(() => {
   const dist = cell('距离'), months = cell('适宜月份'), type = cell('权益类型');
   return { headHidden: !thead || getComputedStyle(thead).display === 'none', rowDisplay: row ? getComputedStyle(row).display : '', distText: dist ? dist.textContent.trim() : '', monthsText: months ? months.textContent.trim() : '', labelBefore: type ? getComputedStyle(type, '::before').content : '', tdCount: row ? row.querySelectorAll('td[data-label]').length : 0, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
 });
-check('移动端权益卡片：表头隐藏，每个属性逐项显示字段名，不溢出', mBenefitLayout.headHidden && mBenefitLayout.rowDisplay === 'block' && mBenefitLayout.tdCount === 21 && mBenefitLayout.distText === '未设家' && mBenefitLayout.monthsText.includes('4–5、9–10 月') && mBenefitLayout.labelBefore.includes('权益类型') && mBenefitLayout.sw <= mBenefitLayout.cw + 1, JSON.stringify(mBenefitLayout));
+check('移动端权益卡片：表头隐藏，11 项合并属性逐项显示字段名，不溢出', mBenefitLayout.headHidden && mBenefitLayout.rowDisplay === 'block' && mBenefitLayout.tdCount === 11 && mBenefitLayout.distText === '未设家' && mBenefitLayout.monthsText.includes('4–5、9–10 月') && mBenefitLayout.labelBefore.includes('权益类型') && mBenefitLayout.sw <= mBenefitLayout.cw + 1, JSON.stringify(mBenefitLayout));
 await mNoOverflow('移动端权益清单');
 await mShot('mobile-benefits.png');
 
@@ -2260,10 +2277,10 @@ xp.on('pageerror', e => xErrors.push(`[pageerror] ${e.message}`));
 await xp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
 await xp.waitForSelector('.ledger-row');
 const xLedger = await xp.evaluate(() => {
-  const doc = document.documentElement; const row = document.querySelector('.ledger-row'); const rule = row ? row.querySelector('td[data-label="使用规则"]') : null; const months = row ? row.querySelector('td[data-label="适宜月份"]') : null; const dist = row ? row.querySelector('td[data-label="距离"]') : null; const thead = document.querySelector('.ledger-table thead');
+  const doc = document.documentElement; const row = document.querySelector('.ledger-row'); const rule = row ? row.querySelector('td[data-label="规则/提示"]') : null; const months = row ? row.querySelector('td[data-label="适宜月份"]') : null; const dist = row ? row.querySelector('td[data-label="距离"]') : null; const thead = document.querySelector('.ledger-table thead');
   return { sw: doc.scrollWidth, cw: doc.clientWidth, rowSW: row ? row.scrollWidth : 0, rowCW: row ? row.clientWidth : 0, ruleText: rule ? rule.textContent.trim() : '', ruleSW: rule ? rule.scrollWidth : 0, ruleCW: rule ? rule.clientWidth : 0, monthsText: months ? months.textContent.trim() : '', distText: dist ? dist.textContent.trim() : '', headHidden: !thead || getComputedStyle(thead).display === 'none', tdCount: row ? row.querySelectorAll('td[data-label]').length : 0 };
 });
-check('320px 权益清单逐属性卡片无横向溢出且使用规则/适宜月份完整显示，表头隐藏', xLedger.sw <= xLedger.cw + 1 && xLedger.rowSW <= xLedger.rowCW + 1 && xLedger.ruleSW <= xLedger.ruleCW + 1 && xLedger.ruleText === '法定节假日不可用' && xLedger.monthsText.includes('4–5、9–10 月') && xLedger.distText === '未设家' && xLedger.headHidden && xLedger.tdCount === 21, JSON.stringify(xLedger));
+check('320px 权益清单逐属性卡片无横向溢出且规则/提示、适宜月份完整显示，表头隐藏', xLedger.sw <= xLedger.cw + 1 && xLedger.rowSW <= xLedger.rowCW + 1 && xLedger.ruleSW <= xLedger.ruleCW + 1 && xLedger.ruleText === '法定节假日不可用' && xLedger.monthsText.includes('4–5、9–10 月') && xLedger.distText === '未设家' && xLedger.headHidden && xLedger.tdCount === 11, JSON.stringify(xLedger));
 const xSearch = await xp.evaluate(() => {
   const s = document.querySelector('#benefit-search'); const svg = document.querySelector('.search-box > svg'); const kbd = document.querySelector('.search-box kbd');
   const cs = getComputedStyle(s); const sr = s.getBoundingClientRect(); const vr = svg.getBoundingClientRect(); const kr = kbd.getBoundingClientRect();
@@ -2592,7 +2609,7 @@ const freeSpotsRowInfo = await fsp.evaluate(() => {
   const freeRows = rows.slice(100, 112);
   const paidRows = rows.slice(112, 124);
   const typeOf = (r) => r.querySelector('td[data-label="权益类型"]')?.textContent.trim() || '';
-  const noteOf = (r) => r.querySelector('td[data-label="开放/参考提示"]')?.textContent.trim() || '';
+  const noteOf = (r) => r.querySelector('td[data-label="规则/提示"]')?.textContent.trim() || '';
   return {
     ids: freeRows.map(r => r.getAttribute('data-id')),
     allOpen: freeRows.every(r => typeOf(r) === '免费开放景点' && noteOf(r).length >= 6 && noteOf(r) !== '—'),
