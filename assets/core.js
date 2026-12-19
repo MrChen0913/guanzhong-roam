@@ -91,9 +91,17 @@
     return left > 0 ? left : 0;
   }
 
-  // ————— 免费开放景点（年卡之外） —————
+  // ————— 免费开放景点 / 付费参考景点（年卡之外） —————
   function isFreeSpot(attraction) {
     return !!(attraction && typeof attraction === 'object' && attraction.isFreeOpen === true);
+  }
+
+  function isPaidSpot(attraction) {
+    return !!(attraction && typeof attraction === 'object' && attraction.isPaidOpen === true);
+  }
+
+  function isReferenceSpot(attraction) {
+    return isFreeSpot(attraction) || isPaidSpot(attraction);
   }
 
   // ————— 权益次数 —————
@@ -103,7 +111,7 @@
     for (var i = 0; i < list.length; i += 1) {
       if (list[i] && list[i].attractionId === attraction.id) used += 1;
     }
-    if (isFreeSpot(attraction)) {
+    if (isReferenceSpot(attraction)) {
       return { used: used, limit: null, remaining: null, exhausted: false, unlimited: true };
     }
     var limit = attraction.limit;
@@ -114,7 +122,7 @@
   function canLogVisit(attraction, state, date, today) {
     if (!isValidISO(date)) return { ok: false, reason: '请选择有效的入园日期。' };
     if (today && date > today) return { ok: false, reason: '入园日期不能晚于今天。' };
-    if (isFreeSpot(attraction)) return { ok: true, reason: '' };
+    if (isReferenceSpot(attraction)) return { ok: true, reason: '' };
     var visits = state && Array.isArray(state.visits) ? state.visits : [];
     var usage = usageOf(attraction, visits);
     if (usage.exhausted) {
@@ -141,7 +149,7 @@
     var seen = {};
     list.forEach(function (v) {
       var a = v && byId[v.attractionId];
-      if (!a || isFreeSpot(a)) return;
+      if (!a || isReferenceSpot(a)) return;
       totalVisits += 1;
       seen[a.id] = true;
       totalGate += a.gatePrice;
@@ -151,7 +159,7 @@
     });
     var remainingFreeValue = 0, freeRemainingUses = 0;
     (attractions || []).forEach(function (a) {
-      if (isFreeSpot(a)) return;
+      if (isReferenceSpot(a)) return;
       if (a.cardPrice === 0) {
         var u = usageOf(a, list);
         remainingFreeValue += (u.remaining || 0) * a.gatePrice;
@@ -186,12 +194,15 @@
       if (f.category && f.category !== '全部' && a.category !== f.category) return false;
       if (f.benefit && f.benefit !== 'all') {
         var freeOpen = isFreeSpot(a);
+        var paidOpen = isPaidSpot(a);
         if (f.benefit === 'freeOpen') {
           if (!freeOpen) return false;
+        } else if (f.benefit === 'paid') {
+          if (!paidOpen) return false;
         } else if (f.benefit === 'free') {
-          if (freeOpen || a.cardPrice !== 0) return false;
+          if (freeOpen || paidOpen || a.cardPrice !== 0) return false;
         } else if (f.benefit === 'discount') {
-          if (freeOpen || !(a.cardPrice > 0)) return false;
+          if (freeOpen || paidOpen || !(a.cardPrice > 0)) return false;
         } else {
           return false;
         }
@@ -212,7 +223,7 @@
       if (tokens.length) {
         var hay = [
           a.name, a.shortName || '', a.city, a.area, a.grade, a.category,
-          a.rule || '', a.freeNote || '', (a.tags || []).join(' '), (a.aliases || []).join(' '), a.blurb || ''
+          a.rule || '', a.freeNote || '', a.paidNote || '', (a.tags || []).join(' '), (a.aliases || []).join(' '), a.blurb || ''
         ].join(' ').toLowerCase();
         for (var i = 0; i < tokens.length; i += 1) {
           if (hay.indexOf(tokens[i]) === -1) return false;
@@ -252,16 +263,18 @@
       } else {
         reservation = { status: 'ok', latest: latest, text: '最晚 ' + latest + ' 预约' };
       }
-      var quotaWarning = !isFreeSpot(a) && usage.exhausted;
-      var expiredWarning = !isFreeSpot(a) && !!(exp && plan.date > exp);
+      var quotaWarning = !isReferenceSpot(a) && usage.exhausted;
+      var expiredWarning = !isReferenceSpot(a) && !!(exp && plan.date > exp);
       if (reservation.status === 'late') warningCount += 1;
       if (quotaWarning) warningCount += 1;
       if (expiredWarning) warningCount += 1;
 
-      var save = isFreeSpot(a) ? 0 : round2(a.gatePrice - a.cardPrice);
+      var save = isReferenceSpot(a) ? 0 : round2(a.gatePrice - a.cardPrice);
       totalSave += save;
-      totalCardCost += a.cardPrice;
-      totalGate += a.gatePrice;
+      if (!isReferenceSpot(a)) {
+        totalCardCost += a.cardPrice;
+        totalGate += a.gatePrice;
+      }
       return {
         attraction: a,
         usage: usage,
@@ -299,7 +312,7 @@
     var max = opts.max || 3;
     var vis = Array.isArray(visits) ? visits : [];
     var candidates = (attractions || []).filter(function (a) {
-      if (isFreeSpot(a)) return false;
+      if (isReferenceSpot(a)) return false;
       if (a.cardPrice !== 0) return false;
       if (city && a.city !== city) return false;
       if (category && category !== '全部' && a.category !== category) return false;
@@ -312,7 +325,7 @@
     return candidates.slice(0, max);
   }
 
-  // ————— 地点、距离、区域与推荐季节 —————
+  // ————— 地点、距离、区域与适宜月份 —————
   var SHAANXI_CITIES = ['咸阳', '渭南', '商洛', '铜川', '安康', '汉中', '延安'];
 
   function round6(n) {
@@ -487,7 +500,7 @@
     return parts.join('、') + ' 月';
   }
 
-  function seasonStateOf(attraction, visits, todayISOValue) {
+  function monthStateOf(attraction, visits, todayISOValue) {
     var a = attraction && typeof attraction === 'object' && !Array.isArray(attraction) ? attraction : null;
     var months = [];
     if (a && Array.isArray(a.bestMonths)) {
@@ -500,12 +513,11 @@
       });
       months.sort(function (x, y) { return x - y; });
     }
-    var season = a && typeof a.bestSeason === 'string' ? a.bestSeason : '';
     var month = monthOfISO(todayISOValue);
-    var inSeason = month !== null && months.indexOf(month) !== -1;
+    var inMonth = month !== null && months.indexOf(month) !== -1;
     var remaining = null;
     var hasRemaining = false;
-    if (isFreeSpot(a)) {
+    if (isReferenceSpot(a)) {
       hasRemaining = true;
     } else {
       remaining = 0;
@@ -515,16 +527,21 @@
       }
       hasRemaining = remaining > 0;
     }
-    var text = months.length ? (monthsLabel(months) + (season ? ' · ' + season : '')) : season;
+    var text = months.length ? monthsLabel(months) : '';
     return {
       months: months,
-      season: season,
       text: text,
-      inSeason: inSeason,
+      currentMonth: month,
+      inMonth: inMonth,
       remaining: remaining,
       hasRemaining: hasRemaining,
-      highlight: inSeason && hasRemaining
+      highlight: inMonth && hasRemaining
     };
+  }
+
+  // 兼容旧调用名：语义已改为适宜月份。
+  function seasonStateOf(attraction, visits, todayISOValue) {
+    return monthStateOf(attraction, visits, todayISOValue);
   }
 
   // ————— 状态与导入导出 —————
@@ -620,7 +637,7 @@
       if (!isValidISO(v.date)) return fail('景点「' + a.shortName + '」的记录日期无效。');
       if (v.note !== undefined && typeof v.note !== 'string') return fail('入园备注格式无效。');
       usageCount[a.id] = (usageCount[a.id] || 0) + 1;
-      if (!isFreeSpot(a) && usageCount[a.id] > a.limit) {
+      if (!isReferenceSpot(a) && usageCount[a.id] > a.limit) {
         return fail('景点「' + a.shortName + '」的记录次数超过权益上限（' + a.limit + ' 次）。');
       }
       visits.push({
@@ -791,6 +808,72 @@
     return { state: next, changed: true, droppedVisits: droppedVisits, droppedPlans: droppedPlans };
   }
 
+  // ————— 旧免费景点编号迁移（101–112 → 201–212） —————
+  function remapReferenceIds(state) {
+    if (!state || typeof state !== 'object' || Array.isArray(state)) {
+      return { state: state, changed: false };
+    }
+    function cloneWith(obj, key, value) {
+      var copy = {};
+      for (var k in obj) {
+        if (Object.prototype.hasOwnProperty.call(obj, k)) copy[k] = obj[k];
+      }
+      copy[key] = value;
+      return copy;
+    }
+    var visitsChanged = false;
+    var visits = [];
+    if (Array.isArray(state.visits)) {
+      state.visits.forEach(function (v) {
+        if (v && typeof v === 'object' && typeof v.attractionId === 'number' && v.attractionId >= 101 && v.attractionId <= 112) {
+          visits.push(cloneWith(v, 'attractionId', v.attractionId + 100));
+          visitsChanged = true;
+        } else {
+          visits.push(v);
+        }
+      });
+    }
+    var plansChanged = false;
+    var plans = [];
+    if (Array.isArray(state.plans)) {
+      state.plans.forEach(function (p) {
+        if (!p || typeof p !== 'object' || !Array.isArray(p.stops)) {
+          plans.push(p);
+          return;
+        }
+        var seen = {};
+        var stops = [];
+        var stopChanged = false;
+        p.stops.forEach(function (sid) {
+          var nextId = (typeof sid === 'number' && sid >= 101 && sid <= 112) ? sid + 100 : sid;
+          if (typeof nextId === 'number') {
+            if (seen[nextId]) {
+              stopChanged = true;
+              return;
+            }
+            seen[nextId] = true;
+          }
+          if (nextId !== sid) stopChanged = true;
+          stops.push(nextId);
+        });
+        if (stopChanged) {
+          plans.push(cloneWith(p, 'stops', stops));
+          plansChanged = true;
+        } else {
+          plans.push(p);
+        }
+      });
+    }
+    if (!visitsChanged && !plansChanged) return { state: state, changed: false };
+    var next = {};
+    for (var key in state) {
+      if (Object.prototype.hasOwnProperty.call(state, key)) next[key] = state[key];
+    }
+    if (Array.isArray(state.visits)) next.visits = visits;
+    if (Array.isArray(state.plans)) next.plans = plans;
+    return { state: next, changed: true };
+  }
+
   // ————— 地图 —————
   function mapStatusOf(attraction, visits) {
     if (!attraction || typeof attraction !== 'object') return 'unvisited';
@@ -887,6 +970,8 @@
     diffDays: diffDays,
     weekdayCN: weekdayCN,
     isFreeSpot: isFreeSpot,
+    isPaidSpot: isPaidSpot,
+    isReferenceSpot: isReferenceSpot,
     expiryDate: expiryDate,
     cardStatus: cardStatus,
     daysRemaining: daysRemaining,
@@ -909,6 +994,7 @@
     pickMapCredentials: pickMapCredentials,
     validateCoords: validateCoords,
     migrateLegacyState: migrateLegacyState,
+    remapReferenceIds: remapReferenceIds,
     normalizePlacePoint: normalizePlacePoint,
     wgs84ToGcj02: wgs84ToGcj02,
     sanitizeStoredLocations: sanitizeStoredLocations,
@@ -921,6 +1007,7 @@
     gradeKey: gradeKey,
     monthOfISO: monthOfISO,
     monthsLabel: monthsLabel,
+    monthStateOf: monthStateOf,
     seasonStateOf: seasonStateOf
   };
 });
