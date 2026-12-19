@@ -1881,14 +1881,25 @@
     return status === 'exhausted' ? 118 : 120;
   }
 
+  function mapTypeBadge(a) {
+    var freeOpen = isFreeOpen(a);
+    var paidOpen = isPaidOpen(a);
+    if (paidOpen) return { text: '付', cls: 'map-pin-type--paid', label: '付费景点（参考）' };
+    if (freeOpen) return { text: '免', cls: 'map-pin-type--free', label: '免费开放' };
+    if (a.cardPrice > 0) return { text: '折', cls: 'map-pin-type--discount', label: '补贴票' };
+    return null;
+  }
+
   function mapPinHTML(a, status, season, distKm) {
     var gk = Core.gradeKey(a);
     var region = Core.regionOf(a);
     var size = MAP_PIN_SIZES[gk] || 24;
     var freeOpen = isFreeOpen(a);
     var paidOpen = isPaidOpen(a);
-    var gradeText = freeOpen ? '免' : (paidOpen ? '付' : (gk === 'none' ? '演' : gk.toUpperCase()));
-    var gradeLabel = freeOpen ? '免费开放' : (paidOpen ? ((a.grade && a.grade !== '—' ? a.grade + ' · ' : '') + '付费景点（参考）') : (gk === 'none' ? '演艺' : gradeText));
+    var badge = mapTypeBadge(a);
+    var gradeText = freeOpen ? '—' : (gk === 'none' ? '演' : gk.toUpperCase());
+    var typeLabel = paidOpen ? '付费景点（参考）' : (freeOpen ? '免费开放' : (a.cardPrice > 0 ? '补贴票' : '免费权益'));
+    var gradeLabel = freeOpen ? typeLabel : ((gk === 'none' ? '演艺' : gradeText) + ' · ' + typeLabel);
     var short = a.shortName || a.name;
     var seasonInfo = season || seasonInfoFor(a);
     var dist = distKm === undefined ? pinDistanceKm(a) : distKm;
@@ -1904,7 +1915,7 @@
     return '<button type="button" class="' + cls + '" data-attraction-id="' + a.id + '" style="--pin-size:' + size + 'px" title="' + esc(title) + '" aria-label="' + esc(title) + '">' +
       '<span class="map-pin-label">' + esc(short) + '</span>' +
       '<span class="map-pin-body"><span class="map-pin-grade">' + esc(gradeText) + '</span></span>' +
-      (seasonInfo.highlight ? '<span class="map-pin-season" aria-hidden="true">本</span>' : '') +
+      (badge ? '<span class="map-pin-type ' + badge.cls + '" aria-hidden="true">' + badge.text + '</span>' : '') +
       (status === 'visited' ? '<span class="map-pin-flag map-pin-flag--visited" aria-hidden="true">✓</span>' : '') +
       (status === 'exhausted' ? '<span class="map-pin-flag map-pin-flag--exhausted" aria-hidden="true">×</span>' : '') +
       (distCompact ? '<span class="map-pin-dist">' + esc(distCompact) + '</span>' : '') +
@@ -1932,19 +1943,17 @@
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">本月</span>' +
-        '<span class="map-legend-item"><i class="map-legend-ring" aria-hidden="true"></i>金色光环 +「本」角标 = 本月可游且还有次数</span>' +
+        '<span class="map-legend-item"><i class="map-legend-ring" aria-hidden="true"></i>金色光环 = 本月可游且还有次数</span>' +
+      '</div>' +
+      '<div class="map-legend-row">' +
+        '<span class="map-legend-label">类型</span>' +
+        '<span class="map-legend-item"><i class="map-legend-type map-legend-type--discount" aria-hidden="true">折</i>补贴票</span>' +
+        '<span class="map-legend-item"><i class="map-legend-type map-legend-type--free" aria-hidden="true">免</i>免费开放景点</span>' +
+        '<span class="map-legend-item"><i class="map-legend-type map-legend-type--paid" aria-hidden="true">付</i>付费景点（参考）</span>' +
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">距家</span>' +
         '<span class="map-legend-item">' + (hasHome ? '图钉下方数字 = 距家直线距离' : '设置家后显示距家直线距离') + '</span>' +
-      '</div>' +
-      '<div class="map-legend-row">' +
-        '<span class="map-legend-label">免费</span>' +
-        '<span class="map-legend-item"><i class="map-legend-pin" aria-hidden="true">免</i>非年卡 · 免费开放景点</span>' +
-      '</div>' +
-      '<div class="map-legend-row">' +
-        '<span class="map-legend-label">付费</span>' +
-        '<span class="map-legend-item"><i class="map-legend-pin map-legend-pin--paid" aria-hidden="true">付</i>非年卡 · 付费景点（参考）</span>' +
       '</div>'
     );
   }

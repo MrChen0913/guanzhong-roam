@@ -6550,7 +6550,7 @@ body.is-map-route .site-foot {
   box-shadow: 0 0 0 2px var(--gold), 0 0 0 4px rgba(216, 163, 62, 0.25);
 }
 
-.map-legend-pin {
+.map-legend-type {
   display: inline-grid;
   place-items: center;
   flex: 0 0 auto;
@@ -6561,19 +6561,22 @@ body.is-map-route .site-foot {
   font-weight: 800;
   line-height: 1;
   color: #FFF7EA;
-  background: var(--teal);
-  border: 2px dashed #FFF7EA;
+  border: 1.5px solid #FFF7EA;
   border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--teal);
+  box-shadow: 0 0 0 1px rgba(7, 22, 19, 0.35);
 }
 
-.map-legend-pin--paid {
-  color: #FFF7EA;
+.map-legend-type--discount {
+  color: #3A2508;
+  background: linear-gradient(180deg, #FBE7AE, #D8A33E 68%, #B9822A);
+}
+
+.map-legend-type--free {
+  background: var(--teal);
+}
+
+.map-legend-type--paid {
   background: var(--indigo);
-  border-style: double;
-  border-width: 3px;
-  border-color: #FFF7EA;
-  box-shadow: 0 0 0 1px var(--indigo);
 }
 
 /* ————— 地图标记 ————— */
@@ -6763,7 +6766,7 @@ body.is-map-route .site-foot {
   }
 }
 
-.map-pin-season {
+.map-pin-type {
   position: absolute;
   top: -7px;
   left: -7px;
@@ -6777,16 +6780,28 @@ body.is-map-route .site-foot {
   font-size: 9px;
   font-weight: 800;
   line-height: 1;
-  color: #3A2508;
+  color: #FFF7EA;
   pointer-events: none;
-  background: linear-gradient(180deg, #FBE7AE, #D8A33E 68%, #B9822A);
   border: 1.5px solid #FFF7EA;
   border-radius: 50%;
   box-shadow: 0 1px 4px rgba(7, 22, 19, 0.35);
 }
 
-.map-pin--grade-5a .map-pin-season,
-.map-pin--grade-4a .map-pin-season {
+.map-pin-type--discount {
+  color: #3A2508;
+  background: linear-gradient(180deg, #FBE7AE, #D8A33E 68%, #B9822A);
+}
+
+.map-pin-type--free {
+  background: var(--teal);
+}
+
+.map-pin-type--paid {
+  background: var(--indigo);
+}
+
+.map-pin--grade-5a .map-pin-type,
+.map-pin--grade-4a .map-pin-type {
   top: -9px;
   left: -9px;
   width: 19px;
@@ -7510,7 +7525,7 @@ body.is-map-route .site-foot {
     height: 11px;
   }
 
-  .map-legend-pin {
+  .map-legend-type {
     width: 14px;
     height: 14px;
     font-size: 7.5px;
