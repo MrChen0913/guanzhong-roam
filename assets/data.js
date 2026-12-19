@@ -1,5 +1,6 @@
-/* 关中漫游册 · 2027.3 版关中平原主题卡权益数据（按 2026-12-18 签约资源整理，100 项）
- * 景区名单、价格、次数、预约与节假日规则以「畅游西安 / 陕西旅游年票」官方小程序为准。
+/* 关中漫游册 · 2027.3 版关中平原主题卡权益数据（按 2026-12-18 签约资源整理，100 项年卡权益 + 12 处免费开放景点）
+ * 景区名单、价格、次数、预约与节假日规则以「畅游西安 / 陕西旅游年票」官方小程序为准；
+ * 免费开放景点为年卡之外的参考清单，开放、预约与收费项目以景区官方公告为准。
  */
 (function (root, factory) {
   var data = factory();
@@ -143,6 +144,22 @@
     { id: 100, name: '常宁宫园林酒店游泳馆', shortName: '常宁宫游泳馆', city: '西安', area: '长安区', grade: '3A', category: '休闲度假', tags: ['游泳', '亲子', '运动'], gatePrice: 98, cardPrice: 0, limit: 3, rule: '法定节假日不可用', reservationDays: 0, blurb: '常宁宫园林酒店里的游泳馆，逛完行宫顺路游泳放松。', aliases: ['常宁宫游泳馆', '游泳馆'], bestMonths: [6, 7, 8], bestSeason: '夏季' }
   ];
 
+  // 年卡之外的免费开放景点（参考清单，非年卡权益；开放、预约与收费项目以景区官方公告为准）。
+  var freeSpots = [
+    { id: 101, name: '陕西历史博物馆', shortName: '陕西历史博物馆', city: '西安', area: '雁塔区', grade: '—', category: '博物馆', tags: ['博物馆', '历史', '镇馆之宝'], aliases: ['陕历博', '陕西历史博物馆'], gatePrice: 0, cardPrice: 0, limit: null, rule: '常年免费开放', reservationDays: 1, isFreeOpen: true, freeNote: '免费开放，通常需提前在官方渠道实名预约，周一闭馆（以官方公告为准）。', blurb: '中国第一座大型现代化国家级博物馆，周秦汉唐文物云集，常设展免费开放。', bestMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], bestSeason: '四季皆宜' },
+    { id: 102, name: '西安博物院', shortName: '西安博物院', city: '西安', area: '碑林区', grade: '—', category: '博物馆', tags: ['博物馆', '小雁塔', '园林'], aliases: ['小雁塔', '西安博物院'], gatePrice: 0, cardPrice: 0, limit: null, rule: '常年免费开放', reservationDays: 1, isFreeOpen: true, freeNote: '免费开放，通常需提前预约，周二闭馆（以官方公告为准）。', blurb: '博物馆、小雁塔与园林合在一处，闹中取静，适合慢慢逛半天。', bestMonths: [3, 4, 5, 9, 10, 11], bestSeason: '春秋两季' },
+    { id: 103, name: '大唐不夜城', shortName: '大唐不夜城', city: '西安', area: '曲江新区', grade: '—', category: '休闲度假', tags: ['夜游', '步行街', '演出'], aliases: ['不夜城'], gatePrice: 0, cardPrice: 0, limit: null, rule: '常年免费开放', reservationDays: 0, isFreeOpen: true, freeNote: '开放式步行街区，全天可逛；部分演出与体验项目另收费。', blurb: '灯光与唐风演艺串起的步行街，入夜后最热闹，适合饭后慢慢走。', bestMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], bestSeason: '四季皆宜' },
+    { id: 104, name: '大明宫国家遗址公园', shortName: '大明宫遗址公园', city: '西安', area: '新城区', grade: '—', category: '历史人文', tags: ['遗址', '唐文化', '散步'], aliases: ['大明宫', '丹凤门'], gatePrice: 0, cardPrice: 0, limit: null, rule: '常年免费开放', reservationDays: 0, isFreeOpen: true, freeNote: '遗址公园免费开放区域常年可逛，部分展馆与观光车另收费。', blurb: '唐代宫城遗址上的城市公园，丹凤门与太液池一带适合散步骑行。', bestMonths: [3, 4, 5, 9, 10, 11], bestSeason: '春秋两季' },
+    { id: 105, name: '曲江池遗址公园', shortName: '曲江池遗址公园', city: '西安', area: '曲江新区', grade: '—', category: '休闲度假', tags: ['公园', '湖景', '夜游'], aliases: ['曲江池', '南湖'], gatePrice: 0, cardPrice: 0, limit: null, rule: '常年免费开放', reservationDays: 0, isFreeOpen: true, freeNote: '开放式城市公园，全天免费开放。', blurb: '曲江池水与唐风园林相连，傍晚沿湖散步看日落很舒服。', bestMonths: [3, 4, 5, 9, 10, 11], bestSeason: '春秋两季' },
+    { id: 106, name: '兴庆宫公园', shortName: '兴庆宫公园', city: '西安', area: '碑林区', grade: '—', category: '休闲度假', tags: ['公园', '赏花', '亲子'], aliases: ['兴庆公园'], gatePrice: 0, cardPrice: 0, limit: null, rule: '常年免费开放', reservationDays: 0, isFreeOpen: true, freeNote: '免费开放的城市公园，春季赏花人气较高。', blurb: '老西安人的城市公园，春季郁金香与牡丹盛开时最热闹。', bestMonths: [3, 4, 5], bestSeason: '春季' },
+    { id: 107, name: '汉城湖景区', shortName: '汉城湖景区', city: '西安', area: '未央区', grade: '—', category: '自然山水', tags: ['湖景', '汉文化', '骑行'], aliases: ['汉城湖'], gatePrice: 0, cardPrice: 0, limit: null, rule: '常年免费开放', reservationDays: 0, isFreeOpen: true, freeNote: '景区免费开放，游船与部分体验项目另收费。', blurb: '沿汉长安城遗址水系展开的湖景公园，大风阁与骑行道都值得一走。', bestMonths: [4, 5, 9, 10], bestSeason: '春秋两季' },
+    { id: 108, name: '昆明池·七夕公园', shortName: '昆明池·七夕公园', city: '西安', area: '长安区', grade: '—', category: '自然山水', tags: ['湖景', '骑行', '亲子'], aliases: ['昆明池'], gatePrice: 0, cardPrice: 0, limit: null, rule: '常年免费开放', reservationDays: 0, isFreeOpen: true, freeNote: '公园免费开放，部分游乐与体验项目另收费。', blurb: '仿汉昆明池而建的大片水面，环湖骑行和傍晚落日都很出片。', bestMonths: [4, 5, 6, 7, 8, 9, 10], bestSeason: '春夏秋三季' },
+    { id: 109, name: '永兴坊', shortName: '永兴坊', city: '西安', area: '新城区', grade: '—', category: '历史人文', tags: ['美食', '街区', '非遗'], aliases: ['永兴坊'], gatePrice: 0, cardPrice: 0, limit: null, rule: '常年免费开放', reservationDays: 0, isFreeOpen: true, freeNote: '开放式美食文化街区，免费进入，餐饮消费自理。', blurb: '城墙根下的陕西非遗美食街区，摔碗酒与各地小吃集中。', bestMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], bestSeason: '四季皆宜' },
+    { id: 110, name: '诗经里', shortName: '诗经里', city: '西安', area: '长安区', grade: '—', category: '历史人文', tags: ['小镇', '诗经', '亲子'], aliases: ['诗经里小镇'], gatePrice: 0, cardPrice: 0, limit: null, rule: '常年免费开放', reservationDays: 0, isFreeOpen: true, freeNote: '开放式文化小镇，免费进入，部分体验项目另收费。', blurb: '以《诗经》为主题的沣河小镇，青瓦木构与临水街巷适合拍照。', bestMonths: [3, 4, 5, 9, 10, 11], bestSeason: '春秋两季' },
+    { id: 111, name: '茯茶镇', shortName: '茯茶镇', city: '咸阳', area: '泾阳县', grade: '—', category: '休闲度假', tags: ['小镇', '茶文化', '美食'], aliases: ['茯茶小镇'], gatePrice: 0, cardPrice: 0, limit: null, rule: '常年免费开放', reservationDays: 0, isFreeOpen: true, freeNote: '开放式茶文化小镇，免费进入，部分体验项目另收费。', blurb: '泾阳茯茶主题小镇，关中民居间遍布茶馆与小吃铺。', bestMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], bestSeason: '四季皆宜' },
+    { id: 112, name: '袁家村', shortName: '袁家村', city: '咸阳', area: '礼泉县', grade: '—', category: '休闲度假', tags: ['民俗', '美食', '乡村'], aliases: ['袁家村'], gatePrice: 0, cardPrice: 0, limit: null, rule: '常年免费开放', reservationDays: 0, isFreeOpen: true, freeNote: '开放式关中民俗村，免费进入，餐饮与体验项目自理。', blurb: '关中民俗与乡村美食聚集地，石板街两旁都是手工作坊和小吃。', bestMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], bestSeason: '四季皆宜' }
+  ];
+
   // 旧版（84 项）编号 → 2027.3 新编号；旧 59 平利桃花溪已不在新签约名单，映射为 null。
   var legacyIdMap = {};
   (function () {
@@ -233,5 +250,5 @@
     }
   ];
 
-  return { meta: meta, cities: cities, attractions: attractions, routes: routes, legacyIdMap: legacyIdMap };
+  return { meta: meta, cities: cities, attractions: attractions, freeSpots: freeSpots, routes: routes, legacyIdMap: legacyIdMap };
 });

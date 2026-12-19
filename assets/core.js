@@ -91,12 +91,20 @@
     return left > 0 ? left : 0;
   }
 
+  // ————— 免费开放景点（年卡之外） —————
+  function isFreeSpot(attraction) {
+    return !!(attraction && typeof attraction === 'object' && attraction.isFreeOpen === true);
+  }
+
   // ————— 权益次数 —————
   function usageOf(attraction, visits) {
     var list = Array.isArray(visits) ? visits : [];
     var used = 0;
     for (var i = 0; i < list.length; i += 1) {
       if (list[i] && list[i].attractionId === attraction.id) used += 1;
+    }
+    if (isFreeSpot(attraction)) {
+      return { used: used, limit: null, remaining: null, exhausted: false, unlimited: true };
     }
     var limit = attraction.limit;
     var remaining = Math.max(0, limit - used);
@@ -106,6 +114,7 @@
   function canLogVisit(attraction, state, date, today) {
     if (!isValidISO(date)) return { ok: false, reason: '请选择有效的入园日期。' };
     if (today && date > today) return { ok: false, reason: '入园日期不能晚于今天。' };
+    if (isFreeSpot(attraction)) return { ok: true, reason: '' };
     var visits = state && Array.isArray(state.visits) ? state.visits : [];
     var usage = usageOf(attraction, visits);
     if (usage.exhausted) {
@@ -132,7 +141,7 @@
     var seen = {};
     list.forEach(function (v) {
       var a = v && byId[v.attractionId];
-      if (!a) return;
+      if (!a || isFreeSpot(a)) return;
       totalVisits += 1;
       seen[a.id] = true;
       totalGate += a.gatePrice;
@@ -142,6 +151,7 @@
     });
     var remainingFreeValue = 0, freeRemainingUses = 0;
     (attractions || []).forEach(function (a) {
+      if (isFreeSpot(a)) return;
       if (a.cardPrice === 0) {
         var u = usageOf(a, list);
         remainingFreeValue += (u.remaining || 0) * a.gatePrice;
@@ -174,9 +184,18 @@
       if (f.city && f.city !== '全部' && a.city !== f.city) return false;
       if (f.grade && f.grade !== '全部' && a.grade !== f.grade) return false;
       if (f.category && f.category !== '全部' && a.category !== f.category) return false;
-      if (f.benefit === 'free' && a.cardPrice !== 0) return false;
-      if (f.benefit === 'discount' && !(a.cardPrice > 0)) return false;
-      if (f.benefit && f.benefit !== 'all' && f.benefit !== 'free' && f.benefit !== 'discount') return false;
+      if (f.benefit && f.benefit !== 'all') {
+        var freeOpen = isFreeSpot(a);
+        if (f.benefit === 'freeOpen') {
+          if (!freeOpen) return false;
+        } else if (f.benefit === 'free') {
+          if (freeOpen || a.cardPrice !== 0) return false;
+        } else if (f.benefit === 'discount') {
+          if (freeOpen || !(a.cardPrice > 0)) return false;
+        } else {
+          return false;
+        }
+      }
 
       var resDays = a.reservationDays || 0;
       if (f.bookable === 'sameDay' && resDays !== 0) return false;
@@ -193,7 +212,7 @@
       if (tokens.length) {
         var hay = [
           a.name, a.shortName || '', a.city, a.area, a.grade, a.category,
-          a.rule || '', (a.tags || []).join(' '), (a.aliases || []).join(' '), a.blurb || ''
+          a.rule || '', a.freeNote || '', (a.tags || []).join(' '), (a.aliases || []).join(' '), a.blurb || ''
         ].join(' ').toLowerCase();
         for (var i = 0; i < tokens.length; i += 1) {
           if (hay.indexOf(tokens[i]) === -1) return false;
@@ -233,13 +252,13 @@
       } else {
         reservation = { status: 'ok', latest: latest, text: '最晚 ' + latest + ' 预约' };
       }
-      var quotaWarning = usage.exhausted;
-      var expiredWarning = !!(exp && plan.date > exp);
+      var quotaWarning = !isFreeSpot(a) && usage.exhausted;
+      var expiredWarning = !isFreeSpot(a) && !!(exp && plan.date > exp);
       if (reservation.status === 'late') warningCount += 1;
       if (quotaWarning) warningCount += 1;
       if (expiredWarning) warningCount += 1;
 
-      var save = round2(a.gatePrice - a.cardPrice);
+      var save = isFreeSpot(a) ? 0 : round2(a.gatePrice - a.cardPrice);
       totalSave += save;
       totalCardCost += a.cardPrice;
       totalGate += a.gatePrice;
@@ -280,6 +299,7 @@
     var max = opts.max || 3;
     var vis = Array.isArray(visits) ? visits : [];
     var candidates = (attractions || []).filter(function (a) {
+      if (isFreeSpot(a)) return false;
       if (a.cardPrice !== 0) return false;
       if (city && a.city !== city) return false;
       if (category && category !== '全部' && a.category !== category) return false;
@@ -470,12 +490,18 @@
     var season = a && typeof a.bestSeason === 'string' ? a.bestSeason : '';
     var month = monthOfISO(todayISOValue);
     var inSeason = month !== null && months.indexOf(month) !== -1;
-    var remaining = 0;
-    if (a && typeof a.id === 'number' && typeof a.limit === 'number' && isFinite(a.limit)) {
-      remaining = usageOf(a, visits).remaining;
-      if (typeof remaining !== 'number' || !isFinite(remaining) || remaining < 0) remaining = 0;
+    var remaining = null;
+    var hasRemaining = false;
+    if (isFreeSpot(a)) {
+      hasRemaining = true;
+    } else {
+      remaining = 0;
+      if (a && typeof a.id === 'number' && typeof a.limit === 'number' && isFinite(a.limit)) {
+        remaining = usageOf(a, visits).remaining;
+        if (typeof remaining !== 'number' || !isFinite(remaining) || remaining < 0) remaining = 0;
+      }
+      hasRemaining = remaining > 0;
     }
-    var hasRemaining = remaining > 0;
     var text = months.length ? (monthsLabel(months) + (season ? ' · ' + season : '')) : season;
     return {
       months: months,
@@ -581,7 +607,7 @@
       if (!isValidISO(v.date)) return fail('景点「' + a.shortName + '」的记录日期无效。');
       if (v.note !== undefined && typeof v.note !== 'string') return fail('入园备注格式无效。');
       usageCount[a.id] = (usageCount[a.id] || 0) + 1;
-      if (usageCount[a.id] > a.limit) {
+      if (!isFreeSpot(a) && usageCount[a.id] > a.limit) {
         return fail('景点「' + a.shortName + '」的记录次数超过权益上限（' + a.limit + ' 次）。');
       }
       visits.push({
@@ -847,6 +873,7 @@
     todayISO: todayISO,
     diffDays: diffDays,
     weekdayCN: weekdayCN,
+    isFreeSpot: isFreeSpot,
     expiryDate: expiryDate,
     cardStatus: cardStatus,
     daysRemaining: daysRemaining,

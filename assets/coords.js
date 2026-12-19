@@ -102,5 +102,17 @@
   "97": { lng: 110.133629, lat: 34.070246, name: "秋沙鸭亲子乐园", precision: "exact" },
   "98": { lng: 108.774229, lat: 34.179149, name: "西安千荷苑", precision: "exact" },
   "99": { lng: 109.082073, lat: 34.048293, name: "长安区太阳葡萄小镇", precision: "exact" },
-  "100": { lng: 108.940417, lat: 34.105762, name: "常宁宫园林酒店", precision: "exact" }
+  "100": { lng: 108.940417, lat: 34.105762, name: "常宁宫园林酒店", precision: "exact" },
+  "101": { lng: 108.954300, lat: 34.222400, name: "陕西历史博物馆", precision: "approx" },
+  "102": { lng: 108.943600, lat: 34.242500, name: "西安博物院", precision: "approx" },
+  "103": { lng: 108.967200, lat: 34.211500, name: "大唐不夜城", precision: "approx" },
+  "104": { lng: 108.960000, lat: 34.289500, name: "大明宫国家遗址公园", precision: "approx" },
+  "105": { lng: 108.987000, lat: 34.204000, name: "曲江池遗址公园", precision: "approx" },
+  "106": { lng: 108.973500, lat: 34.256000, name: "兴庆宫公园", precision: "approx" },
+  "107": { lng: 108.891000, lat: 34.305000, name: "汉城湖景区", precision: "approx" },
+  "108": { lng: 108.765000, lat: 34.222000, name: "昆明池·七夕公园", precision: "approx" },
+  "109": { lng: 108.966500, lat: 34.264000, name: "永兴坊", precision: "approx" },
+  "110": { lng: 108.748000, lat: 34.214000, name: "诗经里", precision: "approx" },
+  "111": { lng: 108.861000, lat: 34.492000, name: "茯茶镇", precision: "approx" },
+  "112": { lng: 108.536000, lat: 34.671000, name: "袁家村", precision: "approx" }
 });

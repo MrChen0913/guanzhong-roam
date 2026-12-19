@@ -8,7 +8,7 @@ const vm = require('vm');
 const dataPath = path.join(__dirname, '..', 'assets', 'data.js');
 assert.ok(fs.existsSync(dataPath), '缺少 assets/data.js');
 
-const { meta, cities, attractions, routes, legacyIdMap } = require(dataPath);
+const { meta, cities, attractions, freeSpots, routes, legacyIdMap } = require(dataPath);
 const core = require(path.join(__dirname, '..', 'assets', 'core.js'));
 
 // —— 规模与元信息 ——
@@ -333,22 +333,64 @@ assert.deepStrictEqual(routeStops['tongchuan-zhaojin'], [[48, 46]]);
 assert.deepStrictEqual(routeStops['yuncheng-two-days'], [[21, 45], [37, 30]]);
 assert.deepStrictEqual(routeStops['shiyan-yunyang-two-days'], [[54, 79], [22, 84]]);
 
+// —— 免费开放景点（年卡之外，12 项） ——
+assert.ok(Array.isArray(freeSpots), '应导出 freeSpots 数组');
+assert.strictEqual(freeSpots.length, 12, '免费开放景点应为 12 项');
+assert.deepStrictEqual(freeSpots.map((a) => a.id), Array.from({ length: 12 }, (_, i) => i + 101), '免费景点 ID 应为 101..112');
+assert.deepStrictEqual(freeSpots.map((a) => a.name), [
+  '陕西历史博物馆', '西安博物院', '大唐不夜城', '大明宫国家遗址公园', '曲江池遗址公园', '兴庆宫公园',
+  '汉城湖景区', '昆明池·七夕公园', '永兴坊', '诗经里', '茯茶镇', '袁家村',
+], '免费景点名单应固定');
+freeSpots.forEach((a, idx) => {
+  const isXianyang = a.id >= 111;
+  assert.strictEqual(a.isFreeOpen, true, `#${a.id} 应标记 isFreeOpen`);
+  assert.strictEqual(a.gatePrice, 0, `#${a.id} 门票为 0`);
+  assert.strictEqual(a.cardPrice, 0, `#${a.id} 卡内价为 0`);
+  assert.strictEqual(a.limit, null, `#${a.id} 不限次`);
+  assert.strictEqual(a.grade, '—', `#${a.id} 等级为 —`);
+  assert.strictEqual(a.rule, '常年免费开放', `#${a.id} 规则`);
+  assert.ok(seenCities.has(a.city), `#${a.id} 城市须在 cities 中`);
+  assert.strictEqual(a.city, isXianyang ? '咸阳' : '西安', `#${a.id} 城市`);
+  assert.ok(allowedCategories.indexOf(a.category) !== -1, `#${a.id} 类别非法：${a.category}`);
+  assert.ok(a.area && a.shortName, `#${a.id} 基础字段完整`);
+  assert.ok(Array.isArray(a.tags) && a.tags.length >= 1, `#${a.id} 至少一个标签`);
+  assert.ok(Array.isArray(a.aliases) && a.aliases.length >= 1, `#${a.id} 至少一个别名`);
+  assert.ok(typeof a.blurb === 'string' && a.blurb.length >= 8, `#${a.id} 简介太短`);
+  assert.ok(typeof a.freeNote === 'string' && a.freeNote.length >= 6, `#${a.id} 需要开放提示`);
+  assert.ok(a.reservationDays === 0 || a.reservationDays === 1, `#${a.id} 预约天数只能 0/1`);
+  assert.ok(Array.isArray(a.bestMonths) && a.bestMonths.length >= 1, `#${a.id} 缺少 bestMonths`);
+  a.bestMonths.forEach((m, i) => {
+    assert.ok(Number.isInteger(m) && m >= 1 && m <= 12, `#${a.id} bestMonths 只允许 1–12 整数`);
+    if (i > 0) assert.ok(m > a.bestMonths[i - 1], `#${a.id} bestMonths 应严格升序去重`);
+  });
+  assert.ok(SEASON_LABELS.includes(a.bestSeason), `#${a.id} bestSeason 非规范值`);
+  assert.strictEqual(seasonLabelFromMonths(a.bestMonths), a.bestSeason, `#${a.id} bestSeason 应与月份一致`);
+});
+const allSpots = attractions.concat(freeSpots);
+assert.strictEqual(allSpots.length, 112, '合计 112 项（100 年卡 + 12 免费开放）');
+assert.strictEqual(new Set(allSpots.map((a) => a.id)).size, 112, '全部景点 ID 唯一');
+
 // —— 地图坐标与配置 ——
 const coordsPath = path.join(__dirname, '..', 'assets', 'coords.js');
 assert.ok(fs.existsSync(coordsPath), '缺少 assets/coords.js');
 const coords = require(coordsPath);
-const coordCheck = core.validateCoords(coords, attractions);
+const coordCheck = core.validateCoords(coords, allSpots);
 assert.ok(coordCheck.ok, '坐标应完整合法：' + JSON.stringify(coordCheck));
-assert.strictEqual(Object.keys(coords).length, 100, '应有 100 项坐标');
+assert.strictEqual(Object.keys(coords).length, 112, '应有 112 项坐标');
 Object.entries(coords).forEach(([id, c]) => {
   assert.ok(c.lng >= 105 && c.lng <= 113, `#${id} 经度应在关中周边合理范围`);
   assert.ok(c.lat >= 31 && c.lat <= 37.5, `#${id} 纬度应在关中周边合理范围`);
 });
 assert.deepStrictEqual(
-  Object.keys(coords).filter((id) => coords[id].precision === 'approx').sort(),
+  Object.keys(coords).filter((id) => coords[id].precision === 'approx' && Number(id) <= 100).sort(),
   ['10', '76', '79', '80'].sort(),
-  '近似坐标应恰为 10/76/79/80'
+  '年卡权益近似坐标应恰为 10/76/79/80'
 );
+freeSpots.forEach((a) => {
+  const c = coords[String(a.id)];
+  assert.ok(c, `免费景点 #${a.id} 缺少坐标`);
+  assert.strictEqual(c.precision, 'approx', `免费景点 #${a.id} 参考坐标标为 approx`);
+});
 [
   ['1', 111.064479, 32.462186],
   ['2', 110.565892, 33.355401],
@@ -374,8 +416,8 @@ assert.strictEqual(typeof sandbox.window.ROAM_MAP_CONFIG.key, 'string', 'ROAM_MA
 assert.strictEqual(typeof sandbox.window.ROAM_MAP_CONFIG.securityJsCode, 'string', 'ROAM_MAP_CONFIG.securityJsCode 应为字符串');
 
 const swText = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-assert.ok(swText.includes('guanzhong-roam-2027-v9'), 'Service Worker 缓存名应升级为 v9');
+assert.ok(swText.includes('guanzhong-roam-2027-v10'), 'Service Worker 缓存名应升级为 v10');
 assert.ok(swText.includes('./assets/map-config.js'), '预缓存应包含 map-config.js');
 assert.ok(swText.includes('./assets/coords.js'), '预缓存应包含 coords.js');
 
-console.log(`dataset.test.js: PASS — ${attractions.length} 项权益 / ${cities.length} 城 / ${routes.length} 条路线 / 免费项 ${freeList.length} 项 / 补贴票 ${discountList.length} 项`);
+console.log(`dataset.test.js: PASS — ${attractions.length} 项年卡权益 + ${freeSpots.length} 处免费景点 / ${cities.length} 城 / ${routes.length} 条路线 / 免费项 ${freeList.length} 项 / 补贴票 ${discountList.length} 项`);

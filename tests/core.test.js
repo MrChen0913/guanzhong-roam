@@ -842,4 +842,179 @@ test('迁移与导入：旧备份缺位置兼容，旧 ID 迁移保留合法位�
   assert.ok(badRes.error.indexOf('家的位置') !== -1, badRes.error);
 });
 
+// ——————————————— 免费开放景点（年卡之外） ———————————————
+const freeSpots = data.freeSpots;
+const ALL_SPOTS = attractions.concat(freeSpots || []);
+const freeById = Object.fromEntries((freeSpots || []).map((a) => [a.id, a]));
+
+test('免费景点：isFreeSpot 区分年卡权益与免费景点', () => {
+  assert.ok(Array.isArray(freeSpots) && freeSpots.length === 12, '应导出 12 项免费景点');
+  assert.strictEqual(core.isFreeSpot(freeById[101]), true);
+  assert.strictEqual(core.isFreeSpot(byId[1]), false);
+  assert.strictEqual(core.isFreeSpot(null), false);
+  assert.strictEqual(core.isFreeSpot(undefined), false);
+});
+
+test('免费景点：usageOf 不限次且不标记用尽', () => {
+  const visits = [
+    { id: 'f1', attractionId: 101, date: '2026-12-01', note: '' },
+    { id: 'f2', attractionId: 101, date: '2026-12-02', note: '' }
+  ];
+  const u = core.usageOf(freeById[101], visits);
+  assert.strictEqual(u.used, 2);
+  assert.strictEqual(u.limit, null);
+  assert.strictEqual(u.remaining, null);
+  assert.strictEqual(u.exhausted, false);
+  assert.strictEqual(u.unlimited, true);
+
+  const passVisits = [1, 2, 3].map((n) => ({ id: 'p' + n, attractionId: 6, date: '2026-12-01', note: '' }));
+  const up = core.usageOf(byId[6], passVisits);
+  assert.deepStrictEqual([up.used, up.limit, up.remaining, up.exhausted], [3, 3, 0, true], '年卡限次逻辑不变');
+});
+
+test('免费景点：canLogVisit 忽略次数与卡片有效期，但仍拒绝未来/非法日期', () => {
+  const futureCard = { activationDate: '2027-01-01', visits: [] };
+  assert.strictEqual(core.canLogVisit(freeById[101], futureCard, '2026-12-19', '2026-12-19').ok, true, '激活日前也可记录');
+  const expiredCard = { activationDate: '2025-01-01', visits: [] };
+  assert.strictEqual(core.canLogVisit(freeById[101], expiredCard, '2026-12-19', '2026-12-19').ok, true, '到期后也可记录');
+  const manyVisits = { activationDate: null, visits: Array.from({ length: 8 }, (_, i) => ({ id: 'm' + i, attractionId: 101, date: '2026-12-01', note: '' })) };
+  assert.strictEqual(core.canLogVisit(freeById[101], manyVisits, '2026-12-19', '2026-12-19').ok, true, '不限次数');
+  assert.strictEqual(core.canLogVisit(freeById[101], expiredCard, '2026-12-20', '2026-12-19').ok, false, '未来日期拒绝');
+  assert.strictEqual(core.canLogVisit(freeById[101], expiredCard, '2026-02-30', '2026-12-19').ok, false, '非法日期拒绝');
+
+  const passState = { activationDate: '2027-01-01', visits: [] };
+  assert.strictEqual(core.canLogVisit(byId[4], passState, '2026-12-19', '2026-12-19').ok, false, '年卡激活日前仍拒绝');
+  const used = { activationDate: null, visits: [{ id: 'u1', attractionId: 5, date: '2026-12-01', note: '' }] };
+  assert.strictEqual(core.canLogVisit(byId[5], used, '2026-12-19', '2026-12-19').ok, false, '年卡次数用尽仍拒绝');
+});
+
+test('免费景点：getStats 只统计年卡，免费景点到访不改变任何总账字段', () => {
+  const visits = [
+    { id: 'f1', attractionId: 101, date: '2026-12-01', note: '' },
+    { id: 'f2', attractionId: 101, date: '2026-12-02', note: '' },
+    { id: 'f3', attractionId: 102, date: '2026-12-03', note: '' },
+    { id: 'f4', attractionId: 103, date: '2026-12-04', note: '' },
+    { id: 'f5', attractionId: 104, date: '2026-12-05', note: '' },
+    { id: 'c1', attractionId: 3, date: '2026-12-06', note: '' },
+    { id: 'c2', attractionId: 6, date: '2026-12-07', note: '' }
+  ];
+  const withFree = core.getStats(ALL_SPOTS, visits, 200);
+  const passOnly = core.getStats(attractions, visits.slice(5), 200);
+  assert.deepStrictEqual(withFree, passOnly);
+  assert.strictEqual(withFree.totalVisits, 2);
+  assert.strictEqual(withFree.visitedUnique, 2);
+  assert.strictEqual(withFree.totalSaved, 70);
+});
+
+test('免费景点：filterAttractions 的 benefit=free/freeOpen 语义与状态筛选', () => {
+  const all = core.filterAttractions(ALL_SPOTS, { benefit: 'all' }, []);
+  assert.strictEqual(all.length, 112);
+  const open = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen' }, []);
+  assert.strictEqual(open.length, 12);
+  assert.ok(open.every((a) => a.isFreeOpen === true));
+  const free = core.filterAttractions(ALL_SPOTS, { benefit: 'free' }, []);
+  assert.strictEqual(free.length, 92, '免费权益仍只算年卡免费项');
+  assert.ok(free.every((a) => !a.isFreeOpen && a.cardPrice === 0));
+  const discount = core.filterAttractions(ALL_SPOTS, { benefit: 'discount' }, []);
+  assert.strictEqual(discount.length, 8);
+  assert.ok(discount.every((a) => a.cardPrice > 0));
+  const unknown = core.filterAttractions(ALL_SPOTS, { benefit: 'bogus' }, []);
+  assert.strictEqual(unknown.length, 0);
+
+  const noVisits = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen', status: 'unused' }, []);
+  assert.strictEqual(noVisits.length, 12);
+  const visit101 = [{ id: 'f1', attractionId: 101, date: '2026-12-01', note: '' }];
+  const unusedAfter = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen', status: 'unused' }, visit101);
+  assert.strictEqual(unusedAfter.length, 11);
+  assert.ok(!unusedAfter.some((a) => a.id === 101));
+  const visitedAfter = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen', status: 'visited' }, visit101);
+  assert.deepStrictEqual(visitedAfter.map((a) => a.id), [101]);
+  const exhaustedOpen = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen', status: 'exhausted' }, visit101);
+  assert.strictEqual(exhaustedOpen.length, 0);
+  const availableOpen = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen', status: 'available' }, []);
+  assert.strictEqual(availableOpen.length, 12);
+
+  const byNote = core.filterAttractions(ALL_SPOTS, { query: '周一闭馆' }, []);
+  assert.ok(byNote.some((a) => a.id === 101), '搜索应能匹配 freeNote');
+});
+
+test('免费景点：getPlanSummary 零费用、无次数与年卡有效期警告，保留预约提醒', () => {
+  const plan = { id: 'p1', title: '免费+年卡', date: '2026-12-25', stops: [101, 1] };
+  const st = { visits: [], activationDate: '2025-01-01' };
+  const sum = core.getPlanSummary(plan, ALL_SPOTS, '2026-12-19', st);
+  assert.strictEqual(sum.items.length, 2);
+  const freeItem = sum.items[0];
+  assert.strictEqual(freeItem.attraction.id, 101);
+  assert.strictEqual(freeItem.quotaWarning, false);
+  assert.strictEqual(freeItem.expiredWarning, false);
+  assert.strictEqual(freeItem.perVisitSave, 0);
+  const passItem = sum.items[1];
+  assert.strictEqual(passItem.expiredWarning, true, '年卡项过期警告仍在');
+  assert.strictEqual(passItem.perVisitSave, 120);
+  assert.strictEqual(sum.totalSave, 120);
+  assert.strictEqual(sum.totalCardCost, 120);
+  assert.strictEqual(sum.totalGate, 240);
+
+  const latePlan = { id: 'p2', title: '临近预约', date: '2026-12-19', stops: [101] };
+  const lateSum = core.getPlanSummary(latePlan, ALL_SPOTS, '2026-12-19', st);
+  assert.strictEqual(lateSum.items[0].reservation.status, 'late', '免费景点仍保留预约提醒');
+  assert.strictEqual(lateSum.items[0].expiredWarning, false);
+  assert.strictEqual(lateSum.items[0].quotaWarning, false);
+  assert.strictEqual(lateSum.warningCount, 1);
+});
+
+test('免费景点：suggestStops 与 seasonStateOf', () => {
+  const picks = core.suggestStops(ALL_SPOTS, [], { city: '西安', max: 3 });
+  assert.strictEqual(picks.length, 3);
+  assert.ok(picks.every((a) => !a.isFreeOpen && a.cardPrice === 0), '自动推荐只选年卡免费权益');
+
+  const inSeason = core.seasonStateOf(freeById[101], [], '2026-12-19');
+  assert.strictEqual(inSeason.highlight, true);
+  assert.strictEqual(inSeason.hasRemaining, true);
+  assert.strictEqual(inSeason.remaining, null);
+  const offSeason = core.seasonStateOf(freeById[102], [], '2026-12-19');
+  assert.strictEqual(offSeason.inSeason, false);
+  assert.strictEqual(offSeason.highlight, false);
+  assert.strictEqual(offSeason.remaining, null);
+});
+
+test('免费景点：validateImport 允许不限次到访与加入行程，仍拒绝非法数据', () => {
+  const baseState = () => ({
+    activationDate: null, nickname: '', cardPrice: 200, visits: [], plans: [], home: null, myLocation: null
+  });
+  const wrap = (state, withCatalog) => JSON.stringify(Object.assign(
+    { app: 'guanzhong-roam', schemaVersion: 1, state },
+    withCatalog === false ? {} : { catalogVersion: '2027.3' }
+  ));
+  const opts = { catalogVersion: '2027.3', legacyIdMap: data.legacyIdMap };
+
+  const okState = baseState();
+  okState.visits = Array.from({ length: 5 }, (_, i) => ({ id: 'fv' + i, attractionId: 101, date: '2026-12-0' + (i + 1), note: '' }));
+  okState.plans = [{ id: 'fp1', title: '免费景点行程', date: '2026-12-25', note: '', stops: [101, 3] }];
+  const okRes = core.validateImport(wrap(okState), ALL_SPOTS, opts);
+  assert.strictEqual(okRes.ok, true, okRes.ok ? '' : okRes.error);
+  assert.strictEqual(okRes.state.visits.length, 5);
+  assert.deepStrictEqual(okRes.state.plans[0].stops, [101, 3]);
+
+  const dupStop = baseState();
+  dupStop.plans = [{ id: 'fp2', title: '重复', date: '2026-12-25', note: '', stops: [101, 101] }];
+  assert.strictEqual(core.validateImport(wrap(dupStop), ALL_SPOTS, opts).ok, false, '行程重复站点应拒绝');
+
+  const unknown = baseState();
+  unknown.visits = [{ id: 'x1', attractionId: 999, date: '2026-12-01', note: '' }];
+  assert.strictEqual(core.validateImport(wrap(unknown), ALL_SPOTS, opts).ok, false, '未知景点应拒绝');
+
+  const overPass = baseState();
+  overPass.visits = Array.from({ length: 4 }, (_, i) => ({ id: 'pv' + i, attractionId: 6, date: '2026-12-0' + (i + 1), note: '' }));
+  assert.strictEqual(core.validateImport(wrap(overPass), ALL_SPOTS, opts).ok, false, '年卡权益超次数仍拒绝');
+
+  const legacy = baseState();
+  legacy.visits = [{ id: 'oldv', attractionId: 1, date: '2026-12-01', note: '' }];
+  legacy.plans = [{ id: 'oldp', title: '旧行程', date: '2026-12-25', note: '', stops: [1] }];
+  const legacyRes = core.validateImport(wrap(legacy, false), ALL_SPOTS, opts);
+  assert.strictEqual(legacyRes.ok, true, legacyRes.ok ? '' : legacyRes.error);
+  assert.deepStrictEqual(legacyRes.state.visits.map((v) => v.attractionId), [3], '旧备份仍按旧映射迁移');
+  assert.deepStrictEqual(legacyRes.state.plans[0].stops, [3]);
+});
+
 console.log(`core.test.js: PASS — ${passed} 项测试全部通过`);
