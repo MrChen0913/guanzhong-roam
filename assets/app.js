@@ -247,7 +247,7 @@
     lastFocused: null,
     currentRoute: 'home',
     pendingRouteOpts: null,
-    mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, pickNotice: '', legendOpen: false, filtersOpen: false }
+    mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false }
   };
 
   // ————————————————————— 查询辅助 —————————————————————
@@ -1499,11 +1499,6 @@
     return amapPromise;
   }
 
-  function mapAttributionText() {
-    return (ui.mapView.mode === 'trips' ? '示意连线，非实际导航路线 · ' : '') +
-      '底图与检索服务由高德地图提供 · 仅打开本页时联网';
-  }
-
   function renderMapPage() {
     var mv = ui.mapView;
     var cityCounts = {};
@@ -1523,7 +1518,7 @@
     var filterOpen = !!mv.filtersOpen;
     var filterCount = mapPanelFilterCount(mv);
     return (
-      '<div class="map-page" data-map-mode="' + esc(mv.mode) + '">' +
+      '<div class="map-page" data-map-mode="' + esc(mv.mode) + '" data-filters-open="false">' +
         '<div class="map-toolbar" role="group" aria-label="地图工具条">' +
           '<div class="map-mode-switch" role="group" aria-label="地图模式">' + modeBtns + '</div>' +
           '<div class="map-benefit-tools" id="map-benefit-tools"' + (mv.mode === 'benefits' ? '' : ' hidden') + '>' +
@@ -1546,24 +1541,27 @@
           '<div class="map-trip-tools" id="map-trip-tools"' + (mv.mode === 'trips' ? '' : ' hidden') + '>' +
             '<label class="map-select-wrap"><span class="visually-hidden">选择行程</span><select id="map-plan-select" aria-label="选择行程"></select></label>' +
           '</div>' +
-          '<div class="map-place-tools" role="group" aria-label="我的地点">' +
-            '<button type="button" class="map-place-btn" data-action="map-locate" aria-pressed="false">' + icon('locate') + '<span>我的位置</span></button>' +
-            '<button type="button" class="map-place-btn" data-action="map-pick-home" aria-pressed="false">' + icon('home') + '<span>设置家</span></button>' +
-          '</div>' +
           '<div class="map-count" id="map-count" aria-live="polite">' + (mv.mode === 'benefits' ? '显示 ' + ATTRACTIONS.length + ' / ' + ATTRACTIONS.length + ' 处权益' : '行程地图') + '</div>' +
-          '<div class="map-pickbar" id="map-pickbar" hidden></div>' +
         '</div>' +
         '<div class="map-stage" id="map-stage">' +
           '<div class="map-canvas" id="map-canvas" role="region" aria-label="' + (mv.mode === 'trips' ? '高德地图 · 行程示意' : '高德地图 · 权益分布') + '"></div>' +
           '<div class="map-loading" id="map-loading" role="status"><span class="map-loading-seal" aria-hidden="true">图</span><p>正在展开地图…</p></div>' +
           '<div class="map-fallback" id="map-fallback" hidden></div>' +
           '<div class="map-empty" id="map-empty" hidden></div>' +
-          '<div class="map-legend-wrap" id="map-legend-wrap" hidden>' +
-            '<div class="map-legend" id="map-legend" role="region" aria-label="地图图例" hidden></div>' +
-            '<button type="button" class="map-legend-toggle" data-action="map-legend-toggle" aria-expanded="false" aria-controls="map-legend"><span class="map-legend-toggle-label">图例</span></button>' +
+          '<div class="map-dock" id="map-dock" role="group" aria-label="地图工具">' +
+            '<div class="map-legend-wrap" id="map-legend-wrap" hidden>' +
+              '<div class="map-legend" id="map-legend" role="region" aria-label="地图图例" hidden></div>' +
+            '</div>' +
+            '<div class="map-dock-actions">' +
+              '<button type="button" class="map-legend-toggle" data-action="map-legend-toggle" aria-expanded="false" aria-controls="map-legend"><span class="map-legend-toggle-label">图例</span></button>' +
+              '<div class="map-home-wrap">' +
+                '<button type="button" class="map-place-btn map-home-btn" data-action="map-home-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="map-home-menu" aria-pressed="false">' + icon('home') + '<span class="map-home-btn-label">设置家</span></button>' +
+                '<div class="map-home-menu" id="map-home-menu" role="menu" aria-label="家的位置" hidden></div>' +
+              '</div>' +
+              '<button type="button" class="map-place-btn map-locate-btn" data-action="map-locate" aria-pressed="false" aria-busy="false" aria-label="我的位置" title="我的位置">' + icon('locate') + '<span>我的位置</span></button>' +
+            '</div>' +
           '</div>' +
           '<div class="map-card" id="map-card" aria-live="polite" hidden></div>' +
-          '<p class="map-attribution">' + esc(mapAttributionText()) + '</p>' +
         '</div>' +
       '</div>'
     );
@@ -1686,6 +1684,7 @@
     var mv = ui.mapView;
     var open = !!mv.filtersOpen;
     var count = mapPanelFilterCount(mv);
+    page.setAttribute('data-filters-open', open ? 'true' : 'false');
     panel.hidden = !open;
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     toggle.setAttribute('aria-label', '筛选条件' + (count ? '，已启用 ' + count + ' 项' : ''));
@@ -2073,44 +2072,18 @@
     el.hidden = false;
   }
 
-  function pickbarModel() {
-    var mv = ui.mapView;
-    var hasHome = !!Core.normalizePlacePoint(state.home);
-    var hasMe = !!Core.normalizePlacePoint(state.myLocation);
-    var actions = [];
-    var notice = '';
-    if (mv.pickMode === 'home') {
-      notice = mv.pickNotice || '点击地图空白处设置家的位置；点景点图钉仍可查看预览。';
-      actions.push({ action: 'map-pick-cancel', label: '取消点选', kind: 'ghost' });
-      if (hasMe) actions.push({ action: 'map-home-from-me', label: '用当前位置设为家', kind: 'primary' });
-      if (hasHome) actions.push({ action: 'map-home-clear', label: '清除家', kind: 'danger' });
-    } else if (mv.locating) {
-      notice = '正在获取当前位置…';
-      actions.push({ action: 'map-locate-cancel', label: '取消定位', kind: 'ghost' });
+  function homeMenuHTML(mv, hasHome, hasMe) {
+    var picking = mv.pickMode === 'home';
+    var html = '';
+    if (picking) {
+      html += '<p class="map-home-menu-hint">点击地图空白处设置家的位置；点景点图钉仍可查看预览。</p>' +
+        '<button type="button" class="map-home-menu-item" role="menuitem" data-action="map-pick-cancel">取消点选</button>';
     } else {
-      var parts = [];
-      if (mv.pickNotice) parts.push(mv.pickNotice);
-      if (hasHome) parts.push('已设置家的位置。');
-      if (hasMe) parts.push('已定位我的位置。');
-      notice = parts.join(' ');
-      if (hasHome) actions.push({ action: 'map-home-clear', label: '清除家', kind: 'ghost' });
-      if (hasMe) {
-        actions.push({ action: 'map-home-from-me', label: '用当前位置设为家', kind: 'ghost' });
-        actions.push({ action: 'map-me-clear', label: '清除我的位置', kind: 'ghost' });
-      }
-      if (mv.pickNotice) actions.push({ action: 'map-notice-dismiss', label: '关闭提示', kind: 'ghost' });
+      html += '<button type="button" class="map-home-menu-item" role="menuitem" data-action="map-home-pick">在地图上选点</button>';
     }
-    var visible = !!(mv.pickMode === 'home' || mv.locating || mv.pickNotice || hasHome || hasMe);
-    return { visible: visible, notice: notice, actions: actions };
-  }
-
-  function pickbarHTML(model) {
-    var actions = model.actions.map(function (a) {
-      var kindCls = a.kind && a.kind !== 'ghost' ? ' pickbar-btn--' + a.kind : '';
-      return '<button type="button" class="pickbar-btn' + kindCls + '" data-action="' + esc(a.action) + '">' + esc(a.label) + '</button>';
-    }).join('');
-    return '<p class="map-pickbar-note">' + esc(model.notice) + '</p>' +
-      (actions ? '<div class="map-pickbar-actions">' + actions + '</div>' : '');
+    html += '<button type="button" class="map-home-menu-item" role="menuitem" data-action="map-home-from-me"' + (hasMe ? '' : ' disabled') + '>用当前位置设为家</button>' +
+      '<button type="button" class="map-home-menu-item map-home-menu-item--danger" role="menuitem" data-action="map-home-clear"' + (hasHome ? '' : ' disabled') + '>清除家</button>';
+    return html;
   }
 
   function syncMapControls() {
@@ -2118,33 +2091,86 @@
     if (!page || !mapCtl.mounted) return;
     var mv = ui.mapView;
     var ready = mapCtl.status === 'ready' && !!mapCtl.map;
-    var pickBtn = $('[data-action="map-pick-home"]', page);
-    if (pickBtn) {
-      var pickOn = mv.pickMode === 'home';
-      pickBtn.classList.toggle('is-active', pickOn);
-      pickBtn.setAttribute('aria-pressed', pickOn ? 'true' : 'false');
-      pickBtn.classList.toggle('has-value', !!Core.normalizePlacePoint(state.home));
-      pickBtn.disabled = !ready;
+    var hasHome = !!Core.normalizePlacePoint(state.home);
+    var hasMe = !!Core.normalizePlacePoint(state.myLocation);
+    var picking = mv.pickMode === 'home';
+    var menuOpen = ready && !!mv.homeMenuOpen;
+    var homeBtn = $('[data-action="map-home-menu"]', page);
+    if (homeBtn) {
+      homeBtn.classList.toggle('is-active', picking);
+      homeBtn.classList.toggle('has-value', hasHome);
+      homeBtn.setAttribute('aria-pressed', picking ? 'true' : 'false');
+      homeBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
+      homeBtn.disabled = !ready;
+      var homeLabel = $('.map-home-btn-label', homeBtn);
+      if (homeLabel) homeLabel.textContent = picking ? '选点设家' : (hasHome ? '我的家' : '设置家');
+    }
+    var menu = $('#map-home-menu', page);
+    if (menu) {
+      menu.hidden = !menuOpen;
+      if (menuOpen) {
+        var html = homeMenuHTML(mv, hasHome, hasMe);
+        if (menu.getAttribute('data-html') !== html) {
+          menu.innerHTML = html;
+          menu.setAttribute('data-html', html);
+        }
+      } else if (menu.innerHTML) {
+        menu.innerHTML = '';
+        menu.removeAttribute('data-html');
+      }
     }
     var locateBtn = $('[data-action="map-locate"]', page);
     if (locateBtn) {
       var isLocating = !!mv.locating;
       locateBtn.classList.toggle('is-active', isLocating);
+      locateBtn.classList.toggle('has-value', hasMe);
       locateBtn.setAttribute('aria-pressed', isLocating ? 'true' : 'false');
-      locateBtn.classList.toggle('has-value', !!Core.normalizePlacePoint(state.myLocation));
-      locateBtn.disabled = !ready || isLocating;
+      locateBtn.setAttribute('aria-busy', isLocating ? 'true' : 'false');
+      locateBtn.disabled = !ready || isLocating || !hasMe;
+      locateBtn.title = isLocating ? '正在获取当前位置…' : (hasMe ? '视角移到我的位置' : '尚未定位');
     }
-    var bar = $('#map-pickbar', page);
-    if (bar) {
-      if (!ready) {
-        bar.hidden = true;
-        bar.innerHTML = '';
-        return;
-      }
-      var model = pickbarModel();
-      bar.hidden = !model.visible;
-      bar.innerHTML = model.visible ? pickbarHTML(model) : '';
+    var legendToggle = $('[data-action="map-legend-toggle"]', page);
+    if (legendToggle) legendToggle.disabled = !ready;
+  }
+
+  function closeHomeMenu() {
+    if (!ui.mapView.homeMenuOpen && !ui.mapView.pickMode) return;
+    ui.mapView.homeMenuOpen = false;
+    if (ui.mapView.pickMode === 'home') ui.mapView.pickMode = null;
+    syncMapControls();
+  }
+
+  function toggleHomeMenu() {
+    if (!mapCtl.mounted || mapCtl.status !== 'ready' || !mapCtl.map) return;
+    var mv = ui.mapView;
+    if (mv.homeMenuOpen) {
+      mv.homeMenuOpen = false;
+      if (mv.pickMode === 'home') mv.pickMode = null;
+    } else {
+      mv.homeMenuOpen = true;
     }
+    syncMapControls();
+  }
+
+  function startHomePick() {
+    if (!mapCtl.mounted || mapCtl.status !== 'ready' || !mapCtl.map) return;
+    var mv = ui.mapView;
+    mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
+    mv.locating = false;
+    mv.pickMode = 'home';
+    mv.homeMenuOpen = true;
+    syncMapControls();
+  }
+
+  function centerOnMyLocation() {
+    if (!mapCtl.mounted || mapCtl.status !== 'ready' || !mapCtl.map) return false;
+    var me = Core.normalizePlacePoint(state.myLocation);
+    if (!me) return false;
+    var map = mapCtl.map;
+    if (typeof map.setZoomAndCenter !== 'function') return false;
+    var z = typeof map.getZoom === 'function' ? (map.getZoom() || 10) : 10;
+    try { map.setZoomAndCenter(Math.max(z, 10), [me.lng, me.lat], !!reducedMotion); } catch (e) { /* ignore */ }
+    return true;
   }
 
   function readEventLngLat(ev) {
@@ -2165,18 +2191,18 @@
     return '无法获取当前位置。';
   }
 
-  function locateMe() {
+  function locateMe(opts) {
+    opts = opts || {};
     if (!mapCtl.mounted || mapCtl.status !== 'ready' || !mapCtl.map) return;
     var mv = ui.mapView;
     mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
     var token = mapCtl.locateToken;
     mv.pickMode = null;
-    mv.pickNotice = '';
+    mv.homeMenuOpen = false;
     if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
       mv.locating = false;
-      mv.pickNotice = '当前浏览器不支持定位，未设置我的位置。';
       syncMapControls();
-      toast(mv.pickNotice, 'error');
+      toast('当前浏览器不支持定位，未设置我的位置。', 'error');
       return;
     }
     mv.locating = true;
@@ -2185,10 +2211,8 @@
       if (token !== mapCtl.locateToken || ui.currentRoute !== 'map' || !mapCtl.mounted) return;
       if (!ok) {
         mv.locating = false;
-        var reason = geoErrorMessage(payload) + '未设置我的位置。';
-        mv.pickNotice = reason;
         syncMapControls();
-        toast(reason, 'error');
+        toast(geoErrorMessage(payload) + '未设置我的位置。', 'error');
         return;
       }
       var coords = payload && payload.coords ? payload.coords : null;
@@ -2196,54 +2220,26 @@
       var point = raw ? Core.wgs84ToGcj02(raw) : null;
       if (!point) {
         mv.locating = false;
-        mv.pickNotice = '定位结果无效，未设置我的位置。';
         syncMapControls();
-        toast(mv.pickNotice, 'error');
+        toast('定位结果无效，未设置我的位置。', 'error');
         return;
       }
       mv.locating = false;
-      mv.pickNotice = '';
       state.myLocation = point;
       saveState();
       syncMapPage({ fit: false });
-      if (mapCtl.map && typeof mapCtl.map.setZoomAndCenter === 'function') {
-        var z = typeof mapCtl.map.getZoom === 'function' ? (mapCtl.map.getZoom() || 10) : 10;
-        try { mapCtl.map.setZoomAndCenter(Math.max(z, 10), [point.lng, point.lat]); } catch (e) { /* ignore */ }
-      }
-      notifySaved('已定位到当前位置');
+      centerOnMyLocation();
+      if (opts.notify) notifySaved('已定位到当前位置');
     };
     try {
       navigator.geolocation.getCurrentPosition(
         function (pos) { finish(true, pos); },
         function (err) { finish(false, err); },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       );
     } catch (e) {
       finish(false, null);
     }
-  }
-
-  function cancelMapLocate() {
-    mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
-    ui.mapView.locating = false;
-    ui.mapView.pickNotice = '';
-    syncMapControls();
-  }
-
-  function toggleHomePick() {
-    if (!mapCtl.mounted || mapCtl.status !== 'ready' || !mapCtl.map) return;
-    var mv = ui.mapView;
-    if (mv.pickMode === 'home') {
-      mv.pickMode = null;
-      mv.pickNotice = '';
-      syncMapControls();
-      return;
-    }
-    mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
-    mv.locating = false;
-    mv.pickMode = 'home';
-    mv.pickNotice = '';
-    syncMapControls();
   }
 
   function useMyLocationAsHome() {
@@ -2254,8 +2250,8 @@
     state.home = { lng: me.lng, lat: me.lat };
     saveState();
     mv.pickMode = null;
+    mv.homeMenuOpen = false;
     mv.locating = false;
-    mv.pickNotice = '';
     syncMapPage({ fit: false });
     notifySaved('已用当前位置设为家');
   }
@@ -2266,35 +2262,25 @@
     var mv = ui.mapView;
     state.home = null;
     saveState();
-    mv.pickNotice = '';
+    mv.pickMode = null;
+    mv.homeMenuOpen = false;
     syncMapPage({ fit: false });
     notifySaved('已清除家的位置');
-  }
-
-  function clearMyLocation() {
-    if (!mapCtl.mounted || mapCtl.status !== 'ready' || !mapCtl.map) return;
-    if (!Core.normalizePlacePoint(state.myLocation)) return;
-    var mv = ui.mapView;
-    state.myLocation = null;
-    saveState();
-    mv.pickNotice = '';
-    syncMapPage({ fit: false });
-    notifySaved('已清除我的位置');
   }
 
   function handleHomePickClick(ev) {
     var mv = ui.mapView;
     var point = readEventLngLat(ev);
     if (!point) {
-      mv.pickNotice = '没有读到有效的点击位置，请再点一下地图。';
+      toast('没有读到有效的点击位置，请再点一下地图。', 'error');
       syncMapControls();
       return;
     }
     state.home = point;
     saveState();
     mv.pickMode = null;
+    mv.homeMenuOpen = false;
     mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
-    mv.pickNotice = '';
     syncMapPage({ fit: false });
     notifySaved('已把家的位置设在地图上');
   }
@@ -2311,7 +2297,10 @@
         return;
       }
       if (e.target === stage || e.target === document.getElementById('map-canvas')) {
-        if (ui.mapView.pickMode !== 'home') closeMapCard();
+        if (ui.mapView.pickMode !== 'home') {
+          closeHomeMenu();
+          closeMapCard();
+        }
       }
     };
     stage.addEventListener('click', mapCtl.stageHandler);
@@ -2326,6 +2315,7 @@
             handleHomePickClick(ev);
             return;
           }
+          closeHomeMenu();
           closeMapCard();
         });
         // 缩放/平移结束后，稍后再把选中态补回图钉
@@ -2369,7 +2359,7 @@
     mapCtl.markers = [];
     ui.mapView.pickMode = null;
     ui.mapView.locating = false;
-    ui.mapView.pickNotice = '';
+    ui.mapView.homeMenuOpen = false;
     ui.mapView.legendOpen = false;
     ui.mapView.filtersOpen = false;
     var credState = mapCredentialState();
@@ -2402,15 +2392,21 @@
       }
       mapCtl.map = map;
       var finished = false;
-      var ready = function () {
-        if (finished) return;
-        finished = true;
+      var finishReady = function () {
+        if (mapCtl.status === 'ready') return;
         if (token !== mapCtl.token || ui.currentRoute !== 'map' || !mapCtl.mounted) return;
         if (mapCtl.map !== map) return;
         mapCtl.status = 'ready';
         mapCtl.error = null;
         bindMapInstance(map);
         syncMapPage({ fit: true });
+        if (Core.normalizePlacePoint(state.myLocation)) centerOnMyLocation();
+        locateMe({ auto: true });
+      };
+      var ready = function () {
+        if (finished) return;
+        finished = true;
+        finishReady();
       };
       try {
         if (typeof map.on === 'function') map.on('complete', ready);
@@ -2420,10 +2416,8 @@
         if (token !== mapCtl.token || ui.currentRoute !== 'map' || !mapCtl.mounted) return;
         if (mapCtl.map !== map) return;
         if (mapCtl.status === 'loading') {
-          mapCtl.status = 'ready';
           finished = true;
-          bindMapInstance(map);
-          syncMapPage({ fit: true });
+          finishReady();
         }
       }, 2000);
     }).catch(function (err) {
@@ -2437,7 +2431,7 @@
     mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
     ui.mapView.pickMode = null;
     ui.mapView.locating = false;
-    ui.mapView.pickNotice = '';
+    ui.mapView.homeMenuOpen = false;
     ui.mapView.legendOpen = false;
     ui.mapView.filtersOpen = false;
     var map = mapCtl.map;
@@ -2588,9 +2582,6 @@
     }
     if (loading) loading.hidden = true;
     if (fallback) { fallback.hidden = true; fallback.innerHTML = ''; }
-
-    var attrib = $('.map-attribution', page);
-    if (attrib) attrib.textContent = mapAttributionText();
 
     if (mv.mode === 'benefits') {
       var res = Core.selectMapAttractions(ATTRACTIONS, state.visits, mv);
@@ -3982,6 +3973,12 @@
         return;
       }
 
+      if (ui.currentRoute === 'map' && mapCtl.mounted && ui.mapView.homeMenuOpen &&
+          !closestEl(e.target, '#map-home-menu') && !closestEl(e.target, '[data-action="map-home-menu"]') &&
+          !closestEl(e.target, '#map-stage')) {
+        closeHomeMenu();
+      }
+
       var actionEl = closestEl(e.target, '[data-action]');
       if (!actionEl) return;
       var action = actionEl.getAttribute('data-action');
@@ -4030,10 +4027,11 @@
           ui.mapView.bookable = 'all';
           ui.mapView.query = '';
           ui.mapView.selectedId = null;
+          ui.mapView.homeMenuOpen = false;
           syncMapPage({ fit: true });
           (function () {
             var input = $('#map-search');
-            if (input) {
+            if (input && input.offsetParent !== null) {
               try { input.focus({ preventScroll: true }); } catch (e1) { input.focus(); }
             }
           })();
@@ -4042,35 +4040,28 @@
           closeMapCard();
           break;
         case 'map-locate':
-          locateMe();
+          ui.mapView.homeMenuOpen = false;
+          centerOnMyLocation();
+          syncMapControls();
           break;
-        case 'map-pick-home':
-          toggleHomePick();
+        case 'map-home-menu':
+          toggleHomeMenu();
+          break;
+        case 'map-home-pick':
+          startHomePick();
           break;
         case 'map-legend-toggle':
           ui.mapView.legendOpen = !ui.mapView.legendOpen;
           syncMapLegendUI();
           break;
         case 'map-pick-cancel':
-          ui.mapView.pickMode = null;
-          ui.mapView.pickNotice = '';
-          syncMapControls();
-          break;
-        case 'map-locate-cancel':
-          cancelMapLocate();
+          closeHomeMenu();
           break;
         case 'map-home-from-me':
           useMyLocationAsHome();
           break;
         case 'map-home-clear':
           clearHome();
-          break;
-        case 'map-me-clear':
-          clearMyLocation();
-          break;
-        case 'map-notice-dismiss':
-          ui.mapView.pickNotice = '';
-          syncMapControls();
           break;
         case 'map-retry':
           initMapPage();
@@ -4303,18 +4294,12 @@
         }
         if (ui.currentRoute === 'map' && mapCtl.mounted) {
           var mapMv = ui.mapView;
-          if (mapMv.pickMode || mapMv.locating) {
+          if (mapMv.pickMode || mapMv.locating || mapMv.homeMenuOpen) {
             e.preventDefault();
             if (mapMv.locating) mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
             mapMv.pickMode = null;
             mapMv.locating = false;
-            mapMv.pickNotice = '';
-            syncMapControls();
-            return;
-          }
-          if (mapMv.pickNotice) {
-            e.preventDefault();
-            mapMv.pickNotice = '';
+            mapMv.homeMenuOpen = false;
             syncMapControls();
             return;
           }

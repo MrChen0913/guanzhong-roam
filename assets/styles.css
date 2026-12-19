@@ -5487,13 +5487,6 @@ body.is-map-route .site-foot {
   white-space: nowrap;
 }
 
-.map-place-tools {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 5px;
-}
-
 .map-place-btn {
   display: inline-flex;
   align-items: center;
@@ -5547,64 +5540,6 @@ body.is-map-route .site-foot {
   background: var(--gold-soft);
 }
 
-.map-pickbar {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
-  min-width: 0;
-  padding: 7px 9px;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--ink-soft);
-  background: rgba(243, 226, 184, 0.42);
-  border: 1px dashed var(--line-gold);
-  border-left: 3px solid var(--gold);
-}
-
-.map-pickbar[hidden] {
-  display: none;
-}
-
-.map-pickbar-note {
-  flex: 1 1 200px;
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.map-pickbar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-left: auto;
-}
-
-.pickbar-btn {
-  min-height: 28px;
-  padding: 0 9px;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--ink-soft);
-  white-space: nowrap;
-  background: var(--paper-light);
-  border: 1px solid var(--line-strong);
-  border-radius: 2px;
-}
-
-.pickbar-btn--primary {
-  color: #FFF7EA;
-  background: var(--pine);
-  border-color: var(--pine);
-}
-
-.pickbar-btn--danger {
-  color: var(--cinnabar-deep);
-  border-color: rgba(184, 67, 46, 0.42);
-}
-
 .map-toolbar button:disabled,
 .map-toolbar select:disabled,
 .map-toolbar input:disabled {
@@ -5615,6 +5550,7 @@ body.is-map-route .site-foot {
 .map-toolbar button:focus-visible,
 .map-toolbar select:focus-visible,
 .map-toolbar input:focus-visible,
+.map-dock button:focus-visible,
 .map-card button:focus-visible,
 .map-card a:focus-visible,
 .map-fallback button:focus-visible,
@@ -5776,17 +5712,42 @@ body.is-map-route .site-foot {
   margin-top: 4px;
 }
 
-/* ————— 图例与归因 ————— */
-.map-legend-wrap {
+/* ————— 右下角操作区、图例与家菜单 ————— */
+.map-dock {
   position: absolute;
   right: 16px;
-  bottom: 44px;
-  z-index: 18;
+  bottom: 16px;
+  z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
-  max-width: min(360px, calc(100% - 32px));
+  max-width: calc(100% - 32px);
+  pointer-events: none;
+}
+
+.map-dock > * {
+  pointer-events: auto;
+}
+
+.map-dock-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.map-home-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.map-legend-wrap {
+  width: min(360px, calc(100vw - 32px));
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
 }
 
 .map-legend-wrap[hidden] {
@@ -5799,7 +5760,7 @@ body.is-map-route .site-foot {
   align-items: flex-start;
   gap: 3px;
   width: 100%;
-  min-width: 266px;
+  min-width: 0;
   max-width: 100%;
   padding: 8px 11px;
   font-size: 11.5px;
@@ -5817,6 +5778,82 @@ body.is-map-route .site-foot {
 
 .map-legend-toggle {
   display: none;
+}
+
+.map-home-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 32;
+  display: flex;
+  flex-direction: column;
+  width: 204px;
+  padding: 5px;
+  background: rgba(251, 246, 234, 0.98);
+  border: 1px solid var(--line-strong);
+  border-top: 2px solid var(--gold);
+  box-shadow: var(--shadow-paper);
+}
+
+.map-home-menu[hidden] {
+  display: none;
+}
+
+.map-home-menu-hint {
+  margin: 2px 5px 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.map-home-menu-item {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  text-align: left;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+}
+
+.map-home-menu-item:hover:not(:disabled) {
+  color: var(--pine);
+  background: var(--paper-deep);
+}
+
+.map-home-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.map-home-menu-item--danger {
+  color: var(--cinnabar-deep);
+}
+
+.map-home-menu-item:focus-visible {
+  outline: 2px solid var(--gold-ink);
+  outline-offset: -2px;
+}
+
+.map-dock .map-place-btn:disabled,
+.map-dock .map-legend-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+#map-canvas .amap-logo,
+#map-canvas .amap-copyright,
+#map-canvas .amap-mcode {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 .map-legend-row {
@@ -5918,23 +5955,6 @@ body.is-map-route .site-foot {
   background: var(--cinnabar);
   border-radius: 50%;
   box-shadow: 0 0 0 2px var(--gold), 0 0 0 4px rgba(216, 163, 62, 0.25);
-}
-
-.map-attribution {
-  position: absolute;
-  right: 10px;
-  bottom: 8px;
-  z-index: 15;
-  max-width: calc(100% - 20px);
-  margin: 0;
-  padding: 2px 8px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--ink-faint);
-  text-align: right;
-  pointer-events: none;
-  background: rgba(251, 246, 234, 0.9);
-  border-radius: 2px;
 }
 
 /* ————— 地图标记 ————— */
@@ -6576,15 +6596,25 @@ body.is-map-route .site-foot {
     display: flex;
     align-items: center;
     gap: 4px 6px;
-    flex: 1 1 100%;
+    flex: 0 0 auto;
     order: 3;
     min-width: 0;
   }
 
   .map-quick-row > .map-select-wrap {
-    flex: 0 1 44%;
-    max-width: 44%;
+    display: none;
+    flex: 1 1 140px;
+    max-width: none;
     min-width: 0;
+  }
+
+  .map-page[data-filters-open="true"] .map-quick-row {
+    display: contents;
+  }
+
+  .map-page[data-filters-open="true"] .map-quick-row > .map-select-wrap {
+    display: flex;
+    order: 4;
   }
 
   #map-city {
@@ -6597,9 +6627,9 @@ body.is-map-route .site-foot {
   }
 
   .map-filter-toggle {
-    order: 4;
+    order: 3;
     flex: 0 0 auto;
-    margin-left: auto;
+    margin-left: 0;
     min-height: 30px;
     height: 30px;
     padding: 0 8px;
@@ -6607,7 +6637,7 @@ body.is-map-route .site-foot {
   }
 
   .map-filter-panel {
-    order: 8;
+    order: 6;
     flex: 1 1 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px 6px;
@@ -6622,10 +6652,15 @@ body.is-map-route .site-foot {
   }
 
   .map-search-wrap {
+    display: none;
     order: 5;
     flex: 1 1 140px;
     max-width: none;
-    min-width: 124px;
+    min-width: 0;
+  }
+
+  .map-page[data-filters-open="true"] .map-search-wrap {
+    display: flex;
   }
 
   .map-search-wrap svg {
@@ -6641,11 +6676,6 @@ body.is-map-route .site-foot {
     font-size: 12.5px;
   }
 
-  .map-place-tools {
-    order: 6;
-    flex: 0 0 auto;
-  }
-
   .map-place-btn {
     min-height: 30px;
     padding: 0 7px;
@@ -6655,24 +6685,6 @@ body.is-map-route .site-foot {
   .map-place-btn svg {
     width: 14px;
     height: 14px;
-  }
-
-  .map-pickbar {
-    order: 7;
-    gap: 4px 6px;
-    padding: 5px 6px;
-    font-size: 11px;
-    line-height: 1.4;
-  }
-
-  .map-pickbar-actions {
-    gap: 4px;
-  }
-
-  .pickbar-btn {
-    min-height: 26px;
-    padding: 0 7px;
-    font-size: 10.5px;
   }
 
   .map-trip-tools {
@@ -6717,18 +6729,29 @@ body.is-map-route .site-foot {
     font-size: 20px;
   }
 
-  /* 手机端图例默认收起为「图例」按钮，点按展开 */
-  .map-legend-wrap {
+  /* 手机端右下角 dock：图例默认收起为按钮，点按后在按钮行上方展开 */
+  .map-dock {
     right: 8px;
-    bottom: 48px;
-    left: 8px;
-    align-items: flex-start;
+    bottom: 8px;
+    gap: 6px;
+    max-width: calc(100% - 16px);
+  }
+
+  .map-dock-actions {
     gap: 4px;
+  }
+
+  .map-legend-wrap {
+    width: min(360px, calc(100vw - 16px));
     max-width: none;
   }
 
   .map-legend-wrap:not(.is-open) .map-legend {
     display: none;
+  }
+
+  .map-legend-wrap.is-open .map-legend {
+    display: flex;
   }
 
   .map-legend {
@@ -6771,7 +6794,7 @@ body.is-map-route .site-foot {
     transition: transform 0.18s;
   }
 
-  .map-legend-wrap.is-open .map-legend-toggle::after {
+  .map-legend-wrap.is-open + .map-dock-actions .map-legend-toggle::after {
     transform: translateY(1px) rotate(45deg);
   }
 
@@ -6819,7 +6842,7 @@ body.is-map-route .site-foot {
 
   .map-card {
     right: 8px;
-    bottom: 48px;
+    bottom: 52px;
     left: 8px;
     width: auto;
     max-height: 50%;
@@ -6830,14 +6853,8 @@ body.is-map-route .site-foot {
     font-size: 21px;
   }
 
-  /* 归因行上移到高德 Logo/版权之上，避免互相遮挡 */
-  .map-attribution {
-    right: 6px;
-    bottom: 24px;
-    left: 6px;
-    padding: 1px 4px;
-    font-size: 10px;
-    text-align: center;
+  .map-home-menu {
+    width: 196px;
   }
 
   .map-loading {
@@ -6856,22 +6873,27 @@ body.is-map-route .site-foot {
     height: 21px;
   }
 
+  .map-mode-btn {
+    padding: 0 7px;
+    font-size: 11.5px;
+  }
+
   .map-count {
-    font-size: 10.5px;
+    font-size: 10px;
   }
 
   .map-filter-toggle {
-    padding: 0 7px;
-    font-size: 11.5px;
+    padding: 0 6px;
+    font-size: 11px;
   }
 
   #map-city {
     font-size: 12px;
   }
 
-  .map-search-wrap {
+  .map-page[data-filters-open="true"] .map-search-wrap {
     flex: 1 1 118px;
-    min-width: 118px;
+    min-width: 0;
   }
 
   .map-place-btn {
@@ -6901,12 +6923,6 @@ body.is-map-route .site-foot {
 
   .map-legend-label {
     min-width: 1.9em;
-  }
-
-  .pickbar-btn {
-    min-height: 26px;
-    padding: 0 6px;
-    font-size: 10.5px;
   }
 }
 
