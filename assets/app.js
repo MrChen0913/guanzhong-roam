@@ -65,7 +65,47 @@
   }
 
   function defaultFilters() {
-    return { query: '', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all' };
+    return { query: '', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all' };
+  }
+
+  function filterOptionHTML(value, label, current) {
+    return '<option value="' + esc(value) + '"' + (current === value ? ' selected' : '') + '>' + esc(label) + '</option>';
+  }
+
+  function gradeOptionsHTML(current) {
+    var html = filterOptionHTML('全部', '全部等级', current);
+    GRADES.forEach(function (g) {
+      html += filterOptionHTML(g, g + ' 景区', current);
+    });
+    return html;
+  }
+
+  function categoryOptionsHTML(current) {
+    var html = filterOptionHTML('全部', '全部类别', current);
+    CATEGORIES.forEach(function (c) {
+      html += filterOptionHTML(c, c, current);
+    });
+    return html;
+  }
+
+  function benefitOptionsHTML(current) {
+    return filterOptionHTML('all', '全部权益', current) +
+      filterOptionHTML('free', '免费权益', current) +
+      filterOptionHTML('discount', '补贴票（卡内补差）', current);
+  }
+
+  function statusOptionsHTML(current) {
+    return filterOptionHTML('all', '全部状态', current) +
+      filterOptionHTML('unused', '未使用', current) +
+      filterOptionHTML('available', '仍可用', current) +
+      filterOptionHTML('exhausted', '次数已用完', current) +
+      filterOptionHTML('visited', '已打卡', current);
+  }
+
+  function bookableOptionsHTML(current) {
+    return filterOptionHTML('all', '全部预约', current) +
+      filterOptionHTML('sameDay', '当日可约', current) +
+      filterOptionHTML('advance', '需提前预约', current);
   }
 
   function signedMoney(n) {
@@ -776,7 +816,7 @@
 
   function hasActiveFilters() {
     var f = ui.filters;
-    return !!(String(f.query || '').trim() || f.city !== '全部' || f.grade !== '全部' || f.category !== '全部' || f.benefit !== 'all' || f.status !== 'all');
+    return !!(String(f.query || '').trim() || f.city !== '全部' || f.grade !== '全部' || f.category !== '全部' || f.benefit !== 'all' || f.status !== 'all' || f.bookable !== 'all');
   }
 
   function renderBenefitResults() {
@@ -811,7 +851,7 @@
         '<div class="empty-state empty-state--ledger">' +
           '<span class="empty-seal" aria-hidden="true">无</span>' +
           '<h3>没有符合条件的权益</h3>' +
-          '<p>换个关键词，或者放宽城市、等级、类别与状态筛选。搜索支持名称、别名、区域和标签，多个词用空格分开。</p>' +
+          '<p>换个关键词，或者放宽城市、等级、类别、状态与预约要求筛选。搜索支持名称、别名、区域和标签，多个词用空格分开。</p>' +
           '<button class="btn btn--primary" type="button" data-action="clear-filters">清空全部筛选</button>' +
         '</div>';
       return html;
@@ -886,24 +926,11 @@
     CITIES.forEach(function (c) {
       cityOpts += '<option value="' + esc(c.name) + '"' + (f.city === c.name ? ' selected' : '') + '>' + esc(c.name) + '</option>';
     });
-    var gradeOpts = '<option value="全部"' + (f.grade === '全部' ? ' selected' : '') + '>全部等级</option>';
-    GRADES.forEach(function (g) {
-      gradeOpts += '<option value="' + g + '"' + (f.grade === g ? ' selected' : '') + '>' + g + ' 景区</option>';
-    });
-    var catOpts = '<option value="全部"' + (f.category === '全部' ? ' selected' : '') + '>全部类别</option>';
-    CATEGORIES.forEach(function (c) {
-      catOpts += '<option value="' + esc(c) + '"' + (f.category === c ? ' selected' : '') + '>' + esc(c) + '</option>';
-    });
-    var benefitOpts =
-      '<option value="all"' + (f.benefit === 'all' ? ' selected' : '') + '>全部权益</option>' +
-      '<option value="free"' + (f.benefit === 'free' ? ' selected' : '') + '>免费权益</option>' +
-      '<option value="discount"' + (f.benefit === 'discount' ? ' selected' : '') + '>补贴票（卡内补差）</option>';
-    var statusOpts =
-      '<option value="all"' + (f.status === 'all' ? ' selected' : '') + '>全部状态</option>' +
-      '<option value="unused"' + (f.status === 'unused' ? ' selected' : '') + '>未使用</option>' +
-      '<option value="available"' + (f.status === 'available' ? ' selected' : '') + '>仍可用</option>' +
-      '<option value="exhausted"' + (f.status === 'exhausted' ? ' selected' : '') + '>次数已用完</option>' +
-      '<option value="visited"' + (f.status === 'visited' ? ' selected' : '') + '>已打卡</option>';
+    var gradeOpts = gradeOptionsHTML(f.grade);
+    var catOpts = categoryOptionsHTML(f.category);
+    var benefitOpts = benefitOptionsHTML(f.benefit);
+    var statusOpts = statusOptionsHTML(f.status);
+    var bookableOpts = bookableOptionsHTML(f.bookable);
 
     return (
       '<div class="page">' +
@@ -929,6 +956,7 @@
             '<div class="field"><label for="filter-category">类别</label><select id="filter-category" data-filter="category">' + catOpts + '</select></div>' +
             '<div class="field"><label for="filter-benefit">权益类型</label><select id="filter-benefit" data-filter="benefit">' + benefitOpts + '</select></div>' +
             '<div class="field"><label for="filter-status">使用状态</label><select id="filter-status" data-filter="status">' + statusOpts + '</select></div>' +
+            '<div class="field"><label for="filter-bookable">预约要求</label><select id="filter-bookable" data-filter="bookable">' + bookableOpts + '</select></div>' +
           '</div>' +
         '</section>' +
         '<section id="benefit-results" aria-label="筛选结果" aria-live="polite">' + renderBenefitResults() + '</section>' +

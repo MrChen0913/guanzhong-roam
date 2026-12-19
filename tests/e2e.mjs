@@ -543,6 +543,16 @@ await page.selectOption('#filter-grade', '5A'); await settle();
 check('等级筛选 5A → 4 项', (await countRows()) === 4, `实际 ${await countRows()}`);
 await page.locator('.filter-bar [data-action="clear-filters"]').click(); await settle();
 check('再次清空恢复 100 项', (await countRows()) === 100);
+await page.selectOption('#filter-bookable', 'sameDay'); await settle();
+check('权益页预约要求「当日可约」→ 70 项', (await countRows()) === 70, `实际 ${await countRows()}`);
+await page.selectOption('#filter-city', '西安'); await settle();
+check('权益页 西安 + 当日可约 → 15 项', (await countRows()) === 15, `实际 ${await countRows()}`);
+await page.selectOption('#filter-bookable', 'advance'); await settle();
+check('权益页 西安 + 需提前预约 → 17 项', (await countRows()) === 17, `实际 ${await countRows()}`);
+await page.selectOption('#filter-city', '全部'); await settle();
+check('权益页预约要求「需提前预约」→ 30 项', (await countRows()) === 30, `实际 ${await countRows()}`);
+await page.locator('.filter-bar [data-action="clear-filters"]').click(); await settle();
+check('清空筛选恢复 100 项且预约要求回到全部', (await countRows()) === 100 && (await page.locator('#filter-bookable').inputValue()) === 'all');
 await noOverflow('桌面权益清单');
 await shot('desktop-benefits.png');
 
