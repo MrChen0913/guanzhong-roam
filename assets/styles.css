@@ -6013,14 +6013,16 @@ body.is-map-route .site-foot {
 }
 
 .map-place-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 34px;
-  padding: 0 9px;
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  gap: 0;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  font-size: 0;
   line-height: 1;
   color: var(--ink-soft);
   white-space: nowrap;
@@ -6032,8 +6034,8 @@ body.is-map-route .site-foot {
 
 .map-place-btn svg {
   flex: 0 0 auto;
-  width: 15px;
-  height: 15px;
+  width: 18px;
+  height: 18px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
@@ -6054,9 +6056,11 @@ body.is-map-route .site-foot {
 
 .map-place-btn.has-value::after {
   content: '';
+  position: absolute;
+  top: 5px;
+  right: 5px;
   width: 6px;
   height: 6px;
-  margin-left: 1px;
   background: var(--gold);
   border-radius: 50%;
 }
@@ -6311,15 +6315,15 @@ body.is-map-route .site-foot {
 }
 
 .map-legend-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 0 12px;
-  font-family: var(--font-body);
-  font-size: 12.5px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  display: inline-grid;
+  place-items: center;
+  gap: 0;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  font-size: 0;
   line-height: 1;
   color: var(--ink);
   white-space: nowrap;
@@ -6330,18 +6334,14 @@ body.is-map-route .site-foot {
   box-shadow: 0 3px 10px rgba(7, 22, 19, 0.16);
 }
 
-.map-legend-toggle::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-right: 1.6px solid currentColor;
-  border-bottom: 1.6px solid currentColor;
-  transform: translateY(-2px) rotate(-135deg);
-  transition: transform 0.18s;
-}
-
-.map-legend-wrap.is-open + .map-dock-actions .map-legend-toggle::after {
-  transform: translateY(1px) rotate(45deg);
+.map-legend-toggle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .map-legend-toggle:focus-visible {
@@ -7275,14 +7275,18 @@ body.is-map-route .site-foot {
   }
 
   .map-place-btn {
-    min-height: 30px;
-    padding: 0 7px;
-    font-size: 11.5px;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    gap: 0;
+    font-size: 0;
   }
 
   .map-place-btn svg {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
   }
 
   .map-page[data-map-mode="trips"] .map-toolbar {
@@ -7369,15 +7373,15 @@ body.is-map-route .site-foot {
   }
 
   .map-legend-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 32px;
-    padding: 0 12px;
-    font-family: var(--font-body);
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.04em;
+    display: inline-grid;
+    place-items: center;
+    gap: 0;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    font-size: 0;
     line-height: 1;
     color: var(--ink);
     white-space: nowrap;
@@ -7388,18 +7392,9 @@ body.is-map-route .site-foot {
     box-shadow: 0 3px 10px rgba(7, 22, 19, 0.16);
   }
 
-  .map-legend-toggle::after {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-right: 1.6px solid currentColor;
-    border-bottom: 1.6px solid currentColor;
-    transform: translateY(-2px) rotate(-135deg);
-    transition: transform 0.18s;
-  }
-
-  .map-legend-wrap.is-open + .map-dock-actions .map-legend-toggle::after {
-    transform: translateY(1px) rotate(45deg);
+  .map-legend-toggle svg {
+    width: 16px;
+    height: 16px;
   }
 
   .map-legend-toggle:focus-visible {
@@ -7452,7 +7447,7 @@ body.is-map-route .site-foot {
 
   .map-card {
     right: 8px;
-    bottom: 124px;
+    bottom: 136px;
     left: 8px;
     width: auto;
     max-height: 50%;
@@ -7502,19 +7497,17 @@ body.is-map-route .site-foot {
   }
 
   .map-place-btn {
-    gap: 3px;
-    padding: 0 6px;
-    font-size: 11.5px;
+    gap: 0;
+    padding: 0;
   }
 
   .map-place-btn svg {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
   }
 
   .map-legend-toggle {
-    padding: 0 10px;
-    font-size: 11.5px;
+    padding: 0;
   }
 
   .map-legend {

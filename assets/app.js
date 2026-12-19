@@ -1839,12 +1839,12 @@
               '<div class="map-legend" id="map-legend" role="region" aria-label="地图图例" hidden></div>' +
             '</div>' +
             '<div class="map-dock-actions">' +
-              '<button type="button" class="map-legend-toggle" data-action="map-legend-toggle" aria-expanded="false" aria-controls="map-legend"><span class="map-legend-toggle-label">图例</span></button>' +
+              '<button type="button" class="map-legend-toggle map-icon-btn" data-action="map-legend-toggle" aria-label="图例" title="图例" aria-expanded="false" aria-controls="map-legend">' + icon('legend') + '</button>' +
               '<div class="map-home-wrap">' +
-                '<button type="button" class="map-place-btn map-home-btn" data-action="map-home-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="map-home-menu" aria-pressed="false">' + icon('home') + '<span class="map-home-btn-label">设置家</span></button>' +
+                '<button type="button" class="map-place-btn map-icon-btn map-home-btn" data-action="map-home-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="map-home-menu" aria-pressed="false" aria-label="设置家" title="设置家">' + icon('home') + '</button>' +
                 '<div class="map-home-menu" id="map-home-menu" role="menu" aria-label="家的位置" hidden></div>' +
               '</div>' +
-              '<button type="button" class="map-place-btn map-locate-btn" data-action="map-locate" aria-pressed="false" aria-busy="false" aria-label="我的位置" title="我的位置">' + icon('locate') + '<span>我的位置</span></button>' +
+              '<button type="button" class="map-place-btn map-icon-btn map-locate-btn" data-action="map-locate" aria-pressed="false" aria-busy="false" aria-label="我的位置" title="我的位置">' + icon('locate') + '</button>' +
             '</div>' +
           '</div>' +
           '<div class="map-card" id="map-card" aria-live="polite" hidden></div>' +
@@ -1955,8 +1955,9 @@
     toggle.hidden = hidden;
     wrap.classList.toggle('is-open', open);
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-    var label = $('.map-legend-toggle-label', toggle);
-    if (label) label.textContent = open ? '收起图例' : '图例';
+    var legendLabel = open ? '收起图例' : '图例';
+    toggle.setAttribute('aria-label', legendLabel);
+    toggle.title = legendLabel;
   }
 
   function mapPanelFilterCount(mv) {
@@ -2418,8 +2419,9 @@
       homeBtn.setAttribute('aria-pressed', picking ? 'true' : 'false');
       homeBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
       homeBtn.disabled = !ready;
-      var homeLabel = $('.map-home-btn-label', homeBtn);
-      if (homeLabel) homeLabel.textContent = picking ? '选点设家' : (hasHome ? '我的家' : '设置家');
+      var homeText = picking ? '选点设家' : (hasHome ? '我的家' : '设置家');
+      homeBtn.setAttribute('aria-label', homeText);
+      homeBtn.title = homeText;
     }
     var menu = $('#map-home-menu', page);
     if (menu) {
@@ -2443,7 +2445,8 @@
       locateBtn.setAttribute('aria-pressed', isLocating ? 'true' : 'false');
       locateBtn.setAttribute('aria-busy', isLocating ? 'true' : 'false');
       locateBtn.disabled = !ready || isLocating || !hasMe;
-      locateBtn.title = isLocating ? '正在获取当前位置…' : (hasMe ? '视角移到我的位置' : '尚未定位');
+      locateBtn.setAttribute('aria-label', '我的位置');
+      locateBtn.title = isLocating ? '正在获取当前位置…' : '我的位置';
     }
     var legendToggle = $('[data-action="map-legend-toggle"]', page);
     if (legendToggle) legendToggle.disabled = !ready;
