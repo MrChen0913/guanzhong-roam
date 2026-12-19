@@ -247,7 +247,7 @@
     lastFocused: null,
     currentRoute: 'home',
     pendingRouteOpts: null,
-    mapView: { mode: 'benefits', city: '全部', status: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, pickNotice: '', legendOpen: false }
+    mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, pickNotice: '', legendOpen: false, filtersOpen: false }
   };
 
   // ————————————————————— 查询辅助 —————————————————————
@@ -1512,15 +1512,6 @@
     CITIES.forEach(function (c) {
       cityOpts += '<option value="' + esc(c.name) + '"' + (mv.city === c.name ? ' selected' : '') + '>' + esc(c.name) + '（' + (cityCounts[c.name] || 0) + '）</option>';
     });
-    var statuses = [
-      { key: 'all', label: '全部' },
-      { key: 'unvisited', label: '未打卡' },
-      { key: 'visited', label: '已打卡' }
-    ];
-    var statusBtns = statuses.map(function (st) {
-      var on = mv.status === st.key;
-      return '<button type="button" class="map-status-btn' + (on ? ' is-active' : '') + '" data-action="map-status" data-status="' + st.key + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + st.label + '</button>';
-    }).join('');
     var modes = [
       { key: 'benefits', label: '权益地图' },
       { key: 'trips', label: '行程地图' }
@@ -1529,16 +1520,27 @@
       var on = mv.mode === m.key;
       return '<button type="button" class="map-mode-btn' + (on ? ' is-active' : '') + '" data-action="map-mode" data-mode="' + m.key + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + m.label + '</button>';
     }).join('');
+    var filterOpen = !!mv.filtersOpen;
+    var filterCount = mapPanelFilterCount(mv);
     return (
       '<div class="map-page" data-map-mode="' + esc(mv.mode) + '">' +
         '<div class="map-toolbar" role="group" aria-label="地图工具条">' +
           '<div class="map-mode-switch" role="group" aria-label="地图模式">' + modeBtns + '</div>' +
           '<div class="map-benefit-tools" id="map-benefit-tools"' + (mv.mode === 'benefits' ? '' : ' hidden') + '>' +
-            '<label class="map-select-wrap"><span class="visually-hidden">按城市筛选</span><select id="map-city" data-map-filter="city" aria-label="按城市筛选">' + cityOpts + '</select></label>' +
-            '<div class="map-status-group" role="group" aria-label="按打卡状态筛选">' + statusBtns + '</div>' +
+            '<div class="map-quick-row">' +
+              '<label class="map-select-wrap"><span class="visually-hidden">按城市筛选</span><select id="map-city" data-map-filter="city" aria-label="按城市筛选">' + cityOpts + '</select></label>' +
+              '<button type="button" class="map-filter-toggle" data-action="map-filter-toggle" aria-expanded="' + (filterOpen ? 'true' : 'false') + '" aria-controls="map-filter-panel" aria-label="' + esc('筛选条件' + (filterCount ? '，已启用 ' + filterCount + ' 项' : '')) + '"><span class="map-filter-toggle-label">' + esc(mapFilterToggleText(filterOpen, filterCount)) + '</span></button>' +
+            '</div>' +
             '<div class="map-search-wrap">' +
               icon('search') +
-              '<input id="map-search" type="search" maxlength="20" autocomplete="off" placeholder="搜索景点名 / 城市 / 片区" aria-label="搜索景点" value="' + esc(mv.query) + '">' +
+              '<input id="map-search" type="search" autocomplete="off" placeholder="搜景点 / 城市 / 别名 / 标签 / 规则" aria-label="搜索景点" value="' + esc(mv.query) + '">' +
+            '</div>' +
+            '<div class="map-filter-panel" id="map-filter-panel"' + (filterOpen ? '' : ' hidden') + '>' +
+              '<label class="map-select-wrap"><span class="visually-hidden">等级</span><select id="map-filter-grade" data-map-filter="grade" aria-label="按等级筛选">' + gradeOptionsHTML(mv.grade) + '</select></label>' +
+              '<label class="map-select-wrap"><span class="visually-hidden">类别</span><select id="map-filter-category" data-map-filter="category" aria-label="按类别筛选">' + categoryOptionsHTML(mv.category) + '</select></label>' +
+              '<label class="map-select-wrap"><span class="visually-hidden">权益类型</span><select id="map-filter-benefit" data-map-filter="benefit" aria-label="按权益类型筛选">' + benefitOptionsHTML(mv.benefit) + '</select></label>' +
+              '<label class="map-select-wrap"><span class="visually-hidden">使用状态</span><select id="map-filter-status" data-map-filter="status" aria-label="按使用状态筛选">' + statusOptionsHTML(mv.status) + '</select></label>' +
+              '<label class="map-select-wrap"><span class="visually-hidden">预约要求</span><select id="map-filter-bookable" data-map-filter="bookable" aria-label="按预约要求筛选">' + bookableOptionsHTML(mv.bookable) + '</select></label>' +
             '</div>' +
           '</div>' +
           '<div class="map-trip-tools" id="map-trip-tools"' + (mv.mode === 'trips' ? '' : ' hidden') + '>' +
@@ -1659,6 +1661,40 @@
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     var label = $('.map-legend-toggle-label', toggle);
     if (label) label.textContent = open ? '收起图例' : '图例';
+  }
+
+  function mapPanelFilterCount(mv) {
+    var count = 0;
+    if (mv.grade !== '全部') count += 1;
+    if (mv.category !== '全部') count += 1;
+    if (mv.benefit !== 'all') count += 1;
+    if (mv.status !== 'all') count += 1;
+    if (mv.bookable !== 'all') count += 1;
+    return count;
+  }
+
+  function mapFilterToggleText(open, count) {
+    return (open ? '收起筛选' : '筛选') + (count ? ' · ' + count : '');
+  }
+
+  function syncMapFilterUI(page) {
+    if (!page) page = mainEl ? $('.map-page', mainEl) : null;
+    if (!page) return;
+    var panel = $('#map-filter-panel', page);
+    var toggle = $('[data-action="map-filter-toggle"]', page);
+    if (!panel || !toggle) return;
+    var mv = ui.mapView;
+    var open = !!mv.filtersOpen;
+    var count = mapPanelFilterCount(mv);
+    panel.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggle.setAttribute('aria-label', '筛选条件' + (count ? '，已启用 ' + count + ' 项' : ''));
+    var label = $('.map-filter-toggle-label', toggle);
+    if (label) label.textContent = mapFilterToggleText(open, count);
+    ['grade', 'category', 'benefit', 'status', 'bookable'].forEach(function (key) {
+      var el = $('#map-filter-' + key, page);
+      if (el && el.value !== mv[key]) el.value = mv[key];
+    });
   }
 
   function attachMarkerClick(marker, id) {
@@ -2335,6 +2371,7 @@
     ui.mapView.locating = false;
     ui.mapView.pickNotice = '';
     ui.mapView.legendOpen = false;
+    ui.mapView.filtersOpen = false;
     var credState = mapCredentialState();
     if (!credState.creds) {
       mapCtl.status = 'error';
@@ -2402,6 +2439,7 @@
     ui.mapView.locating = false;
     ui.mapView.pickNotice = '';
     ui.mapView.legendOpen = false;
+    ui.mapView.filtersOpen = false;
     var map = mapCtl.map;
     clearMapOverlays();
     if (map) {
@@ -2517,13 +2555,9 @@
     }
     var citySel = $('#map-city', page);
     if (citySel && citySel.value !== mv.city) citySel.value = mv.city;
-    $all('[data-action="map-status"]', page).forEach(function (btn) {
-      var on = btn.getAttribute('data-status') === mv.status;
-      btn.classList.toggle('is-active', on);
-      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
     var searchEl = $('#map-search', page);
     if (searchEl && searchEl.value !== mv.query) searchEl.value = mv.query;
+    syncMapFilterUI(page);
 
     var loading = $('#map-loading', page);
     var fallback = $('#map-fallback', page);
@@ -2572,7 +2606,7 @@
             '<div class="map-empty-card">' +
               '<span class="empty-seal" aria-hidden="true">寻</span>' +
               '<h2>没有符合条件的权益</h2>' +
-              '<p>换个城市、状态或关键词试试；也可以清除筛选，重新看全部 ' + ATTRACTIONS.length + ' 处权益。</p>' +
+              '<p>换个城市、等级、类别、权益类型、状态、预约要求或关键词试试；也可以清除筛选，重新看全部 ' + ATTRACTIONS.length + ' 处权益。</p>' +
               '<button class="btn btn--primary" type="button" data-action="map-clear-filters">清除筛选</button>' +
             '</div>';
           emptyEl.hidden = false;
@@ -3983,18 +4017,17 @@
           }
           break;
         }
-        case 'map-status': {
-          var nextStatus = actionEl.getAttribute('data-status');
-          if (nextStatus === 'all' || nextStatus === 'unvisited' || nextStatus === 'visited') {
-            ui.mapView.status = nextStatus;
-            ui.mapView.selectedId = null;
-            syncMapPage({ fit: true });
-          }
+        case 'map-filter-toggle':
+          ui.mapView.filtersOpen = !ui.mapView.filtersOpen;
+          syncMapFilterUI();
           break;
-        }
         case 'map-clear-filters':
           ui.mapView.city = '全部';
+          ui.mapView.grade = '全部';
+          ui.mapView.category = '全部';
+          ui.mapView.benefit = 'all';
           ui.mapView.status = 'all';
+          ui.mapView.bookable = 'all';
           ui.mapView.query = '';
           ui.mapView.selectedId = null;
           syncMapPage({ fit: true });
@@ -4140,9 +4173,13 @@
         return;
       }
 
-      if (t.id === 'map-city') {
-        ui.mapView.city = t.value;
-        syncMapPage({ fit: true });
+      if (t.matches('[data-map-filter]')) {
+        var mapFilterKey = t.getAttribute('data-map-filter');
+        if (['city', 'grade', 'category', 'benefit', 'status', 'bookable'].indexOf(mapFilterKey) !== -1) {
+          ui.mapView[mapFilterKey] = t.value;
+          ui.mapView.selectedId = null;
+          syncMapPage({ fit: true });
+        }
         return;
       }
 

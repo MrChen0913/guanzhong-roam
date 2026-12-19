@@ -402,18 +402,76 @@ check('地图页就绪后未请求真实高德（替身已就绪）', amapReques
 const noOverflowMap = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
 check('桌面地图页无横向溢出', noOverflowMap.sw <= noOverflowMap.cw + 1, JSON.stringify(noOverflowMap));
 
+// 折叠筛选面板
+const mapFilterClosed = await page.evaluate(() => {
+  const btn = document.querySelector('[data-action="map-filter-toggle"]');
+  const panel = document.querySelector('#map-filter-panel');
+  const label = btn ? btn.querySelector('.map-filter-toggle-label') : null;
+  return {
+    visible: !!btn && btn.getBoundingClientRect().height >= 28,
+    expanded: btn ? btn.getAttribute('aria-expanded') : null,
+    text: label ? label.textContent.trim() : '',
+    panelHidden: !!panel && panel.hidden,
+    panelH: panel ? Math.round(panel.getBoundingClientRect().height) : -1,
+    selects: panel ? panel.querySelectorAll('select').length : 0
+  };
+});
+check('地图筛选按钮默认折叠、面板隐藏且含 5 个下拉', mapFilterClosed.visible && mapFilterClosed.expanded === 'false' && mapFilterClosed.text === '筛选' && mapFilterClosed.panelHidden && mapFilterClosed.panelH === 0 && mapFilterClosed.selects === 5, JSON.stringify(mapFilterClosed));
+await page.locator('[data-action="map-filter-toggle"]').click(); await settle(120);
+const mapFilterOpen = await page.evaluate(() => {
+  const btn = document.querySelector('[data-action="map-filter-toggle"]');
+  const panel = document.querySelector('#map-filter-panel');
+  const tb = document.querySelector('.map-toolbar');
+  const ids = ['map-filter-grade', 'map-filter-category', 'map-filter-benefit', 'map-filter-status', 'map-filter-bookable'];
+  const tr = tb.getBoundingClientRect();
+  return {
+    expanded: btn.getAttribute('aria-expanded'),
+    text: btn.querySelector('.map-filter-toggle-label').textContent.trim(),
+    panelHidden: panel.hidden,
+    panelH: Math.round(panel.getBoundingClientRect().height),
+    visibleSelects: ids.filter((id) => { const el = document.getElementById(id); const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }).length,
+    options: ids.map((id) => [...document.getElementById(id).options].map((o) => o.value + ':' + o.textContent)),
+    toolLeft: Math.round(tr.left), toolRight: Math.round(tr.right), vw: innerWidth
+  };
+});
+check('地图展开筛选面板显示 5 个统一条件且不溢出', mapFilterOpen.expanded === 'true' && mapFilterOpen.text === '收起筛选' && !mapFilterOpen.panelHidden && mapFilterOpen.panelH > 0 && mapFilterOpen.visibleSelects === 5 && JSON.stringify(mapFilterOpen.options[4]) === JSON.stringify(['all:全部预约', 'sameDay:当日可约', 'advance:需提前预约']) && JSON.stringify(mapFilterOpen.options[3]) === JSON.stringify(['all:全部状态', 'unused:未使用', 'available:仍可用', 'exhausted:次数已用完', 'visited:已打卡']) && JSON.stringify(mapFilterOpen.options[2]) === JSON.stringify(['all:全部权益', 'free:免费权益', 'discount:补贴票（卡内补差）']) && mapFilterOpen.toolLeft >= 0 && mapFilterOpen.toolRight <= mapFilterOpen.vw, JSON.stringify(mapFilterOpen));
+await page.selectOption('#map-filter-grade', '5A'); await settle(140);
+check('地图等级筛选 5A → 4 项', (await page.locator('#map-count').textContent()) === '显示 4 / 100 处权益');
+await page.selectOption('#map-filter-bookable', 'sameDay'); await settle(140);
+check('地图 5A + 当日可约 → 1 项（金丝峡）', (await page.locator('#map-count').textContent()) === '显示 1 / 100 处权益' && (await page.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 1);
+await page.selectOption('#map-filter-grade', '全部'); await page.selectOption('#map-filter-bookable', 'advance'); await page.selectOption('#map-filter-benefit', 'discount'); await settle(140);
+check('地图补贴票 + 需提前预约 → 7 项', (await page.locator('#map-count').textContent()) === '显示 7 / 100 处权益');
+const filterBadge = await page.evaluate(() => document.querySelector('[data-action="map-filter-toggle"] .map-filter-toggle-label').textContent.trim());
+check('地图筛选启用数量显示在按钮上', filterBadge === '收起筛选 · 2', filterBadge);
+await page.selectOption('#map-filter-benefit', 'all'); await page.selectOption('#map-filter-bookable', 'all'); await settle(140);
+await page.locator('[data-action="map-filter-toggle"]').click(); await settle(120);
+const filterReclosed = await page.evaluate(() => { const btn = document.querySelector('[data-action="map-filter-toggle"]'); const panel = document.querySelector('#map-filter-panel'); return { expanded: btn.getAttribute('aria-expanded'), text: btn.querySelector('.map-filter-toggle-label').textContent.trim(), panelHidden: panel.hidden, count: document.querySelector('#map-count').textContent }; });
+check('地图再次点按收起筛选面板并恢复 100 项', filterReclosed.expanded === 'false' && filterReclosed.text === '筛选' && filterReclosed.panelHidden && filterReclosed.count === '显示 100 / 100 处权益', JSON.stringify(filterReclosed));
+
 // 城市筛选
+const fitsBeforeCity = await page.evaluate(() => window.__mapStub.fitViewCalls.length);
 await page.selectOption('#map-city', '商洛'); await settle(140);
 check('地图城市筛选 商洛 → 显示 12 / 100 处权益', (await page.locator('#map-count').textContent()) === '显示 12 / 100 处权益');
 const sl = await page.evaluate(() => ({ active: window.__mapStub.activeCounts().benefitPins, fits: window.__mapStub.fitViewCalls.length }));
-check('商洛筛选后活跃权益点 12 个且重新 fitView', sl.active === 12 && sl.fits === 2, JSON.stringify(sl));
+check('商洛筛选后活跃权益点 12 个且重新 fitView', sl.active === 12 && sl.fits === fitsBeforeCity + 1, JSON.stringify({ active: sl.active, fits: sl.fits, before: fitsBeforeCity }));
 // 状态筛选
-await page.locator('[data-action="map-status"][data-status="visited"]').click(); await settle(140);
+await page.locator('[data-action="map-filter-toggle"]').click(); await settle(120);
+await page.selectOption('#map-filter-status', 'visited'); await settle(140);
 check('已打卡且无记录 → 0 项与空态', (await page.locator('#map-count').textContent()) === '显示 0 / 100 处权益' && (await page.locator('#map-empty').isVisible()) && (await page.locator('#map-empty').innerText()).includes('没有符合条件的权益'));
 check('空态时无活跃权益点', (await page.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 0);
 await page.locator('#map-empty [data-action="map-clear-filters"]').click(); await settle(140);
-const cleared = await page.evaluate(() => ({ count: document.querySelector('#map-count').textContent, city: document.querySelector('#map-city').value, query: document.querySelector('#map-search').value, active: window.__mapStub.activeCounts().benefitPins, focus: document.activeElement && document.activeElement.id }));
-check('清除筛选恢复 100 项并聚焦搜索框', cleared.count === '显示 100 / 100 处权益' && cleared.city === '全部' && cleared.query === '' && cleared.active === 100 && cleared.focus === 'map-search', JSON.stringify(cleared));
+const cleared = await page.evaluate(() => ({
+  count: document.querySelector('#map-count').textContent,
+  city: document.querySelector('#map-city').value,
+  query: document.querySelector('#map-search').value,
+  panel: ['map-filter-grade', 'map-filter-category', 'map-filter-benefit', 'map-filter-status', 'map-filter-bookable'].map((id) => document.getElementById(id).value),
+  expanded: document.querySelector('[data-action="map-filter-toggle"]').getAttribute('aria-expanded'),
+  label: document.querySelector('[data-action="map-filter-toggle"] .map-filter-toggle-label').textContent.trim(),
+  active: window.__mapStub.activeCounts().benefitPins,
+  focus: document.activeElement && document.activeElement.id
+}));
+check('清除筛选恢复 100 项、面板下拉复位并聚焦搜索框', cleared.count === '显示 100 / 100 处权益' && cleared.city === '全部' && cleared.query === '' && JSON.stringify(cleared.panel) === JSON.stringify(['全部', '全部', 'all', 'all', 'all']) && cleared.active === 100 && cleared.focus === 'map-search', JSON.stringify(cleared));
+await page.locator('[data-action="map-filter-toggle"]').click(); await settle(120);
 // 搜索 + 回车
 await page.fill('#map-search', '翠华'); await settle(140);
 check('地图搜索「翠华」→ 1 项', (await page.locator('#map-count').textContent()) === '显示 1 / 100 处权益');
@@ -434,14 +492,22 @@ check('地图补贴票预览卡展示限次与使用规则', (await page.locator
 await page.fill('#map-search', '不存在xyz'); await settle(140);
 check('地图搜索无结果显示空态与清除筛选', (await page.locator('#map-empty').isVisible()) && (await page.locator('#map-empty').innerText()).includes('没有符合条件的权益') && (await page.locator('#map-card').isHidden()));
 await page.locator('#map-empty [data-action="map-clear-filters"]').click(); await settle(140);
+// 统一搜索：规则 / 简介与超过 20 字的多词
+await page.fill('#map-search', '景交车 金顶 自理 道教名山 世界遗产 索道'); await settle(140);
+check('地图搜索超过 20 字且命中简介 → 1 项', (await page.locator('#map-count').textContent()) === '显示 1 / 100 处权益' && (await page.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 1);
+await page.fill('#map-search', '周一闭馆不可用'); await settle(140);
+check('地图搜索命中使用规则 → 1 项', (await page.locator('#map-count').textContent()) === '显示 1 / 100 处权益');
+await page.fill('#map-search', ''); await settle(140);
 // 组合筛选
 await page.selectOption('#map-city', '西安'); await settle(100);
-await page.locator('[data-action="map-status"][data-status="unvisited"]').click(); await settle(100);
+await page.locator('[data-action="map-filter-toggle"]').click(); await settle(100);
+await page.selectOption('#map-filter-status', 'unused'); await settle(100);
 await page.fill('#map-search', '动物园'); await settle(140);
-check('组合筛选 西安 + 未打卡 + 动物园 → 1 项', (await page.locator('#map-count').textContent()) === '显示 1 / 100 处权益' && (await page.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 1);
+check('组合筛选 西安 + 未使用 + 动物园 → 1 项', (await page.locator('#map-count').textContent()) === '显示 1 / 100 处权益' && (await page.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 1);
 await page.selectOption('#map-city', '全部'); await settle(100);
-await page.locator('[data-action="map-status"][data-status="all"]').click(); await settle(100);
+await page.selectOption('#map-filter-status', 'all'); await settle(100);
 await page.fill('#map-search', ''); await settle(140);
+await page.locator('[data-action="map-filter-toggle"]').click(); await settle(100);
 check('清空组合条件后恢复 100 项', (await page.locator('#map-count').textContent()) === '显示 100 / 100 处权益');
 
 // 标记点击 + 预览卡 + 原地同步
@@ -493,11 +559,14 @@ await page.evaluate(() => window.__mapStub.clickMarker(10)); await settle(120);
 check('近似坐标景点预览卡提示「位置为近似参考」', (await page.locator('#map-card').innerText()).includes('位置为近似参考'));
 await page.fill('#map-search', ''); await settle(120);
 await page.locator('#map-card [data-action="map-close-card"]').click(); await settle(100);
+await page.locator('[data-action="map-filter-toggle"]').click(); await settle(100);
+check('离开地图页前筛选面板处于展开态', (await page.evaluate(() => RoamApp.mapView.filtersOpen)) === true && (await page.locator('#map-filter-panel').isVisible()));
 
 // —— 权益清单：筛选与搜索 ——
 await page.locator('.spine-nav [data-nav="benefits"]').click();
 await page.waitForSelector('.ledger-row');
 check('离开地图页销毁实例、清理覆盖物并移除 is-map-route', await page.evaluate(() => window.__mapStub.destroyed.length === 1 && window.__mapStub.activeCounts().markers === 0 && !document.body.classList.contains('is-map-route')));
+check('离开地图页后筛选面板开合状态重置为收起', (await page.evaluate(() => RoamApp.mapView.filtersOpen)) === false);
 check('导航到权益清单并更新 hash', (await page.evaluate(() => location.hash)) === '#/benefits');
 check('权益清单全册 100 行', (await page.locator('.ledger-row').count()) === 100);
 check('清单首行展示使用规则', (await page.locator('.ledger-row').first().innerText()).includes('使用规则：法定节假日不可用'));
@@ -1033,6 +1102,8 @@ const tWaitMap = async (n) => {
 await tp.goto(BASE + '#/map', { waitUntil: 'networkidle' });
 await tWaitMap(1);
 check('直达 #/map 正常就绪且 100 点', (await tp.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 100 && (await tp.evaluate(() => window.__mapStub.maps[0].el && window.__mapStub.maps[0].el.id === 'map-canvas')) && tAmapRequests.length === 0, tAmapRequests.length + ' 个 amap 请求');
+const tripMapFilterInit = await tp.evaluate(() => ({ panelHidden: document.querySelector('#map-filter-panel').hidden, expanded: document.querySelector('[data-action="map-filter-toggle"]').getAttribute('aria-expanded'), filtersOpen: RoamApp.mapView.filtersOpen }));
+check('行程地图上下文首次进入时筛选面板默认收起', tripMapFilterInit.panelHidden === true && tripMapFilterInit.expanded === 'false' && tripMapFilterInit.filtersOpen === false, JSON.stringify(tripMapFilterInit));
 
 // 无行程空态
 await tp.locator('[data-action="map-mode"][data-mode="trips"]').click(); await tSettle();
@@ -1536,6 +1607,15 @@ check('移动端地图铺满页签上方区域且不遮挡页签', mMetrics.page
 check('移动端地图 100 个权益点与归因行可见', mMetrics.activePins === 100 && await mp.locator('.map-attribution').isVisible());
 check('移动端地图页顶栏压缩至 44px、工具条不超过 118px', mMetrics.topH === 44 && mMetrics.toolH <= 118 && mMetrics.toolBottom <= 168, JSON.stringify({ topH: mMetrics.topH, toolH: mMetrics.toolH, toolBottom: mMetrics.toolBottom }));
 await mNoOverflow('移动端地图');
+const mMobileFilterClosed = await mp.evaluate(() => {
+  const btn = document.querySelector('[data-action="map-filter-toggle"]');
+  const panel = document.querySelector('#map-filter-panel');
+  const tb = document.querySelector('.map-toolbar');
+  const br = btn ? btn.getBoundingClientRect() : null;
+  const label = btn ? btn.querySelector('.map-filter-toggle-label') : null;
+  return { visible: !!btn && !!br && getComputedStyle(btn).display !== 'none' && br.width > 0 && br.height >= 28, expanded: btn ? btn.getAttribute('aria-expanded') : null, text: label ? label.textContent.trim() : '', panelHidden: !!panel && panel.hidden, panelH: Math.round(panel ? panel.getBoundingClientRect().height : -1), sw: tb.scrollWidth, cw: tb.clientWidth };
+});
+check('移动端筛选按钮默认折叠且不占地图', mMobileFilterClosed.visible && mMobileFilterClosed.expanded === 'false' && mMobileFilterClosed.text === '筛选' && mMobileFilterClosed.panelHidden && mMobileFilterClosed.panelH === 0 && mMobileFilterClosed.sw <= mMobileFilterClosed.cw + 1, JSON.stringify(mMobileFilterClosed));
 const mMobileChrome = await mp.evaluate(() => {
   const wrap = document.querySelector('#map-legend-wrap');
   const lg = document.querySelector('#map-legend');
@@ -1562,6 +1642,31 @@ check('移动端图例展开后 5 行完整可见、不溢出且不遮工具条'
 await mp.locator('[data-action="map-legend-toggle"]').click(); await mp.waitForTimeout(140);
 const mLegendClosed = await mp.evaluate(() => { const wrap = document.querySelector('#map-legend-wrap'); const lg = document.querySelector('#map-legend'); const btn = document.querySelector('[data-action="map-legend-toggle"]'); return { open: wrap.classList.contains('is-open'), expanded: btn.getAttribute('aria-expanded'), text: btn.innerText.trim(), legendH: Math.round(lg.getBoundingClientRect().height) }; });
 check('移动端再次点按「收起图例」恢复默认折叠', !mLegendClosed.open && mLegendClosed.expanded === 'false' && mLegendClosed.text === '图例' && mLegendClosed.legendH === 0, JSON.stringify(mLegendClosed));
+await mp.locator('[data-action="map-filter-toggle"]').click(); await mp.waitForTimeout(160);
+const mMobileFilterOpen = await mp.evaluate(() => {
+  const btn = document.querySelector('[data-action="map-filter-toggle"]');
+  const panel = document.querySelector('#map-filter-panel');
+  const tb = document.querySelector('.map-toolbar');
+  const ids = ['map-filter-grade', 'map-filter-category', 'map-filter-benefit', 'map-filter-status', 'map-filter-bookable'];
+  const doc = document.documentElement;
+  const pr = panel.getBoundingClientRect();
+  const tr = tb.getBoundingClientRect();
+  return {
+    expanded: btn.getAttribute('aria-expanded'), text: btn.querySelector('.map-filter-toggle-label').textContent.trim(), panelHidden: panel.hidden,
+    panelH: Math.round(pr.height), panelLeft: Math.round(pr.left), panelRight: Math.round(pr.right), panelSW: panel.scrollWidth, panelCW: panel.clientWidth,
+    cols: getComputedStyle(panel).gridTemplateColumns.split(' ').filter(Boolean).length,
+    selects: ids.map((id) => { const el = document.getElementById(id); const r = el.getBoundingClientRect(); return { id: id, left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height) }; }),
+    toolH: Math.round(tr.height), toolBottom: Math.round(tr.bottom), toolSW: tb.scrollWidth, toolCW: tb.clientWidth,
+    sw: doc.scrollWidth, cw: doc.clientWidth, vw: innerWidth, stageBottom: Math.round(document.querySelector('#map-stage').getBoundingClientRect().bottom)
+  };
+});
+check('移动端展开筛选面板为 2 列、5 个下拉完整可见且不横向溢出', mMobileFilterOpen.expanded === 'true' && mMobileFilterOpen.text === '收起筛选' && !mMobileFilterOpen.panelHidden && mMobileFilterOpen.panelH > 0 && mMobileFilterOpen.cols === 2 && mMobileFilterOpen.panelLeft >= 0 && mMobileFilterOpen.panelRight <= mMobileFilterOpen.vw && mMobileFilterOpen.panelSW <= mMobileFilterOpen.panelCW + 1 && mMobileFilterOpen.selects.every((s) => s.h >= 28 && s.left >= 0 && s.right <= mMobileFilterOpen.vw) && mMobileFilterOpen.toolBottom <= mMobileFilterOpen.stageBottom && mMobileFilterOpen.toolSW <= mMobileFilterOpen.toolCW + 1 && mMobileFilterOpen.sw <= mMobileFilterOpen.cw + 1, JSON.stringify(mMobileFilterOpen));
+await mp.selectOption('#map-filter-bookable', 'sameDay'); await mp.waitForTimeout(140);
+check('移动端筛选面板选择当日可约 → 70 项且按钮显示数量', (await mp.locator('#map-count').textContent()) === '显示 70 / 100 处权益' && (await mp.locator('[data-action="map-filter-toggle"] .map-filter-toggle-label').textContent()).trim() === '收起筛选 · 1' && (await mp.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 70);
+await mp.selectOption('#map-filter-bookable', 'all'); await mp.waitForTimeout(140);
+await mp.locator('[data-action="map-filter-toggle"]').click(); await mp.waitForTimeout(140);
+const mMobileFilterReclosed = await mp.evaluate(() => ({ expanded: document.querySelector('[data-action="map-filter-toggle"]').getAttribute('aria-expanded'), text: document.querySelector('[data-action="map-filter-toggle"] .map-filter-toggle-label').textContent.trim(), panelHidden: document.querySelector('#map-filter-panel').hidden, count: document.querySelector('#map-count').textContent, toolH: Math.round(document.querySelector('.map-toolbar').getBoundingClientRect().height) }));
+check('移动端再次点按收起筛选面板并保持紧凑', mMobileFilterReclosed.expanded === 'false' && mMobileFilterReclosed.text === '筛选' && mMobileFilterReclosed.panelHidden && mMobileFilterReclosed.count === '显示 100 / 100 处权益' && mMobileFilterReclosed.toolH <= 118, JSON.stringify(mMobileFilterReclosed));
 await mp.locator('[data-action="map-pick-home"]').click(); await mp.waitForTimeout(140);
 const mMobilePick = await mp.evaluate(() => {
   const bar = document.querySelector('#map-pickbar');
@@ -1585,11 +1690,14 @@ check('移动端景点预览卡在地图内且位于页签与归因行之上', m
 await mNoOverflow('移动端地图预览卡');
 await mp.locator('#map-card [data-action="map-close-card"]').click(); await mp.waitForTimeout(120);
 await mp.fill('#map-search', ''); await mp.waitForTimeout(140);
+await mp.locator('[data-action="map-filter-toggle"]').click(); await mp.waitForTimeout(140);
+check('移动端离开前筛选面板展开', (await mp.evaluate(() => RoamApp.mapView.filtersOpen)) === true && (await mp.locator('#map-filter-panel').isVisible()));
 
 await mp.locator('.tabbar [data-nav="benefits"]').click();
 await mp.waitForSelector('.ledger-row');
 await mp.waitForTimeout(250);
 check('移动端底部页签切到权益清单', (await mp.evaluate(() => location.hash)) === '#/benefits' && (await mp.locator('#mobile-page-label').textContent()) === '权益');
+check('移动端离开地图页后筛选面板开合状态重置', (await mp.evaluate(() => RoamApp.mapView.filtersOpen)) === false);
 await mNoOverflow('移动端权益清单');
 await mShot('mobile-benefits.png');
 
@@ -1684,10 +1792,14 @@ const xChrome = await xp.evaluate(() => {
   const wrap = document.querySelector('#map-legend-wrap');
   const lg = document.querySelector('#map-legend'); const lr = lg.getBoundingClientRect();
   const btn = document.querySelector('[data-action="map-legend-toggle"]'); const br = btn ? btn.getBoundingClientRect() : null;
+  const fbtn = document.querySelector('[data-action="map-filter-toggle"]'); const fbr = fbtn ? fbtn.getBoundingClientRect() : null;
+  const fpanel = document.querySelector('#map-filter-panel');
+  const flabel = fbtn ? fbtn.querySelector('.map-filter-toggle-label') : null;
   const doc = document.documentElement;
-  return { sw: doc.scrollWidth, cw: doc.clientWidth, toolH: Math.round(tr.height), toolLeft: Math.round(tr.left), toolRight: Math.round(tr.right), toolSW: tb.scrollWidth, toolCW: tb.clientWidth, toolBottom: Math.round(tr.bottom), wrapVisible: !!wrap && !wrap.hidden, legendOpen: !!wrap && wrap.classList.contains('is-open'), legendH: Math.round(lr.height), btnVisible: !!btn && !!br && getComputedStyle(btn).display !== 'none' && br.width > 0 && br.height > 0, btnLeft: br ? Math.round(br.left) : null, btnRight: br ? Math.round(br.right) : null, btnH: br ? Math.round(br.height) : null, expanded: btn ? btn.getAttribute('aria-expanded') : null, btnText: btn ? btn.innerText.trim() : '' };
+  return { sw: doc.scrollWidth, cw: doc.clientWidth, toolH: Math.round(tr.height), toolLeft: Math.round(tr.left), toolRight: Math.round(tr.right), toolSW: tb.scrollWidth, toolCW: tb.clientWidth, toolBottom: Math.round(tr.bottom), wrapVisible: !!wrap && !wrap.hidden, legendOpen: !!wrap && wrap.classList.contains('is-open'), legendH: Math.round(lr.height), btnVisible: !!btn && !!br && getComputedStyle(btn).display !== 'none' && br.width > 0 && br.height > 0, btnLeft: br ? Math.round(br.left) : null, btnRight: br ? Math.round(br.right) : null, btnH: br ? Math.round(br.height) : null, expanded: btn ? btn.getAttribute('aria-expanded') : null, btnText: btn ? btn.innerText.trim() : '', filterBtnVisible: !!fbtn && !!fbr && getComputedStyle(fbtn).display !== 'none' && fbr.width > 0 && fbr.height >= 28, filterExpanded: fbtn ? fbtn.getAttribute('aria-expanded') : null, filterText: flabel ? flabel.textContent.trim() : '', filterPanelHidden: !!fpanel && fpanel.hidden, filterPanelH: Math.round(fpanel ? fpanel.getBoundingClientRect().height : -1) };
 });
 check('320px 地图工具条紧凑不横向溢出，图例默认收起为按钮', xChrome.sw <= xChrome.cw + 1 && xChrome.toolH <= 118 && xChrome.toolLeft >= 0 && xChrome.toolRight <= 320 && xChrome.toolSW <= xChrome.toolCW + 1 && xChrome.wrapVisible && !xChrome.legendOpen && xChrome.legendH === 0 && xChrome.btnVisible && xChrome.btnH >= 28 && xChrome.btnLeft >= 0 && xChrome.btnRight <= 320 && xChrome.expanded === 'false' && xChrome.btnText === '图例', JSON.stringify(xChrome));
+check('320px 筛选按钮默认折叠、面板隐藏', xChrome.filterBtnVisible && xChrome.filterExpanded === 'false' && xChrome.filterText === '筛选' && xChrome.filterPanelHidden && xChrome.filterPanelH === 0, JSON.stringify({ visible: xChrome.filterBtnVisible, expanded: xChrome.filterExpanded, text: xChrome.filterText, hidden: xChrome.filterPanelHidden, h: xChrome.filterPanelH }));
 await xp.locator('[data-action="map-legend-toggle"]').click(); await xp.waitForTimeout(160);
 const xLegend = await xp.evaluate(() => {
   const lg = document.querySelector('#map-legend'); const lr = lg.getBoundingClientRect();
@@ -1701,6 +1813,27 @@ check('320px 展开图例 5 行完整不溢出不遮工具条', xLegend.open && 
 await xp.locator('[data-action="map-legend-toggle"]').click(); await xp.waitForTimeout(140);
 const xLegendClosed = await xp.evaluate(() => { const lg = document.querySelector('#map-legend'); const wrap = document.querySelector('#map-legend-wrap'); return { open: wrap.classList.contains('is-open'), expanded: document.querySelector('[data-action="map-legend-toggle"]').getAttribute('aria-expanded'), h: Math.round(lg.getBoundingClientRect().height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; });
 check('320px 图例再次点按恢复折叠', !xLegendClosed.open && xLegendClosed.expanded === 'false' && xLegendClosed.h === 0 && xLegendClosed.sw <= xLegendClosed.cw + 1, JSON.stringify(xLegendClosed));
+await xp.locator('[data-action="map-filter-toggle"]').click(); await xp.waitForTimeout(160);
+const xFilterOpen = await xp.evaluate(() => {
+  const panel = document.querySelector('#map-filter-panel');
+  const btn = document.querySelector('[data-action="map-filter-toggle"]');
+  const tb = document.querySelector('.map-toolbar'); const tr = tb.getBoundingClientRect();
+  const doc = document.documentElement;
+  const pr = panel.getBoundingClientRect();
+  const ids = ['map-filter-grade', 'map-filter-category', 'map-filter-benefit', 'map-filter-status', 'map-filter-bookable'];
+  return {
+    expanded: btn.getAttribute('aria-expanded'), text: btn.querySelector('.map-filter-toggle-label').textContent.trim(), hidden: panel.hidden,
+    panelH: Math.round(pr.height), panelLeft: Math.round(pr.left), panelRight: Math.round(pr.right), panelSW: panel.scrollWidth, panelCW: panel.clientWidth,
+    cols: getComputedStyle(panel).gridTemplateColumns.split(' ').filter(Boolean).length,
+    selects: ids.map((id) => { const el = document.getElementById(id); const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height) }; }),
+    toolLeft: Math.round(tr.left), toolRight: Math.round(tr.right), toolSW: tb.scrollWidth, toolCW: tb.clientWidth, toolBottom: Math.round(tr.bottom),
+    stageBottom: Math.round(document.querySelector('#map-stage').getBoundingClientRect().bottom), sw: doc.scrollWidth, cw: doc.clientWidth
+  };
+});
+check('320px 展开筛选面板为 2 列、5 个下拉完整可见且不溢出', xFilterOpen.expanded === 'true' && xFilterOpen.text === '收起筛选' && !xFilterOpen.hidden && xFilterOpen.panelH > 0 && xFilterOpen.cols === 2 && xFilterOpen.panelLeft >= 0 && xFilterOpen.panelRight <= 320 && xFilterOpen.panelSW <= xFilterOpen.panelCW + 1 && xFilterOpen.selects.every((s) => s.h >= 28 && s.left >= 0 && s.right <= 320) && xFilterOpen.toolLeft >= 0 && xFilterOpen.toolRight <= 320 && xFilterOpen.toolSW <= xFilterOpen.toolCW + 1 && xFilterOpen.toolBottom <= xFilterOpen.stageBottom && xFilterOpen.sw <= xFilterOpen.cw + 1, JSON.stringify(xFilterOpen));
+await xp.locator('[data-action="map-filter-toggle"]').click(); await xp.waitForTimeout(140);
+const xFilterClosed = await xp.evaluate(() => { const panel = document.querySelector('#map-filter-panel'); const btn = document.querySelector('[data-action="map-filter-toggle"]'); return { hidden: panel.hidden, h: Math.round(panel.getBoundingClientRect().height), expanded: btn.getAttribute('aria-expanded'), text: btn.querySelector('.map-filter-toggle-label').textContent.trim(), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, toolH: Math.round(document.querySelector('.map-toolbar').getBoundingClientRect().height) }; });
+check('320px 筛选面板再次点按收起并保持紧凑', xFilterClosed.hidden && xFilterClosed.h === 0 && xFilterClosed.expanded === 'false' && xFilterClosed.text === '筛选' && xFilterClosed.toolH <= 118 && xFilterClosed.sw <= xFilterClosed.cw + 1, JSON.stringify(xFilterClosed));
 await xp.locator('[data-action="map-pick-home"]').click(); await xp.waitForTimeout(140);
 const xPick = await xp.evaluate(() => { const bar = document.querySelector('#map-pickbar'); const r = bar.getBoundingClientRect(); const tb = document.querySelector('.map-toolbar'); const tr = tb.getBoundingClientRect(); const doc = document.documentElement; return { visible: !bar.hidden, left: Math.round(r.left), right: Math.round(r.right), sw: bar.scrollWidth, cw: bar.clientWidth, docSW: doc.scrollWidth, docCW: doc.clientWidth, toolLeft: Math.round(tr.left), toolRight: Math.round(tr.right), toolSW: tb.scrollWidth, toolCW: tb.clientWidth, text: bar.innerText }; });
 check('320px 地图地点提示栏不横向溢出', xPick.visible && xPick.left >= 0 && xPick.right <= 320 && xPick.sw <= xPick.cw + 1 && xPick.docSW <= xPick.docCW + 1 && xPick.toolLeft >= 0 && xPick.toolRight <= 320 && xPick.toolSW <= xPick.toolCW + 1 && xPick.text.includes('取消点选'), JSON.stringify(xPick));
@@ -1885,6 +2018,13 @@ const nFallback = await np.locator('#map-fallback').innerText();
 check('空配置直达地图页显示「高德地图尚未配置」', nFallback.includes('高德地图尚未配置') && nFallback.includes('地图设置') && (await np.locator('#map-fallback [data-action="go-map-settings"]').count()) === 1, nFallback.replace(/\n/g, ' | '));
 check('未配置时不请求高德脚本', nAmap.length === 0, nAmap.join(' '));
 check('未配置时工具条控件禁用且无 console/page 错误', (await np.locator('#map-search').isDisabled()) && nErrors.length === 0, nErrors.join(' || '));
+const nFilterControls = await np.evaluate(() => {
+  const btn = document.querySelector('[data-action="map-filter-toggle"]');
+  const panel = document.querySelector('#map-filter-panel');
+  const ids = ['map-filter-grade', 'map-filter-category', 'map-filter-benefit', 'map-filter-status', 'map-filter-bookable'];
+  return { btnExists: !!btn, btnDisabled: !!btn && btn.disabled, panelHidden: !!panel && panel.hidden, selectsDisabled: ids.every((id) => { const el = document.getElementById(id); return !!el && el.disabled; }) };
+});
+check('未配置时筛选按钮与面板下拉禁用且面板保持收起', nFilterControls.btnExists && nFilterControls.btnDisabled && nFilterControls.panelHidden && nFilterControls.selectsDisabled, JSON.stringify(nFilterControls));
 check('未配置时地点按钮禁用且地点栏隐藏', (await np.locator('[data-action="map-locate"]').isDisabled()) && (await np.locator('[data-action="map-pick-home"]').isDisabled()) && (await np.locator('#map-pickbar').isHidden()));
 await np.screenshot({ path: path.join(SHOTS, 'desktop-map-fallback.png'), fullPage: false });
 await np.locator('#map-fallback [data-action="go-map-settings"]').click();
