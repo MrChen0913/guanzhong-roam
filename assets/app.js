@@ -207,7 +207,7 @@
     lastFocused: null,
     currentRoute: 'home',
     pendingRouteOpts: null,
-    mapView: { mode: 'benefits', city: '全部', status: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, pickNotice: '' }
+    mapView: { mode: 'benefits', city: '全部', status: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, pickNotice: '', legendOpen: false }
   };
 
   // ————————————————————— 查询辅助 —————————————————————
@@ -1528,7 +1528,10 @@
           '<div class="map-loading" id="map-loading" role="status"><span class="map-loading-seal" aria-hidden="true">图</span><p>正在展开地图…</p></div>' +
           '<div class="map-fallback" id="map-fallback" hidden></div>' +
           '<div class="map-empty" id="map-empty" hidden></div>' +
-          '<div class="map-legend" id="map-legend" hidden></div>' +
+          '<div class="map-legend-wrap" id="map-legend-wrap" hidden>' +
+            '<div class="map-legend" id="map-legend" role="region" aria-label="地图图例" hidden></div>' +
+            '<button type="button" class="map-legend-toggle" data-action="map-legend-toggle" aria-expanded="false" aria-controls="map-legend"><span class="map-legend-toggle-label">图例</span></button>' +
+          '</div>' +
           '<div class="map-card" id="map-card" aria-live="polite" hidden></div>' +
           '<p class="map-attribution">' + esc(mapAttributionText()) + '</p>' +
         '</div>' +
@@ -1613,6 +1616,21 @@
         '<span class="map-legend-item">' + (hasHome ? '图钉下方数字 = 距家直线距离' : '设置家后显示距家直线距离') + '</span>' +
       '</div>'
     );
+  }
+
+  function syncMapLegendUI(page) {
+    if (!page) page = mainEl ? $('.map-page', mainEl) : null;
+    if (!page) return;
+    var wrap = $('#map-legend-wrap', page);
+    var legend = $('#map-legend', page);
+    var toggle = $('[data-action="map-legend-toggle"]', page);
+    if (!wrap || !legend || !toggle) return;
+    var open = !!ui.mapView.legendOpen;
+    wrap.hidden = !!legend.hidden;
+    wrap.classList.toggle('is-open', open);
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    var label = $('.map-legend-toggle-label', toggle);
+    if (label) label.textContent = open ? '收起图例' : '图例';
   }
 
   function attachMarkerClick(marker, id) {
@@ -2288,6 +2306,7 @@
     ui.mapView.pickMode = null;
     ui.mapView.locating = false;
     ui.mapView.pickNotice = '';
+    ui.mapView.legendOpen = false;
     var credState = mapCredentialState();
     if (!credState.creds) {
       mapCtl.status = 'error';
@@ -2354,6 +2373,7 @@
     ui.mapView.pickMode = null;
     ui.mapView.locating = false;
     ui.mapView.pickNotice = '';
+    ui.mapView.legendOpen = false;
     var map = mapCtl.map;
     clearMapOverlays();
     if (map) {
@@ -2408,6 +2428,7 @@
     var countEl = $('#map-count', page);
     var selectEl = $('#map-plan-select', page);
     if (legend) legend.hidden = true;
+    syncMapLegendUI(page);
     var plan = resolveMapPlan();
     if (!plan) {
       clearMapOverlays();
@@ -2497,6 +2518,7 @@
         }
       }
       if (legend) legend.hidden = true;
+      syncMapLegendUI(page);
       if (cardEl) { cardEl.hidden = true; cardEl.innerHTML = ''; }
       if (emptyEl) { emptyEl.hidden = true; emptyEl.innerHTML = ''; }
       syncMapControls();
@@ -2528,12 +2550,14 @@
           emptyEl.hidden = false;
         }
         if (legend) legend.hidden = true;
+        syncMapLegendUI(page);
       } else {
         if (emptyEl) { emptyEl.hidden = true; emptyEl.innerHTML = ''; }
         if (legend) {
           legend.innerHTML = mapLegendHTML();
           legend.hidden = false;
         }
+        syncMapLegendUI(page);
         if (opts.fit) fitMapView('benefits', mapCtl.markers);
       }
       renderMapCard();
@@ -3961,6 +3985,10 @@
           break;
         case 'map-pick-home':
           toggleHomePick();
+          break;
+        case 'map-legend-toggle':
+          ui.mapView.legendOpen = !ui.mapView.legendOpen;
+          syncMapLegendUI();
           break;
         case 'map-pick-cancel':
           ui.mapView.pickMode = null;

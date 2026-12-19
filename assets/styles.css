@@ -5763,17 +5763,30 @@ body.is-map-route .site-foot {
 }
 
 /* ————— 图例与归因 ————— */
-.map-legend {
+.map-legend-wrap {
   position: absolute;
   right: 16px;
   bottom: 44px;
   z-index: 18;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: min(360px, calc(100% - 32px));
+}
+
+.map-legend-wrap[hidden] {
+  display: none;
+}
+
+.map-legend {
+  display: flex;
+  flex-direction: column;
   align-items: flex-start;
   gap: 3px;
+  width: 100%;
   min-width: 266px;
-  max-width: min(360px, calc(100% - 32px));
+  max-width: 100%;
   padding: 8px 11px;
   font-size: 11.5px;
   line-height: 1.5;
@@ -5785,6 +5798,10 @@ body.is-map-route .site-foot {
 }
 
 .map-legend[hidden] {
+  display: none;
+}
+
+.map-legend-toggle {
   display: none;
 }
 
@@ -6493,12 +6510,38 @@ body.is-map-route .site-foot {
     padding: 0 0 calc(64px + env(safe-area-inset-bottom, 0px));
   }
 
+  /* 手机端地图页专属：站点顶栏压缩到 44px，其他页面仍为 56px */
+  body.is-map-route .mobile-top {
+    height: 44px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  body.is-map-route .brand--compact {
+    gap: 7px;
+  }
+
+  body.is-map-route .brand--compact .brand-seal {
+    width: 28px;
+    height: 28px;
+    font-size: 19px;
+  }
+
+  body.is-map-route .brand--compact .brand-name {
+    font-size: 19px;
+  }
+
+  body.is-map-route .mobile-page-label {
+    padding-left: 10px;
+    font-size: 13.5px;
+  }
+
   .map-toolbar {
-    top: 8px;
-    left: 8px;
-    right: 8px;
-    gap: 6px 8px;
-    padding: 7px 8px;
+    top: 6px;
+    left: 6px;
+    right: 6px;
+    gap: 4px 6px;
+    padding: 5px 6px;
   }
 
   .map-mode-switch {
@@ -6508,7 +6551,7 @@ body.is-map-route .site-foot {
   .map-count {
     order: 2;
     margin-left: auto;
-    font-size: 11.5px;
+    font-size: 11px;
   }
 
   .map-benefit-tools {
@@ -6517,15 +6560,17 @@ body.is-map-route .site-foot {
 
   .map-benefit-tools > .map-select-wrap {
     order: 3;
-    flex: 0 1 auto;
+    flex: 0 1 44%;
     max-width: 44%;
   }
 
   #map-city {
     width: 100%;
-    min-width: 104px;
-    height: 34px;
-    font-size: 12.5px;
+    min-width: 100px;
+    min-height: 30px;
+    height: 30px;
+    padding: 0 8px;
+    font-size: 12px;
   }
 
   .map-benefit-tools > .map-status-group {
@@ -6535,20 +6580,29 @@ body.is-map-route .site-foot {
   }
 
   .map-status-btn {
-    min-height: 30px;
-    padding: 0 8px;
-    font-size: 12px;
+    min-height: 26px;
+    padding: 0 7px;
+    font-size: 11.5px;
   }
 
   .map-search-wrap {
     order: 5;
-    flex: 1 1 150px;
+    flex: 1 1 140px;
     max-width: none;
-    min-width: 130px;
+    min-width: 124px;
+  }
+
+  .map-search-wrap svg {
+    left: 8px;
+    width: 15px;
+    height: 15px;
   }
 
   .map-search-wrap input {
-    height: 34px;
+    min-height: 30px;
+    height: 30px;
+    padding: 0 8px 0 27px;
+    font-size: 12.5px;
   }
 
   .map-place-tools {
@@ -6557,16 +6611,22 @@ body.is-map-route .site-foot {
   }
 
   .map-place-btn {
-    min-height: 32px;
-    padding: 0 8px;
-    font-size: 12px;
+    min-height: 30px;
+    padding: 0 7px;
+    font-size: 11.5px;
+  }
+
+  .map-place-btn svg {
+    width: 14px;
+    height: 14px;
   }
 
   .map-pickbar {
     order: 7;
-    gap: 5px 8px;
-    padding: 6px 8px;
-    font-size: 11.5px;
+    gap: 4px 6px;
+    padding: 5px 6px;
+    font-size: 11px;
+    line-height: 1.4;
   }
 
   .map-pickbar-actions {
@@ -6574,9 +6634,9 @@ body.is-map-route .site-foot {
   }
 
   .pickbar-btn {
-    min-height: 28px;
-    padding: 0 8px;
-    font-size: 11px;
+    min-height: 26px;
+    padding: 0 7px;
+    font-size: 10.5px;
   }
 
   .map-trip-tools {
@@ -6586,13 +6646,14 @@ body.is-map-route .site-foot {
 
   #map-plan-select {
     max-width: none;
-    height: 34px;
+    min-height: 30px;
+    height: 30px;
   }
 
   .map-mode-btn {
-    min-height: 32px;
-    padding: 0 10px;
-    font-size: 12.5px;
+    min-height: 28px;
+    padding: 0 9px;
+    font-size: 12px;
   }
 
   .map-fallback {
@@ -6620,16 +6681,67 @@ body.is-map-route .site-foot {
     font-size: 20px;
   }
 
-  .map-legend {
+  /* 手机端图例默认收起为「图例」按钮，点按展开 */
+  .map-legend-wrap {
     right: 8px;
     bottom: 48px;
     left: 8px;
     align-items: flex-start;
-    gap: 2px;
+    gap: 4px;
+    max-width: none;
+  }
+
+  .map-legend-wrap:not(.is-open) .map-legend {
+    display: none;
+  }
+
+  .map-legend {
+    gap: 1px;
+    width: 100%;
     min-width: 0;
     max-width: none;
-    padding: 5px 8px;
-    font-size: 10.5px;
+    padding: 4px 7px;
+    font-size: 10px;
+    line-height: 1.35;
+  }
+
+  .map-legend-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 12px;
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    color: var(--ink);
+    white-space: nowrap;
+    background: rgba(251, 246, 234, 0.96);
+    border: 1px solid var(--line-strong);
+    border-left: 3px solid var(--gold);
+    border-radius: 2px;
+    box-shadow: 0 3px 10px rgba(7, 22, 19, 0.16);
+  }
+
+  .map-legend-toggle::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-right: 1.6px solid currentColor;
+    border-bottom: 1.6px solid currentColor;
+    transform: translateY(-2px) rotate(-135deg);
+    transition: transform 0.18s;
+  }
+
+  .map-legend-wrap.is-open .map-legend-toggle::after {
+    transform: translateY(1px) rotate(45deg);
+  }
+
+  .map-legend-toggle:focus-visible {
+    outline: 2px solid var(--gold-ink);
+    outline-offset: 2px;
   }
 
   .map-legend-row {
@@ -6640,15 +6752,34 @@ body.is-map-route .site-foot {
     min-width: 2.1em;
   }
 
-  .lg-grade {
-    width: 15px;
-    height: 15px;
-    font-size: 7px;
+  .map-legend-dot {
+    width: 8px;
+    height: 8px;
   }
 
-  .lg-grade--5a { width: 20px; height: 20px; font-size: 8.5px; }
-  .lg-grade--4a { width: 18px; height: 18px; font-size: 8px; }
-  .lg-grade--3a { width: 16px; height: 16px; }
+  .lg-grade {
+    width: 13px;
+    height: 13px;
+    font-size: 6.5px;
+  }
+
+  .lg-grade--5a { width: 18px; height: 18px; font-size: 8px; }
+  .lg-grade--4a { width: 16px; height: 16px; font-size: 7.5px; }
+  .lg-grade--3a { width: 15px; height: 15px; font-size: 7px; }
+  .lg-grade--2a { width: 14px; height: 14px; }
+  .lg-grade--a { width: 13px; height: 13px; font-size: 6.5px; }
+  .lg-grade--none { width: 13px; height: 13px; font-size: 6.5px; }
+
+  .map-legend-flag {
+    width: 13px;
+    height: 13px;
+    font-size: 8px;
+  }
+
+  .map-legend-ring {
+    width: 11px;
+    height: 11px;
+  }
 
   .map-card {
     right: 8px;
@@ -6702,9 +6833,14 @@ body.is-map-route .site-foot {
     font-size: 12px;
   }
 
+  .map-search-wrap {
+    flex: 1 1 118px;
+    min-width: 118px;
+  }
+
   .map-place-btn {
     gap: 3px;
-    padding: 0 7px;
+    padding: 0 6px;
     font-size: 11.5px;
   }
 
@@ -6713,8 +6849,13 @@ body.is-map-route .site-foot {
     height: 14px;
   }
 
+  .map-legend-toggle {
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
   .map-legend {
-    gap: 2px;
+    gap: 1px;
     font-size: 10px;
   }
 
@@ -6727,8 +6868,8 @@ body.is-map-route .site-foot {
   }
 
   .pickbar-btn {
-    min-height: 27px;
-    padding: 0 7px;
+    min-height: 26px;
+    padding: 0 6px;
     font-size: 10.5px;
   }
 }
