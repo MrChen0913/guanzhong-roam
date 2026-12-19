@@ -1533,7 +1533,7 @@
             '</div>' +
             '<div class="map-search-wrap">' +
               icon('search') +
-              '<input id="map-search" type="search" autocomplete="off" placeholder="搜景点 / 城市 / 别名 / 标签 / 规则" aria-label="搜索景点" value="' + esc(mv.query) + '">' +
+              '<input id="map-search" type="search" autocomplete="off" placeholder="搜景点 / 城市 / 标签" aria-label="搜索景点" value="' + esc(mv.query) + '">' +
             '</div>' +
             '<div class="map-filter-panel" id="map-filter-panel"' + (filterOpen ? '' : ' hidden') + '>' +
               '<label class="map-select-wrap"><span class="visually-hidden">等级</span><select id="map-filter-grade" data-map-filter="grade" aria-label="按等级筛选">' + gradeOptionsHTML(mv.grade) + '</select></label>' +
