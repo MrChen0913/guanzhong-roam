@@ -1,6 +1,6 @@
 # 适宜月份、明细表格、参考景点与地图图标 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 把适宜季节改成适宜月份（并复核数据）、把权益明细改成每属性一列的表格、免费景点编号迁至 201–212、二维表改成按月份条件分组排序、新增 12 处付费参考景点、把地图右下角 3 个按钮改成纯图标。
 
@@ -51,7 +51,7 @@
   - `Core.remapReferenceIds(state): { state: object, changed: boolean }`。
   - `sw.js` `CACHE_NAME = 'guanzhong-roam-2027-v12'`。
 
-- [ ] **Step 1: 更新数据测试（先写 RED）**
+- [x] **Step 1: 更新数据测试（先写 RED）**
 
 在 `tests/dataset.test.js` 中：
 - 移除所有 `bestSeason`/`SEASON_LABELS`/季节分布断言；改为断言所有 `attractions`、`freeSpots`、`paidSpots` 都 **没有** `bestSeason` 字段，`bestMonths` 合法（1–12 整数、严格升序去重、非空）。
@@ -72,12 +72,12 @@
   - `remapReferenceIds`：visits `101→201`、plan stops `[101,1]→[201,1]`；同时存在 `[101,201]` visits 保留两条都变 201；plan `[101,201]→[201]` 去重；无效/非对象状态原样返回 `changed:false`。
   - `validateImport` 传入 `ALL_SPOTS` 时接受 201/301 记录；未知 ID 仍失败。
 
-- [ ] **Step 2: 运行测试确认 RED**
+- [x] **Step 2: 运行测试确认 RED**
 
 Run: `node tests/dataset.test.js` 与 `node tests/core.test.js`
 Expected: FAIL（旧数据/旧 API 不满足新断言）。
 
-- [ ] **Step 3: 修改数据与坐标**
+- [x] **Step 3: 修改数据与坐标**
 
 `assets/data.js`：
 - 删除所有 `bestSeason` 字段（100 年卡 + 12 免费景点）。
@@ -104,7 +104,7 @@ Expected: FAIL（旧数据/旧 API 不满足新断言）。
 
 `assets/coords.js`：把键 `101`–`112` 改为 `201`–`212`（坐标值不变，`precision:'approx'`）；新增 `301`–`312` 近似坐标（`precision:'approx'`）：301 `{lng:109.278,lat:34.385}`、302 `{lng:109.214,lat:34.362}`、303 `{lng:108.964,lat:34.219}`、304 `{lng:108.947,lat:34.261}`、305 `{lng:108.945,lat:34.263}`、306 `{lng:108.953,lat:34.255}`、307 `{lng:108.213,lat:34.576}`、308 `{lng:108.931,lat:34.438}`、309 `{lng:110.087,lat:34.479}`、310 `{lng:110.444,lat:36.149}`、311 `{lng:109.263,lat:35.585}`、312 `{lng:110.687,lat:34.716}`。
 
-- [ ] **Step 4: 实现核心纯函数**
+- [x] **Step 4: 实现核心纯函数**
 
 `assets/core.js`：
 - 新增 `isPaidSpot(attraction)`：`attraction && attraction.isPaidOpen === true`；新增 `isReferenceSpot(attraction)`：`isFreeSpot(attraction) || isPaidSpot(attraction)`。
@@ -119,7 +119,7 @@ Expected: FAIL（旧数据/旧 API 不满足新断言）。
 - 新增 `remapReferenceIds(state)`：非对象/数组原样返回 `{state, changed:false}`；复制对象；对 visits 数组把 `attractionId` 101–112 映射 +100；对 plans 的 stops 映射后按首次出现顺序去重；无变化返回原 state。
 - `sw.js`：`CACHE_NAME = 'guanzhong-roam-2027-v12'`。
 
-- [ ] **Step 5: 运行测试确认 PASS，提交**
+- [x] **Step 5: 运行测试确认 PASS，提交**
 
 Run: `node tests/dataset.test.js`、`node tests/core.test.js`、`node --check assets/data.js assets/core.js sw.js assets/coords.js`
 Expected: 全部 PASS，退出码 0。
@@ -145,7 +145,7 @@ git commit -m "feat(data): 改为适宜月份并新增付费参考景点编号 3
   - 明细表 DOM：`.ledger-table-wrap > table.ledger-table`，行 `.ledger-row[data-id][data-kind]`，首列 `th.lt-id`，其余 `td[data-label]`，列头 22 列顺序固定为：`编号, 名称, 简称, 权益类型, 卡内价, 限次, 使用进度, 参考门票, 单次省, 距离, 适宜月份, 城市, 区县, 等级, 类别, 预约, 使用规则, 开放/参考提示, 标签, 别名, 简介, 详情`。
   - 月份二维表行：`tr.mx-row[data-months="1,2,12"][data-month-label="12–2 月"]`，行标签用 `Core.monthsLabel`；切换按钮文本 `明细|月份 × 距离`。
 
-- [ ] **Step 1: 更新 e2e 断言（先写 RED）**
+- [x] **Step 1: 更新 e2e 断言（先写 RED）**
 
 在 `tests/e2e.mjs` 中按新口径更新（重点区域 616–860 行及全局数量/查找）：
 - 全局 112 → 124；免费景点 id 101→201、102→202（包括删坐标缺省用例、二维表 chip 点击用例）；相关文案「100 年卡 + 12 免费景点」改为「100 年卡 + 12 免费 + 12 付费」。
@@ -157,12 +157,12 @@ git commit -m "feat(data): 改为适宜月份并新增付费参考景点编号 3
 - 详情/记录/导入：付费景点详情可记到访（不限次、不计入年卡统计），年卡统计不变；旧数据（visits/plans 含 101/102）载入迁移为 201/202 并写回；旧备份含 101 也迁移导入；同时含 101 与 201 的 visits 都保留、plan stops 去重。新增断言保持 `.ledger-row` 点击可开详情（行内名称/详情按钮、行自身点击均可）。
 - 手机端 390/320px：`.ledger-table-wrap` 内可横向滚动、页面无横向溢出；手机行变卡片，每个 `td` 前显示字段名（`data-label`）；二维表仍仅容器内横向滚动、首列 sticky。
 
-- [ ] **Step 2: 运行 e2e 确认 RED（若需本地服务按既有流程）**
+- [x] **Step 2: 运行 e2e 确认 RED（若需本地服务按既有流程）**
 
 Run: 建立临时 `tests/node_modules` junction、启动 `node server.js --port 4173`、`node tests/e2e.mjs`
 Expected: FAIL（旧界面/旧计数/旧文案）。
 
-- [ ] **Step 3: 实现 app.js 月份口径、迁移、明细表、付费参考景点与二维表**
+- [x] **Step 3: 实现 app.js 月份口径、迁移、明细表、付费参考景点与二维表**
 
 `assets/app.js`：
 1. 数组与辅助：
@@ -193,12 +193,12 @@ Expected: FAIL（旧界面/旧计数/旧文案）。
    - 移动端 `@media (max-width:720px)` 隐藏 `.ledger-table thead`，`.ledger-table`/`tbody`/`tr`/`td` block 化，`td::before { content: attr(data-label); }` 逐属性显示字段，行卡片保持暖金本月高亮；`.lt-id` 不 sticky；确保 320/390px 无页面横向溢出。
    - 保留既有二维表移动端规则（`.ledger-matrix-wrap` sticky 首列）。清理不再使用的旧 `.ledger-head`/`.lr-*` 规则或确认不冲突；保留配色变量与手帖风格。
 
-- [ ] **Step 4: 运行 e2e 确认 PASS（本任务 UI 变更全部通过；地图 dock 文案仍为旧版）**
+- [x] **Step 4: 运行 e2e 确认 PASS（本任务 UI 变更全部通过；地图 dock 文案仍为旧版）**
 
 Run: 启动本地服务后 `node tests/e2e.mjs`
 Expected: 全部检查通过，失败 0（截图可在 Task 4 统一复核/还原后提交）。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add assets/app.js assets/styles.css tests/e2e.mjs
@@ -219,7 +219,7 @@ git commit -m "feat(benefits): 明细表格化、月份二维表与付费参考�
 - Consumes Task 2 的地图 DOM 结构（`.map-dock`、`#map-legend-wrap`、`#map-home-menu`、`syncMapControls`、`syncMapLegendUI`）。
 - Produces: 三个按钮 `.map-legend-toggle` / `.map-home-btn` / `.map-locate-btn` 均只含 `<svg>` 图标与无障碍名称；`aria-label`、`title`、`aria-expanded`、`aria-pressed`、`aria-busy` 正常更新。
 
-- [ ] **Step 1: 更新 e2e 断言（RED）**
+- [x] **Step 1: 更新 e2e 断言（RED）**
 
 在 `tests/e2e.mjs` 地图相关段落：
 - 断言 dock 三个按钮 `innerText.trim() === ''`、各有且仅有 1 个 `svg`、无可访问文本子节点；`aria-label` 分别为「图例」「设置家/我的家/选点设家」「我的位置」且 `title` 同步；不再存在 `.map-home-btn-label`、`.map-legend-toggle-label` 或按钮内文字 span。
@@ -228,11 +228,11 @@ git commit -m "feat(benefits): 明细表格化、月份二维表与付费参考�
 - 我的位置：`aria-pressed`/`aria-busy`/disabled/定位行为不变。
 - 按钮触摸目标尺寸 ≥36px（桌面/手机）且不显示文字；右下角竖排顺序仍为图例/家/我的位置。
 
-- [ ] **Step 2: 运行 e2e 确认 RED**
+- [x] **Step 2: 运行 e2e 确认 RED**
 
 Expected: FAIL（当前按钮含文字/标签节点）。
 
-- [ ] **Step 3: 实现图标按钮**
+- [x] **Step 3: 实现图标按钮**
 
 - `index.html`：新增 `<symbol id="i-legend" viewBox="0 0 24 24">…</symbol>`（简洁图例/列表图标，例如三条横线 + 圆点）。
 - `assets/app.js` `renderMapPage` dock：
@@ -245,12 +245,12 @@ Expected: FAIL（当前按钮含文字/标签节点）。
   - `.map-legend-toggle` 与 `.map-place-btn` 统一方形图标按钮：约 38×38（桌面），`padding:0; justify-content:center; gap:0`，保留边框/阴影/金色点缀与 `has-value`/`is-active` 状态；删除 `.map-legend-toggle::after` 及展开旋转规则（或改为无）；手机 36×36；移除依赖文字宽度的响应式 padding 规则。
   - 保留图例弹层、家菜单、右下角竖排布局与手机预览卡位置（不与 dock 重叠）。
 
-- [ ] **Step 4: 运行 e2e 确认 PASS**
+- [x] **Step 4: 运行 e2e 确认 PASS**
 
 Run: 本地服务后 `node tests/e2e.mjs`
 Expected: 全部通过，失败 0。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 ```bash
 git add index.html assets/app.js assets/styles.css tests/e2e.mjs
@@ -271,7 +271,7 @@ git commit -m "feat(map): 右下角工具按钮改为纯图标"
 - Consumes 前三任务的全部功能。
 - Produces: 文档与截图同步；所有自动化测试与真实高德冒烟通过记录。
 
-- [ ] **Step 1: 运行完整自动化验证**
+- [x] **Step 1: 运行完整自动化验证**
 
 Run:
 - `node tests/dataset.test.js`
@@ -280,20 +280,20 @@ Run:
 - 临时 junction + 本地服务运行 `node tests/e2e.mjs`
 Expected: dataset PASS；core 全部 PASS；check 全 0；e2e 全部通过、失败 0。记录最终 e2e 总项数到 README/设计文档。
 
-- [ ] **Step 2: 更新 README 与文档**
+- [x] **Step 2: 更新 README 与文档**
 
 - README：更新功能说明（适宜月份、本月、明细 22 列表格及手机卡片、免费景点 201–212、月份×距离二维表及行排序、12 处付费参考景点 301–312 与非年卡口径、地图右下角图标按钮、迁移 101–112→201–212）；更新测试项数、SW v12、真实冒烟结果、数据数量（100 年卡 + 12 免费 + 12 付费）、目录树与截图说明；移除所有过时的「季节/当季/112/101–112/v11」表述（保留历史记录处标注历史）。
 - 设计说明状态改「已实现」，补充实现与验证记录；计划全部勾选。
 
-- [ ] **Step 3: 更新截图**
+- [x] **Step 3: 更新截图**
 
 运行 e2e 生成最新桌面/手机权益明细、二维表与地图截图；检查关键截图（桌面明细表、桌面二维表、手机明细卡片、手机二维表、地图图标 dock）内容正确；以 `git checkout -- docs/screenshots` 还原与本次无关的截图差异，只保留需要更新的相关截图（新二维表/明细/地图相关）。
 
-- [ ] **Step 4: 真实高德冒烟（本机真实凭据，不读取/输出 `assets/map-config.js` 内容）**
+- [x] **Step 4: 真实高德冒烟（本机真实凭据，不读取/输出 `assets/map-config.js` 内容）**
 
 临时 Playwright 脚本（用完删除）验证：桌面 1440×1000 真实高德地图就绪；图钉 124（100 年卡 + 12 免费 `map-pin--free` + 12 付费 `map-pin--paid`）；至少 1 个 canvas 底图；工具条计数 124/124；西安筛选 48；打卡/预览付费图钉显示「付费景点（参考）」「非年卡权益 不计入」；右下角 3 个按钮只含图标且点击图例/家菜单正常；0 console.error / pageerror / 本地请求失败（忽略 AMap 瓦片自身 `net::ERR_ABORTED`）。记录 `LIVE SUMMARY`。
 
-- [ ] **Step 5: 清理、提交并交独立审查**
+- [x] **Step 5: 清理、提交并交独立审查**
 
 - 删除临时脚本、日志、junction，停止本地服务；确认 `assets/map-config.js` 索引仍为占位 blob `dd13d2fb…`、`S` 标记、未被修改/提交；工作区干净。
 - 提交文档与相关截图：
@@ -302,3 +302,11 @@ git add README.md docs/superpowers/specs/2026-12-19-months-paid-ledger-icons-des
 git commit -m "docs: 更新月份、付费景点、明细表与地图图标说明"
 ```
 - 整分支独立审查；无 Critical/Important 后本地快进合并回 `main`，复跑核心/数据集/e2e 验证并清理分支；不 push。
+
+---
+
+## 实现与验证记录（2026-12-19）
+
+- Task 1 `2cae72c` 完成（dataset PASS、core 57 项 PASS、node --check 0）；Task 2 `ee9fb44` 完成（e2e 492 项 PASS）；Task 3 `82a1136` 完成（e2e 493 项 PASS）；Task 4 文档/截图/最终验证与审查。
+- 最终验证：`node tests/dataset.test.js` PASS；`node tests/core.test.js` PASS 57 项；`node --check` 全 0；`node tests/e2e.mjs` TOTAL 493 FAILED 0；真实高德冒烟 LIVE SUMMARY: PASS 14 FAIL 0。
+- 移动端预览卡底部为避让 36px 图标按钮由 124px 调整为 136px（属布局实现细节，不改变任务目标）。
