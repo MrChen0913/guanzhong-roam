@@ -1909,49 +1909,52 @@
     return (
       '<div class="map-page" data-map-mode="' + esc(mv.mode) + '" data-filters-open="false">' +
         '<h1 class="visually-hidden">漫游地图</h1>' +
-        '<div class="map-toolbar" role="group" aria-label="地图工具条">' +
-          '<div class="map-mode-switch" role="group" aria-label="地图模式">' + modeBtns + '</div>' +
-          '<div class="map-benefit-tools" id="map-benefit-tools"' + (mv.mode === 'benefits' ? '' : ' hidden') + '>' +
-            '<div class="map-quick-row">' +
-              '<label class="map-select-wrap"><span class="visually-hidden">按城市筛选</span><select id="map-city" data-map-filter="city" aria-label="按城市筛选">' + cityOpts + '</select></label>' +
-              '<button type="button" class="map-filter-toggle" data-action="map-filter-toggle" aria-expanded="' + (filterOpen ? 'true' : 'false') + '" aria-controls="map-filter-panel" aria-label="' + esc('筛选条件' + (filterCount ? '，已启用 ' + filterCount + ' 项' : '')) + '"><span class="map-filter-toggle-label">' + esc(mapFilterToggleText(filterOpen, filterCount)) + '</span></button>' +
-            '</div>' +
-            '<div class="map-search-wrap">' +
-              icon('search') +
-              '<input id="map-search" type="search" autocomplete="off" placeholder="搜景点 / 城市 / 标签" aria-label="搜索景点" value="' + esc(mv.query) + '">' +
-            '</div>' +
-            '<div class="map-filter-panel" id="map-filter-panel"' + (filterOpen ? '' : ' hidden') + '>' +
-              '<label class="map-select-wrap"><span class="visually-hidden">等级</span><select id="map-filter-grade" data-map-filter="grade" aria-label="按等级筛选">' + gradeOptionsHTML(mv.grade) + '</select></label>' +
-              '<label class="map-select-wrap"><span class="visually-hidden">类别</span><select id="map-filter-category" data-map-filter="category" aria-label="按类别筛选">' + categoryOptionsHTML(mv.category) + '</select></label>' +
-              '<label class="map-select-wrap"><span class="visually-hidden">权益类型</span><select id="map-filter-benefit" data-map-filter="benefit" aria-label="按权益类型筛选">' + benefitOptionsHTML(mv.benefit) + '</select></label>' +
-              '<label class="map-select-wrap"><span class="visually-hidden">使用状态</span><select id="map-filter-status" data-map-filter="status" aria-label="按使用状态筛选">' + statusOptionsHTML(mv.status) + '</select></label>' +
-              '<label class="map-select-wrap"><span class="visually-hidden">预约要求</span><select id="map-filter-bookable" data-map-filter="bookable" aria-label="按预约要求筛选">' + bookableOptionsHTML(mv.bookable) + '</select></label>' +
-            '</div>' +
-          '</div>' +
-          '<div class="map-trip-tools" id="map-trip-tools"' + (mv.mode === 'trips' ? '' : ' hidden') + '>' +
-            '<label class="map-select-wrap"><span class="visually-hidden">选择行程</span><select id="map-plan-select" aria-label="选择行程"></select></label>' +
-          '</div>' +
-          '<div class="map-count" id="map-count" aria-live="polite">' + (mv.mode === 'benefits' ? '显示 ' + ALL_SPOTS.length + ' / ' + ALL_SPOTS.length + ' 处权益' : '行程地图') + '</div>' +
-        '</div>' +
-        '<div class="map-stage" id="map-stage">' +
-          '<div class="map-canvas" id="map-canvas" role="region" aria-label="' + (mv.mode === 'trips' ? '高德地图 · 行程示意' : '高德地图 · 权益分布') + '"></div>' +
-          '<div class="map-loading" id="map-loading" role="status"><span class="map-loading-seal" aria-hidden="true">图</span><p>正在展开地图…</p></div>' +
-          '<div class="map-fallback" id="map-fallback" hidden></div>' +
-          '<div class="map-empty" id="map-empty" hidden></div>' +
-          '<div class="map-dock" id="map-dock" role="group" aria-label="地图工具">' +
-            '<div class="map-legend-wrap" id="map-legend-wrap" hidden>' +
-              '<div class="map-legend" id="map-legend" role="region" aria-label="地图图例" hidden></div>' +
-            '</div>' +
-            '<div class="map-dock-actions">' +
-              '<button type="button" class="map-legend-toggle map-icon-btn" data-action="map-legend-toggle" aria-label="图例" title="图例" aria-expanded="false" aria-controls="map-legend">' + icon('legend') + '</button>' +
-              '<div class="map-home-wrap">' +
-                '<button type="button" class="map-place-btn map-icon-btn map-home-btn" data-action="map-home-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="map-home-menu" aria-pressed="false" aria-label="设置家" title="设置家">' + icon('home') + '</button>' +
-                '<div class="map-home-menu" id="map-home-menu" role="menu" aria-label="家的位置" hidden></div>' +
+        '<div class="map-sheet">' +
+          '<div class="map-toolbar" role="group" aria-label="地图工具条">' +
+            '<div class="map-mode-switch" role="group" aria-label="地图模式">' + modeBtns + '</div>' +
+            '<span class="map-toolbar-title" aria-hidden="true">漫游地图</span>' +
+            '<div class="map-benefit-tools" id="map-benefit-tools"' + (mv.mode === 'benefits' ? '' : ' hidden') + '>' +
+              '<div class="map-primary-filters">' +
+                '<label class="map-select-wrap"><span class="visually-hidden">按城市筛选</span><select id="map-city" data-map-filter="city" aria-label="按城市筛选">' + cityOpts + '</select></label>' +
+                '<div class="map-search-wrap">' +
+                  icon('search') +
+                  '<input id="map-search" type="search" autocomplete="off" placeholder="搜景点 / 城市 / 标签" aria-label="搜索景点" value="' + esc(mv.query) + '">' +
+                '</div>' +
               '</div>' +
-              '<button type="button" class="map-place-btn map-icon-btn map-locate-btn" data-action="map-locate" aria-pressed="false" aria-busy="false" aria-label="我的位置" title="我的位置">' + icon('locate') + '</button>' +
+              '<button type="button" class="map-filter-toggle" data-action="map-filter-toggle" aria-expanded="' + (filterOpen ? 'true' : 'false') + '" aria-controls="map-filter-panel" aria-label="' + esc('筛选条件' + (filterCount ? '，已启用 ' + filterCount + ' 项' : '')) + '"><span class="map-filter-toggle-label">' + esc(mapFilterToggleText(filterOpen, filterCount)) + '</span></button>' +
+              '<div class="map-filter-panel" id="map-filter-panel"' + (filterOpen ? '' : ' hidden') + '>' +
+                '<label class="map-select-wrap"><span class="visually-hidden">等级</span><select id="map-filter-grade" data-map-filter="grade" aria-label="按等级筛选">' + gradeOptionsHTML(mv.grade) + '</select></label>' +
+                '<label class="map-select-wrap"><span class="visually-hidden">类别</span><select id="map-filter-category" data-map-filter="category" aria-label="按类别筛选">' + categoryOptionsHTML(mv.category) + '</select></label>' +
+                '<label class="map-select-wrap"><span class="visually-hidden">权益类型</span><select id="map-filter-benefit" data-map-filter="benefit" aria-label="按权益类型筛选">' + benefitOptionsHTML(mv.benefit) + '</select></label>' +
+                '<label class="map-select-wrap"><span class="visually-hidden">使用状态</span><select id="map-filter-status" data-map-filter="status" aria-label="按使用状态筛选">' + statusOptionsHTML(mv.status) + '</select></label>' +
+                '<label class="map-select-wrap"><span class="visually-hidden">预约要求</span><select id="map-filter-bookable" data-map-filter="bookable" aria-label="按预约要求筛选">' + bookableOptionsHTML(mv.bookable) + '</select></label>' +
+              '</div>' +
             '</div>' +
+            '<div class="map-trip-tools" id="map-trip-tools"' + (mv.mode === 'trips' ? '' : ' hidden') + '>' +
+              '<label class="map-select-wrap"><span class="visually-hidden">选择行程</span><select id="map-plan-select" aria-label="选择行程"></select></label>' +
+            '</div>' +
+            '<div class="map-count" id="map-count" aria-live="polite">' + (mv.mode === 'benefits' ? '显示 ' + ALL_SPOTS.length + ' / ' + ALL_SPOTS.length + ' 处权益' : '行程地图') + '</div>' +
           '</div>' +
-          '<div class="map-card" id="map-card" aria-live="polite" hidden></div>' +
+          '<div class="map-stage" id="map-stage">' +
+            '<div class="map-canvas" id="map-canvas" role="region" aria-label="' + (mv.mode === 'trips' ? '高德地图 · 行程示意' : '高德地图 · 权益分布') + '"></div>' +
+            '<div class="map-loading" id="map-loading" role="status"><span class="map-loading-seal" aria-hidden="true">图</span><p>正在展开地图…</p></div>' +
+            '<div class="map-fallback" id="map-fallback" hidden></div>' +
+            '<div class="map-empty" id="map-empty" hidden></div>' +
+            '<div class="map-dock" id="map-dock" role="group" aria-label="地图工具">' +
+              '<div class="map-legend-wrap" id="map-legend-wrap" hidden>' +
+                '<div class="map-legend" id="map-legend" role="region" aria-label="地图图例" hidden></div>' +
+              '</div>' +
+              '<div class="map-dock-actions">' +
+                '<button type="button" class="map-legend-toggle map-icon-btn" data-action="map-legend-toggle" aria-label="图例" title="图例" aria-expanded="false" aria-controls="map-legend">' + icon('legend') + '</button>' +
+                '<div class="map-home-wrap">' +
+                  '<button type="button" class="map-place-btn map-icon-btn map-home-btn" data-action="map-home-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="map-home-menu" aria-pressed="false" aria-label="设置家" title="设置家">' + icon('home') + '</button>' +
+                  '<div class="map-home-menu" id="map-home-menu" role="menu" aria-label="家的位置" hidden></div>' +
+                '</div>' +
+                '<button type="button" class="map-place-btn map-icon-btn map-locate-btn" data-action="map-locate" aria-pressed="false" aria-busy="false" aria-label="我的位置" title="我的位置">' + icon('locate') + '</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="map-card" id="map-card" aria-live="polite" hidden></div>' +
+          '</div>' +
         '</div>' +
       '</div>'
     );
@@ -2813,7 +2816,7 @@
       }
       var map;
       try {
-        map = new AMap.Map(canvas, { zoom: 5, center: [108.9, 34.2], viewMode: '2D', resizeEnable: true });
+        map = new AMap.Map(canvas, { zoom: 5, center: [108.9, 34.2], viewMode: '2D', resizeEnable: true, mapStyle: 'amap://styles/whitesmoke' });
       } catch (e) {
         showMapError('render');
         return;
