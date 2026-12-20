@@ -3166,13 +3166,16 @@
 
   // ————————————————————— 弹层基础 ————————————————————————————
 
-  function sheetHeadHTML(kicker, title, wide) {
+  function sheetHeadHTML(kicker, title, wide, opts) {
+    opts = opts || {};
+    var afterTitleHTML = typeof opts.afterTitleHTML === 'string' ? opts.afterTitleHTML : '';
     return (
       '<div class="sheet-inner' + (wide ? ' sheet-inner--wide' : '') + '">' +
         '<div class="sheet-head">' +
           '<div class="sheet-head-copy">' +
             '<div class="sheet-kicker">' + esc(kicker) + '</div>' +
             '<h2 class="sheet-title" id="sheet-title">' + esc(title) + '</h2>' +
+            afterTitleHTML +
           '</div>' +
           '<button class="icon-btn sheet-close" type="button" data-action="sheet-close" aria-label="关闭弹层">' + icon('close') + '</button>' +
         '</div>' +
@@ -3270,43 +3273,12 @@
 
   // ————————————————————— 景点详情弹层 ——————————————————————————
 
-  function detailFullInfoHTML(a, season) {
-    var freeOpen = isFreeOpen(a);
-    var paidOpen = isPaidOpen(a);
-    var referenceOpen = freeOpen || paidOpen;
-    var save = referenceOpen ? null : Core.round2(a.gatePrice - a.cardPrice);
-    var rows = [
-      ['编号', String(a.id)],
-      ['名称', a.name],
-      ['简称', a.shortName || '—'],
-      ['权益类型', ledgerTypeText(a)],
-      ['城市', a.city || '—'],
-      ['区县', a.area || '—'],
-      ['等级', a.grade || '—'],
-      ['类别', a.category || '—'],
-      ['参考门票', freeOpen ? '免费' : '¥' + money(a.gatePrice)],
-      ['卡内价', referenceOpen ? '—' : (a.cardPrice === 0 ? '免费' : '¥' + money(a.cardPrice))],
-      ['单次省', referenceOpen ? '—' : '¥' + money(save)],
-      ['限次', referenceOpen ? '不限' : '限 ' + a.limit + ' 次'],
-      ['适宜月份', season.text],
-      ['预约', reservedText(a)],
-      ['规则/提示', freeOpen ? (a.freeNote || '—') : (paidOpen ? (a.paidNote || '—') : (a.rule || '—'))],
-      ['标签', (a.tags || []).join(' · ') || '—'],
-      ['别名', (a.aliases || []).join('、') || '—'],
-      ['简介', a.blurb || '—']
-    ];
-    var wideFields = ['名称', '简介', '规则/提示', '标签', '别名'];
-    return (
-      '<section class="detail-fullinfo" aria-labelledby="fullinfo-heading">' +
-        '<h3 class="detail-note-title" id="fullinfo-heading">完整资料</h3>' +
-        '<dl class="detail-info-grid">' +
-          rows.map(function (row) {
-            var wide = wideFields.indexOf(row[0]) !== -1 ? ' class="is-wide"' : '';
-            return '<div' + wide + '><dt>' + esc(row[0]) + '</dt><dd>' + esc(row[1]) + '</dd></div>';
-          }).join('') +
-        '</dl>' +
-      '</section>'
-    );
+  function detailCitationHTML(a, freeOpen, paidOpen) {
+    var num = ('000' + String(a.id)).slice(-3);
+    var parts = ['第 ' + num + ' 号', '简称 ' + (a.shortName || '—')];
+    var aliases = (a.aliases || []).filter(function (x) { return x; });
+    if (aliases.length) parts.push('又称 ' + aliases.join('、'));
+    return '<p class="detail-citation">' + esc(parts.join(' · ')) + '</p>';
   }
 
   function renderDetailSheet() {
@@ -3522,13 +3494,18 @@
         '</details>';
     }
 
+    var gradePart = a.grade && a.grade !== '—' ? a.grade + ' · ' : '';
+    var referenceMeta = gradePart + a.category;
+    var bannerSeal = '<span class="detail-banner-seal" aria-hidden="true">' + icon('stamp') + '</span>';
     var bannerHTML = referenceOpen
       ? '<div class="detail-banner detail-banner--' + (freeOpen ? 'free' : 'paid') + '">' +
+          bannerSeal +
           '<div class="detail-banner-cell"><span>门票参考价</span><strong>' + (freeOpen ? '免费' : '¥' + money(a.gatePrice)) + '</strong></div>' +
-          '<div class="detail-banner-cell"><span>年卡统计</span><strong>不计入</strong></div>' +
+          '<div class="detail-banner-cell detail-banner-cell--ref"><span>年卡统计</span><strong>非年卡权益</strong><em>不计入</em></div>' +
           '<div class="detail-banner-cell detail-banner-cell--save"><span>已到访</span><strong>' + u.used + ' 次</strong></div>' +
         '</div>'
       : '<div class="detail-banner">' +
+          bannerSeal +
           '<div class="detail-banner-cell"><span>门票参考价</span><strong>¥' + money(a.gatePrice) + '</strong></div>' +
           '<div class="detail-banner-cell"><span>卡内权益</span><strong>' + (free ? '免费' : '补 ¥' + money(a.cardPrice)) + '</strong></div>' +
           '<div class="detail-banner-cell detail-banner-cell--save"><span>单次省下</span><strong>+¥' + money(save) + '</strong></div>' +
@@ -3536,41 +3513,55 @@
 
     var factsHTML = referenceOpen
       ? '<div class="detail-facts">' +
-          '<div class="detail-fact">' + icon('pin') + '<div><span>所在城市</span><strong>' + esc(a.city + ' · ' + a.area) + '</strong><small>' + esc(a.category) + '</small></div></div>' +
+          '<div class="detail-fact">' + icon('pin') + '<div><span>所在城市</span><strong>' + esc(a.city + ' · ' + a.area) + '</strong><small>' + esc(referenceMeta) + '</small></div></div>' +
           '<div class="detail-fact">' + icon('info') + '<div><span>景点性质</span><strong>' + (freeOpen ? '免费开放（非年卡权益）' : '付费景点（非年卡权益）') + '</strong><small>' + (freeOpen ? '可记录到访与加入行程' : '参考门票 ¥' + money(a.gatePrice) + ' · 以官方公告为准') + '</small></div></div>' +
           '<div class="detail-fact">' + icon('clock') + '<div><span>开放/预约提示</span><strong>' + (a.reservationDays > 0 ? '建议提前 ' + a.reservationDays + ' 天预约' : '无需提前预约') + '</strong><small>以景区官方公告为准</small></div></div>' +
           '<div class="detail-fact detail-fact--season' + (season.highlight ? ' is-season' : '') + '">' + icon('calendar') + '<div><span>推荐游玩</span><strong>' + esc(season.text) + '</strong>' + seasonDetailFlag + '</div></div>' +
         '</div>'
       : '<div class="detail-facts">' +
-          '<div class="detail-fact">' + icon('pin') + '<div><span>所在城市</span><strong>' + esc(a.city + ' · ' + a.area) + '</strong><small>' + esc(a.category) + '</small></div></div>' +
+          '<div class="detail-fact">' + icon('pin') + '<div><span>所在城市</span><strong>' + esc(a.city + ' · ' + a.area) + '</strong><small>' + esc(referenceMeta) + '</small></div></div>' +
           '<div class="detail-fact">' + icon('clock') + '<div><span>预约规则</span><strong>' + (a.reservationDays > 0 ? '需提前 ' + a.reservationDays + ' 天预约' : '当天可约') + '</strong><small>按行程日倒推预约截止日</small></div></div>' +
           '<div class="detail-fact">' + icon('ticket') + '<div><span>权益次数</span><strong>' + (free ? '免费 · 限 ' + a.limit + ' 次' : '补贴票 · 限 ' + a.limit + ' 次') + '</strong><small>' + (free ? '有效期内可用' : '每次按卡内价补差') + '</small></div></div>' +
           '<div class="detail-fact detail-fact--season' + (season.highlight ? ' is-season' : '') + '">' + icon('calendar') + '<div><span>推荐游玩</span><strong>' + esc(season.text) + '</strong>' + seasonDetailFlag + '</div></div>' +
         '</div>';
 
-    return (
-      sheetHeadHTML(kicker, a.name, false) +
+    var ruleHTML = freeOpen
+      ? '<p class="detail-rule detail-rule--free"><span>开放提示</span><strong>' + esc(a.freeNote) + '</strong></p>'
+      : (paidOpen
+        ? '<p class="detail-rule detail-rule--paid"><span>参考提示</span><strong>' + esc(a.paidNote) + '</strong></p>'
+        : '<p class="detail-rule"><span>使用规则</span><strong>' + esc(a.rule) + '</strong></p>');
+
+    var sealType = freeOpen ? 'freeopen' : (paidOpen ? 'paid' : (a.cardPrice > 0 ? 'discount' : 'free'));
+    var introHTML =
+      '<div class="detail-intro">' +
         '<p class="detail-blurb">' + esc(a.blurb || '') + '</p>' +
+        '<span class="detail-kind-seal detail-kind-seal--' + sealType + '">' + esc(ledgerTypeText(a)) + '</span>' +
         '<div class="detail-tags">' + (a.tags || []).map(function (t) { return '<span class="detail-tag">' + esc(t) + '</span>'; }).join('') + '</div>' +
-        bannerHTML +
-        factsHTML +
-        (freeOpen
-          ? '<p class="detail-rule detail-rule--free"><span>开放提示</span><strong>' + esc(a.freeNote) + '</strong></p>'
-          : (paidOpen
-            ? '<p class="detail-rule detail-rule--paid"><span>参考提示</span><strong>' + esc(a.paidNote) + '</strong></p>'
-            : '<p class="detail-rule"><span>使用规则</span><strong>' + esc(a.rule) + '</strong></p>')) +
-        '<div class="detail-grid">' +
-          '<div class="detail-col">' + usagePanel + logPanel + '</div>' +
-          '<div class="detail-col">' +
-            '<section class="history-panel" aria-labelledby="history-heading">' +
-              '<h3 class="panel-title" id="history-heading">' + (referenceOpen ? '到访历史' : '入园历史') + ' <small>' + (visits.length ? '共 ' + visits.length + ' 条' : '暂无') + '</small></h3>' +
-              historyHTML +
-            '</section>' +
-            planAddHTML +
+      '</div>';
+
+    var historyPanelHTML =
+      '<section class="history-panel" aria-labelledby="history-heading">' +
+        '<h3 class="panel-title" id="history-heading">' + (referenceOpen ? '到访历史' : '入园历史') + ' <small>' + (visits.length ? '共 ' + visits.length + ' 条' : '暂无') + '</small></h3>' +
+        historyHTML +
+      '</section>';
+
+    return (
+      sheetHeadHTML(kicker, a.name, false, { afterTitleHTML: detailCitationHTML(a, freeOpen, paidOpen) }) +
+        introHTML +
+        '<div class="detail-layout">' +
+          '<div class="detail-main">' +
+            bannerHTML +
+            factsHTML +
+            ruleHTML +
+            usagePanel +
+            logPanel +
           '</div>' +
+          '<aside class="detail-aside">' +
+            historyPanelHTML +
+            planAddHTML +
+            noteHTML +
+          '</aside>' +
         '</div>' +
-        detailFullInfoHTML(a, season) +
-        noteHTML +
       sheetFootHTML()
     );
   }

@@ -1014,19 +1014,54 @@ await page.locator('.plan-add summary').click(); await settle();
 check('展开加入行程后显示原有表单', (await page.locator('.plan-add').getAttribute('open')) !== null && (await page.locator('#new-plan-add-form').isVisible()));
 const detailSeason5 = await page.locator('.detail-fact--season').innerText();
 check('详情基础信息展示推荐游玩月份（非本月无徽标、无季节文案）', detailSeason5.includes('推荐游玩') && detailSeason5.includes('4–5、9–10 月') && !detailSeason5.includes('春秋两季') && (await page.locator('.detail-fact--season.is-season').count()) === 0 && (await page.locator('.detail-fact--season .season-flag').count()) === 0, detailSeason5.replace(/\n/g, ' | '));
-const fullInfo5 = await page.evaluate(() => {
-  const sec = document.querySelector('.detail-fullinfo');
-  const dts = sec ? [...sec.querySelectorAll('dt')].map(d => d.textContent.trim()) : [];
-  const pairs = {};
-  if (sec) [...sec.querySelectorAll('dt')].forEach(dt => { const dd = dt.nextElementSibling; pairs[dt.textContent.trim()] = dd ? dd.textContent.trim() : ''; });
-  const wideLabels = sec ? [...sec.querySelectorAll('.detail-info-grid > div.is-wide dt')].map(d => d.textContent.trim()) : [];
-  const grid = sec ? sec.querySelector('.detail-info-grid') : null;
-  const firstWide = sec ? sec.querySelector('.detail-info-grid > div.is-wide') : null;
-  return { exists: !!sec, labels: dts, pairs, wideLabels, wideCount: sec ? sec.querySelectorAll('.detail-info-grid > div.is-wide').length : 0, gridW: grid ? grid.getBoundingClientRect().width : 0, wideW: firstWide ? firstWide.getBoundingClientRect().width : 0 };
+const detail5 = await page.evaluate(() => {
+  const sheet = document.querySelector('#sheet');
+  const txt = (sel) => { const el = sheet.querySelector(sel); return el ? el.innerText.replace(/\s+/g, ' ').trim() : ''; };
+  return {
+    fullinfo: !!sheet.querySelector('.detail-fullinfo'),
+    infoGrid: !!sheet.querySelector('.detail-info-grid'),
+    sheetText: sheet.innerText,
+    citation: txt('.detail-citation'),
+    kicker: txt('.sheet-kicker'),
+    seal: txt('.detail-kind-seal'),
+    banner: txt('.detail-banner'),
+    facts: txt('.detail-facts'),
+    rule: txt('.detail-rule'),
+    blurb: txt('.detail-blurb'),
+    tags: [...sheet.querySelectorAll('.detail-tags .detail-tag')].map(el => el.textContent.trim()),
+    hasLayout: !!sheet.querySelector('.detail-layout > .detail-main') && !!sheet.querySelector('.detail-layout > .detail-aside'),
+    mainOrder: [...sheet.querySelectorAll('.detail-main > *')].map(el => el.className.split(' ')[0]),
+    asideOrder: [...sheet.querySelectorAll('.detail-aside > *')].map(el => el.className.split(' ')[0])
+  };
 });
-const expectedFullLabels = ['编号', '名称', '简称', '权益类型', '城市', '区县', '等级', '类别', '参考门票', '卡内价', '单次省', '限次', '适宜月份', '预约', '规则/提示', '标签', '别名', '简介'];
-check('景点详情展示完整资料 18 项（编号、简称、别名、类型等全部字段）', fullInfo5.exists && JSON.stringify(fullInfo5.labels) === JSON.stringify(expectedFullLabels) && fullInfo5.pairs['编号'] === '5' && fullInfo5.pairs['名称'] === '西安秦岭野生动物园' && fullInfo5.pairs['简称'] === '秦岭野生动物园' && fullInfo5.pairs['权益类型'] === '免费权益' && fullInfo5.pairs['城市'] === '西安' && fullInfo5.pairs['区县'] === '长安区' && fullInfo5.pairs['等级'] === '4A' && fullInfo5.pairs['类别'] === '亲子乐园' && fullInfo5.pairs['参考门票'] === '¥80' && fullInfo5.pairs['卡内价'] === '免费' && fullInfo5.pairs['单次省'] === '¥80' && fullInfo5.pairs['限次'] === '限 1 次' && fullInfo5.pairs['适宜月份'] === '4–5、9–10 月' && fullInfo5.pairs['预约'] === '需提前 1 天预约' && fullInfo5.pairs['规则/提示'] === '法定节假日不可用' && fullInfo5.pairs['标签'] === '动物 · 亲子 · 车行区' && fullInfo5.pairs['别名'] === '野生动物园' && fullInfo5.pairs['简介'].includes('秦岭脚下'), JSON.stringify(fullInfo5));
-check('完整资料长字段跨两列排版（名称/规则提示/标签/别名/简介）', JSON.stringify(fullInfo5.wideLabels) === JSON.stringify(['名称', '规则/提示', '标签', '别名', '简介']) && fullInfo5.wideCount === 5 && fullInfo5.wideW > fullInfo5.gridW * 0.9, JSON.stringify({ wideLabels: fullInfo5.wideLabels, wideCount: fullInfo5.wideCount, gridW: fullInfo5.gridW, wideW: fullInfo5.wideW }));
+check('景点详情移除完整资料表与「完整资料」标题', !detail5.fullinfo && !detail5.infoGrid && !detail5.sheetText.includes('完整资料'), JSON.stringify({ fullinfo: detail5.fullinfo, infoGrid: detail5.infoGrid }));
+check('年卡详情册页题注：第 005 号 · 简称 · 又称', detail5.citation.includes('第 005 号') && detail5.citation.includes('简称 秦岭野生动物园') && detail5.citation.includes('又称 野生动物园'), detail5.citation);
+check('年卡详情页眉 kicker 保留城市/区县/等级/类别', detail5.kicker.includes('西安') && detail5.kicker.includes('长安区') && detail5.kicker.includes('4A') && detail5.kicker.includes('亲子乐园'), detail5.kicker);
+check('年卡详情类型印显示「免费权益」', detail5.seal.includes('免费权益'), detail5.seal);
+check('年卡详情票根：¥80 / 免费 / +¥80', detail5.banner.includes('¥80') && detail5.banner.includes('免费') && detail5.banner.includes('+¥80'), detail5.banner);
+check('年卡详情批注格：免费 · 限 1 次 / 需提前 1 天预约 / 4–5、9–10 月', detail5.facts.includes('免费 · 限 1 次') && detail5.facts.includes('需提前 1 天预约') && detail5.facts.includes('4–5、9–10 月'), detail5.facts);
+check('年卡详情引文含使用规则', detail5.rule.includes('法定节假日不可用'), detail5.rule);
+check('年卡详情导语与标签落位', detail5.blurb.includes('秦岭脚下') && ['动物', '亲子', '车行区'].every(t => detail5.tags.includes(t)), JSON.stringify({ blurb: detail5.blurb, tags: detail5.tags }));
+check('年卡详情主栏/边栏结构与顺序（票根→概况→引文→进度→打卡；历史→加入行程→须知）', detail5.hasLayout && JSON.stringify(detail5.mainOrder) === JSON.stringify(['detail-banner', 'detail-facts', 'detail-rule', 'usage-panel', 'log-panel']) && JSON.stringify(detail5.asideOrder) === JSON.stringify(['history-panel', 'plan-add', 'detail-note']), JSON.stringify({ main: detail5.mainOrder, aside: detail5.asideOrder }));
+const detailCols = async (label) => page.evaluate(() => {
+  const layout = document.querySelector('.detail-layout');
+  const mainEl = document.querySelector('.detail-main');
+  const asideEl = document.querySelector('.detail-aside');
+  const main = mainEl ? mainEl.getBoundingClientRect() : { top: -99, bottom: -99, left: -99, right: -99, width: 0 };
+  const aside = asideEl ? asideEl.getBoundingClientRect() : { top: -98, left: 0, width: 0 };
+  const body = document.querySelector('#sheet .sheet-body');
+  const doc = document.documentElement;
+  return { cols: layout ? getComputedStyle(layout).gridTemplateColumns.split(' ').filter(Boolean).length : 0, mainTop: Math.round(main.top), mainBottom: Math.round(main.bottom), mainLeft: Math.round(main.left), mainRight: Math.round(main.right), mainW: Math.round(main.width), asideTop: Math.round(aside.top), asideLeft: Math.round(aside.left), asideW: Math.round(aside.width), sw: body.scrollWidth, cw: body.clientWidth, docSW: doc.scrollWidth, docCW: doc.clientWidth };
+});
+const d1440 = await detailCols('1440');
+check('1440px 详情主栏与边栏并排（顶边齐平、边栏在右）', d1440.cols === 2 && Math.abs(d1440.mainTop - d1440.asideTop) <= 2 && d1440.asideLeft >= d1440.mainRight - 1 && d1440.sw <= d1440.cw + 1 && d1440.docSW <= d1440.docCW + 1, JSON.stringify(d1440));
+await page.setViewportSize({ width: 1024, height: 900 }); await settle(180);
+const d1024 = await detailCols('1024');
+check('1024px 详情保持双列、边栏收窄且无溢出', d1024.cols === 2 && Math.abs(d1024.mainTop - d1024.asideTop) <= 2 && d1024.asideLeft >= d1024.mainRight - 1 && d1024.asideW < d1024.mainW && d1024.sw <= d1024.cw + 1 && d1024.docSW <= d1024.docCW + 1, JSON.stringify(d1024));
+await page.setViewportSize({ width: 900, height: 900 }); await settle(180);
+const d900 = await detailCols('900');
+check('900px 详情边栏落到主栏下方单列且无溢出', d900.cols === 1 && d900.asideTop >= d900.mainBottom - 1 && d900.sw <= d900.cw + 1 && d900.docSW <= d900.docCW + 1, JSON.stringify(d900));
+await page.setViewportSize({ width: 1440, height: 1000 }); await settle(180);
 await page.fill('#log-visit-note', XSS_NOTE); await settle();
 check('备注字数计数更新', (await page.locator('#log-note-count').textContent()) === `${XSS_NOTE.length}/60`);
 await page.evaluate(() => { const b = document.querySelector('.sheet-body'); if (b) b.scrollTop = 0; }); await settle(120);
@@ -2397,13 +2432,17 @@ const mFacts = await mp.evaluate(() => { const facts = document.querySelector('.
 check('移动端详情四项概况改为 2×2 紧凑格', mFacts.cols === 2 && mFacts.items.length === 4 && Math.abs(mFacts.items[0].top - mFacts.items[1].top) <= 1 && Math.abs(mFacts.items[2].top - mFacts.items[3].top) <= 1 && mFacts.items[2].top > mFacts.items[0].top && mFacts.factsH <= 240, JSON.stringify(mFacts));
 const mFold = await mp.evaluate(() => { const pa = document.querySelector('.plan-add'); const nt = document.querySelector('.detail-note'); const f = document.querySelector('#new-plan-add-form'); const p = nt?.querySelector('p'); return { planOpen: pa?.hasAttribute('open') || false, planFormVisible: f ? (f.checkVisibility ? f.checkVisibility() : f.getClientRects().length > 0) : false, noticeOpen: nt?.hasAttribute('open') || false, noticeBodyVisible: p ? (p.checkVisibility ? p.checkVisibility() : p.getClientRects().length > 0) : true }; });
 check('移动端详情：加入行程与行前须知默认收起', mFold.planOpen === false && mFold.planFormVisible === false && mFold.noticeOpen === false && mFold.noticeBodyVisible === false, JSON.stringify(mFold));
-const mFull = await mp.evaluate(() => {
-  const grid = document.querySelector('.detail-info-grid');
-  const items = grid ? [...grid.querySelectorAll(':scope > div')] : [];
+const mLayout = await mp.evaluate(() => {
+  const layout = document.querySelector('.detail-layout');
+  const mainEl = document.querySelector('.detail-main');
+  const asideEl = document.querySelector('.detail-aside');
+  const main = mainEl ? mainEl.getBoundingClientRect() : { top: 0, bottom: 999 };
+  const aside = asideEl ? asideEl.getBoundingClientRect() : { top: 0 };
+  const facts = document.querySelector('.detail-facts');
   const body = document.querySelector('#sheet .sheet-body');
-  return { cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0, gridW: grid ? Math.round(grid.getBoundingClientRect().width) : 0, firstW: items[0] ? Math.round(items[0].getBoundingClientRect().width) : 0, items: items.length, sw: body ? body.scrollWidth : 0, cw: body ? body.clientWidth : 0 };
+  return { cols: layout ? getComputedStyle(layout).gridTemplateColumns.split(' ').filter(Boolean).length : 0, asideTop: Math.round(aside.top), mainBottom: Math.round(main.bottom), factsCols: getComputedStyle(facts).gridTemplateColumns.split(' ').filter(Boolean).length, fullinfo: !!document.querySelector('.detail-fullinfo'), infoGrid: !!document.querySelector('.detail-info-grid'), sw: body.scrollWidth, cw: body.clientWidth, docSW: document.documentElement.scrollWidth, docCW: document.documentElement.clientWidth };
 });
-check('移动端详情完整资料为单列且不横向溢出', mFull.cols === 1 && mFull.items === 18 && Math.abs(mFull.firstW - mFull.gridW) <= 1 && mFull.sw <= mFull.cw + 1, JSON.stringify(mFull));
+check('移动端详情单列阅读、概况 2×2、无完整资料表且不横向溢出', mLayout.cols === 1 && mLayout.asideTop >= mLayout.mainBottom - 1 && mLayout.factsCols === 2 && !mLayout.fullinfo && !mLayout.infoGrid && mLayout.sw <= mLayout.cw + 1 && mLayout.docSW <= mLayout.docCW + 1, JSON.stringify(mLayout));
 await mShot('mobile-detail.png', false);
 // 移动端快捷打卡一次（验证触控路径）
 await mp.locator('#log-visit-form button[type="submit"]').click();
@@ -2497,8 +2536,31 @@ const xDetail = await xp.evaluate(() => {
   return { dlgW: Math.round(r.width), dlgLeft: Math.round(r.left), dlgRight: Math.round(r.right), sw: body.scrollWidth, cw: body.clientWidth, ruleSW: rule.scrollWidth, ruleCW: rule.clientWidth, ruleText: rule.textContent, ruleLeft: Math.round(rr.left), ruleRight: Math.round(rr.right), vw: innerWidth };
 });
 check('320px 补贴票详情无横向溢出且展示规则', xDetail.dlgW <= 320 && xDetail.dlgLeft >= 0 && xDetail.dlgRight <= 320 && xDetail.sw <= xDetail.cw + 1 && xDetail.ruleSW <= xDetail.ruleCW + 1 && xDetail.ruleLeft >= 0 && xDetail.ruleRight <= 320 && xDetail.ruleText.includes('使用规则') && xDetail.ruleText.includes('法定节假日不可用'), JSON.stringify(xDetail));
-const xFullInfo = await xp.evaluate(() => { const grid = document.querySelector('.detail-info-grid'); const first = grid ? grid.querySelector(':scope > div') : null; const body = document.querySelector('#sheet .sheet-body'); return { cols: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0, gridW: grid ? Math.round(grid.getBoundingClientRect().width) : 0, firstW: first ? Math.round(first.getBoundingClientRect().width) : 0, sw: body ? body.scrollWidth : 0, cw: body ? body.clientWidth : 0 }; });
-check('320px 详情完整资料单列不溢出', xFullInfo.cols === 1 && Math.abs(xFullInfo.firstW - xFullInfo.gridW) <= 1 && xFullInfo.sw <= xFullInfo.cw + 1, JSON.stringify(xFullInfo));
+const xLayout = await xp.evaluate(() => {
+  const body = document.querySelector('#sheet .sheet-body');
+  const pick = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), sw: el.scrollWidth, cw: el.clientWidth, text: el.innerText.replace(/\s+/g, ' ').trim() }; };
+  return {
+    citation: pick(document.querySelector('.detail-citation')),
+    rule: pick(document.querySelector('.detail-rule')),
+    banner: pick(document.querySelector('.detail-banner')),
+    bannerCells: [...document.querySelectorAll('.detail-banner .detail-banner-cell')].map(c => Object.assign(pick(c), { sw: c.scrollWidth, cw: c.clientWidth })),
+    facts: [...document.querySelectorAll('.detail-facts .detail-fact')].map(f => Object.assign(pick(f), { sw: f.scrollWidth, cw: f.clientWidth })),
+    fullinfo: !!document.querySelector('.detail-fullinfo'),
+    infoGrid: !!document.querySelector('.detail-info-grid'),
+    sw: body ? body.scrollWidth : 0,
+    cw: body ? body.clientWidth : 0,
+    docSW: document.documentElement.scrollWidth,
+    docCW: document.documentElement.clientWidth
+  };
+});
+const fits320 = (el) => !!el && el.left >= 0 && el.right <= 320 && el.sw <= el.cw + 1;
+check('320px 详情题注/引文/概况/票根完整可读且无横向溢出，不再有完整资料表',
+  !xLayout.fullinfo && !xLayout.infoGrid && xLayout.docSW <= xLayout.docCW + 1 && xLayout.sw <= xLayout.cw + 1 &&
+  fits320(xLayout.citation) && xLayout.citation.text.includes('第 001 号') && xLayout.citation.text.includes('简称 武当山') && xLayout.citation.text.includes('又称') &&
+  fits320(xLayout.rule) && xLayout.rule.text.includes('使用规则') && xLayout.rule.text.includes('法定节假日不可用') &&
+  fits320(xLayout.banner) && xLayout.bannerCells.length === 3 && xLayout.bannerCells.every(fits320) &&
+  xLayout.facts.length === 4 && xLayout.facts.every(fits320),
+  JSON.stringify(xLayout));
 await xp.keyboard.press('Escape');
 await xp.waitForSelector('#sheet', { state: 'hidden' });
 await xp.evaluate(() => { location.hash = '#/map'; });
@@ -2839,17 +2901,25 @@ await fsp.locator('.ledger-row[data-id="201"]').click();
 await fsp.waitForSelector('#sheet[open] #log-visit-form');
 const freeDetail = await fsp.evaluate(() => ({
   title: document.querySelector('#sheet-title')?.textContent,
-  banner: document.querySelector('.detail-banner')?.innerText || '',
-  facts: document.querySelector('.detail-facts')?.innerText || '',
+  citation: document.querySelector('.detail-citation')?.innerText.replace(/\s+/g, ' ').trim() || '',
+  kicker: document.querySelector('.sheet-kicker')?.innerText.replace(/\s+/g, ' ').trim() || '',
+  seal: document.querySelector('.detail-kind-seal')?.innerText.replace(/\s+/g, ' ').trim() || '',
+  banner: document.querySelector('.detail-banner')?.innerText.replace(/\s+/g, ' ').trim() || '',
+  facts: document.querySelector('.detail-facts')?.innerText.replace(/\s+/g, ' ').trim() || '',
   rule: document.querySelector('.detail-rule')?.innerText || '',
   usage: document.querySelector('.usage-panel')?.innerText || '',
   submitText: document.querySelector('#log-visit-form button[type="submit"]')?.innerText || '',
   seasonFlag: document.querySelector('.detail-fact--season .season-flag')?.textContent || '',
   formInside: !!document.querySelector('.detail-banner')?.closest('#sheet'),
-  fullPairs: (() => { const o = {}; document.querySelectorAll('.detail-fullinfo dt').forEach(dt => { o[dt.textContent.trim()] = dt.nextElementSibling ? dt.nextElementSibling.textContent.trim() : ''; }); return o; })()
+  blurb: document.querySelector('.detail-blurb')?.innerText.trim() || '',
+  tags: [...document.querySelectorAll('.detail-tags .detail-tag')].map(el => el.textContent.trim()),
+  fullinfo: !!document.querySelector('.detail-fullinfo'),
+  infoGrid: !!document.querySelector('.detail-info-grid'),
+  fullTitle: (document.querySelector('#sheet')?.innerText || '').includes('完整资料'),
+  hasLayout: !!document.querySelector('.detail-layout > .detail-main') && !!document.querySelector('.detail-layout > .detail-aside')
 }));
-check('免费景点详情：显示免费开放/不计入/已到访，不显示卡内价与单次省下，本月徽标不含剩余次数', freeDetail.title === '陕西历史博物馆' && freeDetail.banner.includes('免费') && freeDetail.banner.includes('不计入') && freeDetail.banner.includes('已到访') && !freeDetail.banner.includes('¥') && freeDetail.facts.includes('免费开放') && freeDetail.rule.includes('开放提示') && freeDetail.rule.includes('周一闭馆') && freeDetail.usage.includes('到访记录') && !freeDetail.usage.includes('还剩') && freeDetail.submitText.includes('记一次到访') && freeDetail.seasonFlag === '本月推荐', JSON.stringify(freeDetail));
-check('免费景点详情完整资料 18 项（不适用项显示 —，别名完整）', Object.keys(freeDetail.fullPairs).length === 18 && freeDetail.fullPairs['编号'] === '201' && freeDetail.fullPairs['简称'] === '陕西历史博物馆' && freeDetail.fullPairs['权益类型'] === '免费开放景点' && freeDetail.fullPairs['参考门票'] === '免费' && freeDetail.fullPairs['卡内价'] === '—' && freeDetail.fullPairs['单次省'] === '—' && freeDetail.fullPairs['限次'] === '不限' && freeDetail.fullPairs['规则/提示'].includes('周一闭馆') && freeDetail.fullPairs['别名'] === '陕历博、陕西历史博物馆', JSON.stringify(freeDetail.fullPairs));
+check('免费景点详情：显示免费开放/非年卡权益/不计入/已到访，不显示卡内价与单次省下，本月徽标不含剩余次数', freeDetail.title === '陕西历史博物馆' && freeDetail.banner.includes('免费') && freeDetail.banner.includes('非年卡权益') && freeDetail.banner.includes('不计入') && freeDetail.banner.includes('已到访') && !freeDetail.banner.includes('¥') && freeDetail.facts.includes('免费开放') && freeDetail.facts.includes('西安 · 雁塔区') && freeDetail.facts.includes('博物馆') && freeDetail.facts.includes('全年') && freeDetail.facts.includes('提前 1 天预约') && freeDetail.rule.includes('开放提示') && freeDetail.rule.includes('周一闭馆') && freeDetail.usage.includes('到访记录') && !freeDetail.usage.includes('还剩') && freeDetail.submitText.includes('记一次到访') && freeDetail.seasonFlag === '本月推荐', JSON.stringify(freeDetail));
+check('免费景点详情：无完整资料表，题注含编号/简称/又称，类型印与导语标签落位', !freeDetail.fullinfo && !freeDetail.infoGrid && !freeDetail.fullTitle && freeDetail.hasLayout && freeDetail.citation.includes('第 201 号') && freeDetail.citation.includes('简称 陕西历史博物馆') && freeDetail.citation.includes('又称 陕历博') && freeDetail.kicker.includes('西安') && freeDetail.kicker.includes('雁塔区') && freeDetail.kicker.includes('博物馆') && freeDetail.seal.includes('免费开放景点') && freeDetail.blurb.includes('国家级博物馆') && freeDetail.tags.includes('博物馆'), JSON.stringify({ citation: freeDetail.citation, kicker: freeDetail.kicker, seal: freeDetail.seal, blurb: freeDetail.blurb, tags: freeDetail.tags }));
 const freeNoticeClosed = await fsp.evaluate(() => { const el = document.querySelector('.detail-note'); const p = el?.querySelector('p'); return { open: el?.hasAttribute('open') || false, bodyVisible: p ? (p.checkVisibility ? p.checkVisibility() : p.getClientRects().length > 0) : true }; });
 check('免费景点详情行前须知默认收起', freeNoticeClosed.open === false && freeNoticeClosed.bodyVisible === false, JSON.stringify(freeNoticeClosed));
 await fsp.locator('.detail-note summary').click(); await fspotSettle(120);
@@ -2932,16 +3002,24 @@ await fsp.locator('.ledger-row[data-id="301"]').click();
 await fsp.waitForSelector('#sheet[open] #log-visit-form');
 const paidDetail = await fsp.evaluate(() => ({
   title: document.querySelector('#sheet-title')?.textContent,
-  banner: document.querySelector('.detail-banner')?.innerText || '',
-  facts: document.querySelector('.detail-facts')?.innerText || '',
+  citation: document.querySelector('.detail-citation')?.innerText.replace(/\s+/g, ' ').trim() || '',
+  kicker: document.querySelector('.sheet-kicker')?.innerText.replace(/\s+/g, ' ').trim() || '',
+  seal: document.querySelector('.detail-kind-seal')?.innerText.replace(/\s+/g, ' ').trim() || '',
+  banner: document.querySelector('.detail-banner')?.innerText.replace(/\s+/g, ' ').trim() || '',
+  facts: document.querySelector('.detail-facts')?.innerText.replace(/\s+/g, ' ').trim() || '',
   rule: document.querySelector('.detail-rule')?.innerText || '',
   usage: document.querySelector('.usage-panel')?.innerText || '',
   submitText: document.querySelector('#log-visit-form button[type="submit"]')?.innerText || '',
   flag: document.querySelector('.detail-fact--season .season-flag')?.textContent || '',
-  fullPairs: (() => { const o = {}; document.querySelectorAll('.detail-fullinfo dt').forEach(dt => { o[dt.textContent.trim()] = dt.nextElementSibling ? dt.nextElementSibling.textContent.trim() : ''; }); return o; })()
+  blurb: document.querySelector('.detail-blurb')?.innerText.trim() || '',
+  tags: [...document.querySelectorAll('.detail-tags .detail-tag')].map(el => el.textContent.trim()),
+  fullinfo: !!document.querySelector('.detail-fullinfo'),
+  infoGrid: !!document.querySelector('.detail-info-grid'),
+  fullTitle: (document.querySelector('#sheet')?.innerText || '').includes('完整资料'),
+  hasLayout: !!document.querySelector('.detail-layout > .detail-main') && !!document.querySelector('.detail-layout > .detail-aside')
 }));
-check('付费景点详情：参考门票 ¥120、不计入年卡、记一次到访，本月徽标不含剩余次数', paidDetail.title === '秦始皇帝陵博物院（兵马俑）' && paidDetail.banner.includes('¥120') && paidDetail.banner.includes('不计入') && paidDetail.banner.includes('已到访') && paidDetail.facts.includes('付费景点（非年卡权益）') && paidDetail.rule.includes('参考提示') && paidDetail.rule.includes('官方公告') && paidDetail.usage.includes('到访记录') && !paidDetail.usage.includes('还剩') && paidDetail.submitText.includes('记一次到访') && paidDetail.flag === '本月推荐', JSON.stringify(paidDetail));
-check('付费景点详情完整资料 18 项（参考价、不限、别名完整）', Object.keys(paidDetail.fullPairs).length === 18 && paidDetail.fullPairs['编号'] === '301' && paidDetail.fullPairs['简称'] === '兵马俑' && paidDetail.fullPairs['权益类型'] === '付费景点（参考）' && paidDetail.fullPairs['参考门票'] === '¥120' && paidDetail.fullPairs['卡内价'] === '—' && paidDetail.fullPairs['单次省'] === '—' && paidDetail.fullPairs['限次'] === '不限' && paidDetail.fullPairs['规则/提示'].includes('官方公告') && paidDetail.fullPairs['别名'].includes('兵马俑'), JSON.stringify(paidDetail.fullPairs));
+check('付费景点详情：参考门票 ¥120、非年卡权益不计入、记一次到访，本月徽标不含剩余次数', paidDetail.title === '秦始皇帝陵博物院（兵马俑）' && paidDetail.banner.includes('¥120') && paidDetail.banner.includes('非年卡权益') && paidDetail.banner.includes('不计入') && paidDetail.banner.includes('已到访') && paidDetail.facts.includes('付费景点（非年卡权益）') && paidDetail.facts.includes('西安 · 临潼区') && paidDetail.facts.includes('5A') && paidDetail.facts.includes('博物馆') && paidDetail.facts.includes('全年') && paidDetail.rule.includes('参考提示') && paidDetail.rule.includes('官方公告') && paidDetail.usage.includes('到访记录') && !paidDetail.usage.includes('还剩') && paidDetail.submitText.includes('记一次到访') && paidDetail.flag === '本月推荐', JSON.stringify(paidDetail));
+check('付费景点详情：无完整资料表，题注含编号/简称/又称，类型印与导语标签落位', !paidDetail.fullinfo && !paidDetail.infoGrid && !paidDetail.fullTitle && paidDetail.hasLayout && paidDetail.citation.includes('第 301 号') && paidDetail.citation.includes('简称 兵马俑') && paidDetail.citation.includes('又称 兵马俑') && paidDetail.kicker.includes('西安') && paidDetail.kicker.includes('临潼区') && paidDetail.kicker.includes('5A') && paidDetail.kicker.includes('博物馆') && paidDetail.seal.includes('付费景点（参考）') && paidDetail.blurb.includes('世界文化遗产') && paidDetail.tags.includes('兵马俑'), JSON.stringify({ citation: paidDetail.citation, kicker: paidDetail.kicker, seal: paidDetail.seal, blurb: paidDetail.blurb, tags: paidDetail.tags }));
 await fsp.locator('.detail-note summary').click(); await fspotSettle(120);
 const paidNoticeText = await fsp.locator('.detail-note').innerText();
 check('付费景点行前须知展开后说明付费参考性质与官方公告口径', paidNoticeText.includes('付费景点（参考，非年卡权益）') && paidNoticeText.includes('官方公告') && paidNoticeText.includes('官方小程序'), paidNoticeText.replace(/\n/g, ' | ').slice(0, 220));
