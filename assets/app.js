@@ -304,6 +304,7 @@
     lastFocused: null,
     currentRoute: 'home',
     pendingRouteOpts: null,
+    pendingMapAttractionId: null,
     benefitView: 'list',
     benefitFiltersOpen: false,
     mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false }
@@ -1064,8 +1065,8 @@
 
   function ledgerTypeText(a) {
     var type = spotTypeOf(a);
-    if (type === 'freeOpen') return '免费开放景点';
-    if (type === 'paid') return '付费景点（参考）';
+    if (type === 'freeOpen') return '免费开放地点';
+    if (type === 'paid') return '付费参考地点';
     if (type === 'discount') return '补贴票';
     return '免费权益';
   }
@@ -2463,6 +2464,44 @@
     updateMapSelection();
   }
 
+  function focusAttractionOnMap(id) {
+    var a = ATTR_BY_ID[Number(id)];
+    if (!a) return;
+    var mv = ui.mapView;
+    mv.mode = 'benefits';
+    mv.filtersOpen = false;
+    var res = Core.selectMapAttractions(ALL_SPOTS, state.visits, mv);
+    var visible = res.items.some(function (x) { return x.id === a.id; });
+    if (!visible) {
+      mv.city = '全部';
+      mv.grade = '全部';
+      mv.category = '全部';
+      mv.benefit = 'all';
+      mv.status = 'all';
+      mv.bookable = 'all';
+      mv.query = '';
+    }
+    mv.selectedId = a.id;
+    ui.pendingMapAttractionId = a.id;
+    if (ui.sheet) closeSheet({ restoreFocus: false });
+    navigate('map');
+  }
+
+  function consumePendingMapFocus(items) {
+    var pending = ui.pendingMapAttractionId;
+    if (pending == null) return;
+    if (ui.mapView.mode !== 'benefits') return;
+    var id = Number(pending);
+    if (!ATTR_BY_ID[id]) {
+      ui.pendingMapAttractionId = null;
+      return;
+    }
+    var visible = (items || []).some(function (x) { return x.id === id; });
+    if (!visible) return;
+    ui.pendingMapAttractionId = null;
+    selectMapAttraction(id, { pan: true });
+  }
+
   function renderMapFallback(code) {
     var el = document.getElementById('map-fallback');
     if (!el) return;
@@ -2864,6 +2903,7 @@
   function teardownMapPage() {
     mapCtl.token += 1;
     mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
+    ui.pendingMapAttractionId = null;
     ui.mapView.pickMode = null;
     ui.mapView.locating = false;
     ui.mapView.homeMenuOpen = false;
@@ -3048,6 +3088,7 @@
         syncMapLegendUI(page);
         if (opts.fit) fitMapView('benefits', mapCtl.markers);
       }
+      consumePendingMapFocus(res.items);
       renderMapCard();
       updateMapSelection();
     } else {
@@ -3302,7 +3343,7 @@
     var referenceOpen = freeOpen || paidOpen;
     var save = referenceOpen ? 0 : Core.round2(a.gatePrice - a.cardPrice);
     var free = !referenceOpen && a.cardPrice === 0;
-    var kicker = a.city + ' · ' + a.area + (a.grade && a.grade !== '—' ? ' · ' + a.grade : '') + ' · ' + a.category + (freeOpen ? ' · 免费开放' : (paidOpen ? ' · 付费景点（参考）' : ''));
+    var kicker = a.city + ' · ' + a.area + (a.grade && a.grade !== '—' ? ' · ' + a.grade : '') + ' · ' + a.category + (freeOpen ? ' · 免费开放地点' : (paidOpen ? ' · 付费参考地点' : ''));
     var seasonDetailFlag = season.highlight
       ? (referenceOpen ? '<span class="season-flag detail-season-flag">本月推荐</span>' : '<span class="season-flag detail-season-flag">本月推荐 · 还有 ' + esc(String(season.remaining)) + ' 次</span>')
       : '';
@@ -3318,11 +3359,11 @@
           '<div class="usage-head">' +
             '<div><span class="mini-label">到访记录</span><strong class="usage-title" id="usage-heading">已到访 ' + u.used + ' 次</strong></div>' +
           '</div>' +
-          '<p class="usage-desc">' + (freeOpen ? '免费开放景点' : '付费参考景点') + '，不计入年卡次数、回本与待用免费价值；每次到访都可记录日期与备注，不限次数。</p>' +
+          '<p class="usage-desc">' + (freeOpen ? '免费开放地点' : '付费参考地点') + '，不计入年卡次数、回本与待用免费价值；每次到访都可记录日期与备注，不限次数。</p>' +
         '</section>';
       logPanel =
         '<section class="log-panel" aria-labelledby="log-heading">' +
-          '<h3 class="panel-title" id="log-heading">记一次到访 <small>' + (freeOpen ? '免费开放' : '付费参考') + ' · 不计入年卡</small></h3>' +
+          '<h3 class="panel-title" id="log-heading">记一次到访 <small>' + (freeOpen ? '免费开放地点' : '付费参考地点') + ' · 不计入年卡</small></h3>' +
           '<form class="log-form" data-form="log-visit" id="log-visit-form" novalidate>' +
             '<input type="hidden" name="attractionId" value="' + a.id + '">' +
             '<div class="form-grid">' +
@@ -3412,7 +3453,7 @@
             '<span class="vh-date">' + esc(v.date) + '<small>' + esc(Core.weekdayCN(v.date)) + '</small></span>' +
             '<span class="vh-main">' +
               (v.note ? '<span class="vh-note">' + esc(v.note) + '</span>' : '<span class="vh-note vh-note--empty">未写备注</span>') +
-              (referenceOpen ? '<small>' + (freeOpen ? '免费开放 · 不计入省钱统计' : '付费景点（参考） · 非年卡权益 · 不计入省钱统计') + '</small>' : '<small>本次节省 +¥' + money(save) + '</small>') +
+              (referenceOpen ? '<small>' + (freeOpen ? '免费开放地点 · 不计入省钱统计' : '付费参考地点 · 非年卡权益 · 不计入省钱统计') + '</small>' : '<small>本次节省 +¥' + money(save) + '</small>') +
             '</span>' +
             '<button class="icon-btn icon-btn--danger" type="button" data-action="delete-visit" data-visit-id="' + esc(v.id) + '" data-source="detail" aria-label="删除 ' + esc(v.date) + ' 的' + (referenceOpen ? '到访' : '入园') + '记录" title="删除这条记录">' + icon('trash') + '</button>' +
           '</li>';
@@ -3482,9 +3523,9 @@
           noteHead +
           '<div class="detail-note-body">' +
             '<p>预约：' + (a.reservationDays > 0 ? '本册参考清单标注通常需提前 ' + a.reservationDays + ' 天预约；请以景区官方公告与官方小程序实际预约为准。' : '本册参考清单标注为无需提前预约；周末与节假日仍建议出发前确认开放与预约要求。') + '</p>' +
-            '<p>性质：' + (freeOpen ? '免费开放景点（非年卡权益）' : '付费景点（参考，非年卡权益）') + '，不计入年卡次数、回本与待用免费价值；到访记录不限次数，仅作为你的个人足迹。</p>' +
+            '<p>性质：' + (freeOpen ? '免费开放地点（非年卡权益）' : '付费参考地点（非年卡权益）') + '，不计入年卡次数、回本与待用免费价值；到访记录不限次数，仅作为你的个人足迹。</p>' +
             '<p>' + (freeOpen ? '开放提示：' : '参考提示：') + esc(freeOpen ? a.freeNote : a.paidNote) + '</p>' +
-            '<p>以上为年卡之外的' + (freeOpen ? '免费开放景点' : '付费参考景点') + '参考清单（目录版本 ' + esc(META.catalogVersion) + '）；票价、开放时间、预约、闭园与园内另收费项目均以景区官方公告为准。</p>' +
+            '<p>以上为年卡之外的' + (freeOpen ? '免费开放地点' : '付费参考地点') + '清单（目录版本 ' + esc(META.catalogVersion) + '）；开放时间仅供参考，票价、预约、闭园与园内另收费项目均以景区官方公告为准。</p>' +
           '</div>' +
         '</details>';
     } else {
@@ -3495,7 +3536,7 @@
             '<p>预约：' + (a.reservationDays > 0 ? '本册目录标注需提前 ' + a.reservationDays + ' 天预约，行程页会按出发日倒推出最晚预约日；请以官方小程序实际可约场次为准。' : '本册目录标注为当天可约；周末与节假日仍建议提前在官方小程序确认。') + '</p>' +
             '<p>次数：本卡权益限 ' + a.limit + ' 次' + (free ? '，免费权益。' : '，补贴票每次入园按卡内价 ¥' + money(a.cardPrice) + ' 补差。') + '本册只统计你手动记录的入园次数。</p>' +
             '<p>使用规则：' + esc(a.rule) + '。具体以官方小程序当日展示为准。</p>' +
-            '<p>以上按最新签约资源（2027.3）整理；场次、闭园、节假日加价与预约规则以「畅游西安 / 陕西旅游年票」官方小程序实时展示为准。</p>' +
+            '<p>以上按最新签约资源（2027.3）整理；开放时间仅供参考，场次、闭园、节假日加价与预约规则以「畅游西安 / 陕西旅游年票」官方小程序实时展示为准。</p>' +
           '</div>' +
         '</details>';
     }
@@ -3517,16 +3558,22 @@
           '<div class="detail-banner-cell detail-banner-cell--save"><span>单次省下</span><strong>+¥' + money(save) + '</strong></div>' +
         '</div>';
 
+    var hoursFactHTML =
+      '<div class="detail-fact detail-fact--hours">' + icon('clock') +
+        '<div><span>开放时间</span><strong>' + esc(spotHoursText(a)) + '</strong><small>' + esc(a.hoursNote || '') + '</small></div>' +
+      '</div>';
     var factsHTML = referenceOpen
       ? '<div class="detail-facts">' +
           '<div class="detail-fact">' + icon('pin') + '<div><span>所在城市</span><strong>' + esc(a.city + ' · ' + a.area) + '</strong><small>' + esc(referenceMeta) + '</small></div></div>' +
-          '<div class="detail-fact">' + icon('info') + '<div><span>景点性质</span><strong>' + (freeOpen ? '免费开放（非年卡权益）' : '付费景点（非年卡权益）') + '</strong><small>' + (freeOpen ? '可记录到访与加入行程' : '参考门票 ¥' + money(a.gatePrice) + ' · 以官方公告为准') + '</small></div></div>' +
-          '<div class="detail-fact">' + icon('clock') + '<div><span>开放/预约提示</span><strong>' + (a.reservationDays > 0 ? '建议提前 ' + a.reservationDays + ' 天预约' : '无需提前预约') + '</strong><small>以景区官方公告为准</small></div></div>' +
+          hoursFactHTML +
+          '<div class="detail-fact">' + icon('info') + '<div><span>预约 / 性质</span><strong>' + (freeOpen ? '免费开放地点（非年卡权益）' : '付费参考地点（非年卡权益）') + '</strong><small>' + (a.reservationDays > 0 ? '建议提前 ' + a.reservationDays + ' 天预约' : '无需提前预约') + ' · 以景区官方公告为准</small></div></div>' +
+          '<div class="detail-fact">' + icon('ticket') + '<div><span>参考价</span><strong>' + (freeOpen ? '免费' : '¥' + money(a.gatePrice)) + '</strong><small>非年卡权益 · 不计入年卡统计</small></div></div>' +
           '<div class="detail-fact detail-fact--season' + (season.highlight ? ' is-season' : '') + '">' + icon('calendar') + '<div><span>推荐游玩</span><strong>' + esc(season.text) + '</strong>' + seasonDetailFlag + '</div></div>' +
         '</div>'
       : '<div class="detail-facts">' +
           '<div class="detail-fact">' + icon('pin') + '<div><span>所在城市</span><strong>' + esc(a.city + ' · ' + a.area) + '</strong><small>' + esc(referenceMeta) + '</small></div></div>' +
-          '<div class="detail-fact">' + icon('clock') + '<div><span>预约规则</span><strong>' + (a.reservationDays > 0 ? '需提前 ' + a.reservationDays + ' 天预约' : '当天可约') + '</strong><small>按行程日倒推预约截止日</small></div></div>' +
+          hoursFactHTML +
+          '<div class="detail-fact">' + icon('info') + '<div><span>预约规则</span><strong>' + (a.reservationDays > 0 ? '需提前 ' + a.reservationDays + ' 天预约' : '当天可约') + '</strong><small>按行程日倒推预约截止日</small></div></div>' +
           '<div class="detail-fact">' + icon('ticket') + '<div><span>权益次数</span><strong>' + (free ? '免费 · 限 ' + a.limit + ' 次' : '补贴票 · 限 ' + a.limit + ' 次') + '</strong><small>' + (free ? '有效期内可用' : '每次按卡内价补差') + '</small></div></div>' +
           '<div class="detail-fact detail-fact--season' + (season.highlight ? ' is-season' : '') + '">' + icon('calendar') + '<div><span>推荐游玩</span><strong>' + esc(season.text) + '</strong>' + seasonDetailFlag + '</div></div>' +
         '</div>';
@@ -3543,6 +3590,7 @@
         '<p class="detail-blurb">' + esc(a.blurb || '') + '</p>' +
         '<span class="detail-kind-seal detail-kind-seal--' + sealType + '">' + esc(ledgerTypeText(a)) + '</span>' +
         '<div class="detail-tags">' + (a.tags || []).map(function (t) { return '<span class="detail-tag">' + esc(t) + '</span>'; }).join('') + '</div>' +
+        '<button class="btn btn--ghost detail-map-btn" type="button" data-action="show-on-map" data-id="' + a.id + '">' + icon('map') + '在地图上看</button>' +
       '</div>';
 
     var historyPanelHTML =
@@ -3965,7 +4013,7 @@
     confirmAction({
       title: referenceOpen ? '删除这条到访记录？' : '删除这条入园记录？',
       message: referenceOpen
-        ? '将删除 ' + v.date + ' 在「' + label + '」的到访记录与备注；' + (freeOpen ? '免费开放景点' : '付费参考景点') + '到访不计入年卡总账。'
+        ? '将删除 ' + v.date + ' 在「' + label + '」的到访记录与备注；' + (freeOpen ? '免费开放地点' : '付费参考地点') + '到访不计入年卡总账。'
         : '将删除 ' + v.date + ' 在「' + label + '」的入园记录与备注，剩余次数、累计省下和回本进度会一起重算。',
       confirmLabel: '删除记录',
       cancelLabel: '保留记录',
@@ -4700,6 +4748,9 @@
           if (ui.sheet) closeSheet({ restoreFocus: false });
           navigate('trips', { planId: actionEl.getAttribute('data-plan-id') });
           break;
+        case 'show-on-map':
+          focusAttractionOnMap(Number(actionEl.getAttribute('data-id')));
+          break;
         case 'open-attraction':
           openAttraction(actionEl.getAttribute('data-id'));
           break;
@@ -5055,10 +5106,12 @@
       Object.defineProperty(api, 'state', { get: function () { return state; }, enumerable: true });
       Object.defineProperty(api, 'route', { get: function () { return ui.currentRoute; }, enumerable: true });
       Object.defineProperty(api, 'mapView', { get: function () { return ui.mapView; }, enumerable: true });
+      Object.defineProperty(api, 'pendingMapAttractionId', { get: function () { return ui.pendingMapAttractionId; }, enumerable: true });
     } catch (e) {
       api.state = state;
       api.route = ui.currentRoute;
       api.mapView = ui.mapView;
+      api.pendingMapAttractionId = ui.pendingMapAttractionId;
     }
     window.RoamApp = api;
   }

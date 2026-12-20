@@ -3221,7 +3221,7 @@ input[type='date'] {
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     "blurb seal"
-    "tags seal";
+    "tags map";
   align-items: start;
   gap: 7px 16px;
   margin-bottom: 14px;
@@ -3238,6 +3238,7 @@ input[type='date'] {
 
 .detail-kind-seal {
   grid-area: seal;
+  justify-self: end;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3279,9 +3280,11 @@ input[type='date'] {
 
 .detail-tags {
   grid-area: tags;
+  align-self: center;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
   margin-top: 0;
 }
 
@@ -3293,6 +3296,22 @@ input[type='date'] {
   background: rgba(244, 236, 220, 0.5);
   border: 1px solid var(--line);
   border-radius: 2px;
+}
+
+.detail-map-btn {
+  grid-area: map;
+  justify-self: end;
+  align-self: center;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 13px;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.detail-map-btn svg {
+  width: 16px;
+  height: 16px;
 }
 
 .detail-banner {
@@ -3413,7 +3432,7 @@ input[type='date'] {
 
 .detail-facts {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
@@ -3427,9 +3446,13 @@ input[type='date'] {
   border-left: 1px solid var(--line);
 }
 
-.detail-fact:first-child {
+.detail-fact:nth-child(3n + 1) {
   padding-left: 0;
   border-left: 0;
+}
+
+.detail-fact:nth-child(n + 4) {
+  border-top: 1px solid var(--line);
 }
 
 .detail-fact > svg {
@@ -6185,6 +6208,12 @@ details[open] > .fold-summary .fold-chevron svg {
     margin-top: 0;
   }
 
+  .detail-map-btn {
+    padding: 0 12px;
+    font-size: 12.5px;
+    gap: 5px;
+  }
+
   .detail-banner-cell {
     padding: 10px 9px 9px;
   }
@@ -6226,7 +6255,8 @@ details[open] > .fold-summary .fold-chevron svg {
   }
 
   .detail-fact,
-  .detail-fact:first-child {
+  .detail-fact:first-child,
+  .detail-fact:nth-child(3n + 1) {
     display: grid;
     grid-template-columns: 17px minmax(0, 1fr);
     gap: 7px;
@@ -6245,6 +6275,10 @@ details[open] > .fold-summary .fold-chevron svg {
 
   .detail-fact:nth-child(n + 3) {
     border-top: 1px solid var(--line);
+  }
+
+  .detail-fact:last-child {
+    grid-column: 1 / -1;
   }
 
   .detail-fact > svg {
@@ -6605,6 +6639,11 @@ details[open] > .fold-summary .fold-chevron svg {
   .detail-kind-seal {
     padding: 2px 6px;
     font-size: 11px;
+  }
+
+  .detail-map-btn {
+    padding: 0 10px;
+    font-size: 12px;
   }
 }
 
