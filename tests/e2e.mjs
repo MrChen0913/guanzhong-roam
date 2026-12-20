@@ -3702,13 +3702,13 @@ const freeDetail = await fsp.evaluate(() => {
 });
 check('免费开放地点详情：显示免费开放/非年卡权益/不计入/已到访，不显示卡内价与单次省下，本月徽标不含剩余次数', freeDetail.title === '陕西历史博物馆' && freeDetail.banner.includes('免费') && freeDetail.banner.includes('非年卡权益') && freeDetail.banner.includes('不计入') && freeDetail.banner.includes('已到访') && !freeDetail.banner.includes('¥') && freeDetail.facts.includes('免费开放') && freeDetail.facts.includes('西安 · 雁塔区') && freeDetail.facts.includes('博物馆') && freeDetail.facts.includes('全年') && freeDetail.facts.includes('提前 1 天预约') && freeDetail.rule.includes('开放提示') && freeDetail.rule.includes('周一闭馆') && freeDetail.usage.includes('到访记录') && !freeDetail.usage.includes('还剩') && freeDetail.submitText.includes('记一次到访') && freeDetail.seasonFlag === '本月推荐', JSON.stringify(freeDetail));
 check('免费开放地点详情：概况 5 项，第 2 项展示开放时间 09:00–17:30 与 hoursNote，第 3/4 项保留预约与性质/参考价', freeDetail.factCount === 5 && JSON.stringify(freeDetail.factLabels) === JSON.stringify(['所在城市', '开放时间', '预约 / 性质', '参考价', '推荐游玩']) && !!freeDetail.hours && freeDetail.hours.label === '开放时间' && freeDetail.hours.hasClock && freeDetail.hours.openTime === '09:00' && freeDetail.hours.closeTime === '17:30' && freeDetail.hours.strong === '09:00–17:30' && freeDetail.hours.small === freeDetail.hours.expectedNote && freeDetail.hours.small.length > 0 && !freeDetail.hours.hasNullWord && freeDetail.facts.includes('免费开放地点（非年卡权益）') && freeDetail.facts.includes('参考价') && freeDetail.facts.includes('免费'), JSON.stringify({ facts: freeDetail.facts, hours: freeDetail.hours }));
-check('免费开放地点详情：类型印与 kicker 使用新称谓，含「在地图上看」按钮，全文无旧称谓', freeDetail.kicker.includes('免费开放地点') && freeDetail.seal.includes('免费开放地点') && freeDetail.usage.includes('免费开放地点') && !!freeDetail.mapBtn && freeDetail.mapBtn.exists && freeDetail.mapBtn.text === '在地图上看' && freeDetail.mapBtn.action === 'show-on-map' && freeDetail.mapBtn.id === '201' && freeDetail.mapBtn.visible && freeDetail.mapBtn.h >= 44 && freeDetail.mapBtn.icon && freeDetail.mapBtn.inIntro && !/免费开放景点|付费景点|付费参考景点/.test(freeDetail.sheetText), JSON.stringify({ kicker: freeDetail.kicker, seal: freeDetail.seal, mapBtn: freeDetail.mapBtn }));
+check('免费开放地点详情：类型印与 kicker 使用新称谓，含「在地图上看」按钮，全文无旧称谓', freeDetail.kicker.includes('免费开放地点') && freeDetail.seal.includes('免费开放地点') && freeDetail.usage.includes('免费开放地点') && !!freeDetail.mapBtn && freeDetail.mapBtn.exists && freeDetail.mapBtn.text === '在地图上看' && freeDetail.mapBtn.action === 'show-on-map' && freeDetail.mapBtn.id === '201' && freeDetail.mapBtn.visible && freeDetail.mapBtn.h >= 44 && freeDetail.mapBtn.icon && freeDetail.mapBtn.inIntro && !/免费开放景点|付费景点|付费参考景点|免费景点/.test(freeDetail.sheetText), JSON.stringify({ kicker: freeDetail.kicker, seal: freeDetail.seal, mapBtn: freeDetail.mapBtn }));
 check('免费开放地点详情：无完整资料表，题注含编号/简称/又称，导语标签落位', !freeDetail.fullinfo && !freeDetail.infoGrid && !freeDetail.fullTitle && freeDetail.hasLayout && freeDetail.citation.includes('第 201 号') && freeDetail.citation.includes('简称 陕西历史博物馆') && freeDetail.citation.includes('又称 陕历博') && freeDetail.kicker.includes('西安') && freeDetail.kicker.includes('雁塔区') && freeDetail.kicker.includes('博物馆') && freeDetail.blurb.includes('国家级博物馆') && freeDetail.tags.includes('博物馆'), JSON.stringify({ citation: freeDetail.citation, kicker: freeDetail.kicker, blurb: freeDetail.blurb, tags: freeDetail.tags }));
 const freeNoticeClosed = await fsp.evaluate(() => { const el = document.querySelector('.detail-note'); const p = el?.querySelector('p'); return { open: el?.hasAttribute('open') || false, bodyVisible: p ? (p.checkVisibility ? p.checkVisibility() : p.getClientRects().length > 0) : true }; });
 check('免费开放地点详情行前须知默认收起', freeNoticeClosed.open === false && freeNoticeClosed.bodyVisible === false, JSON.stringify(freeNoticeClosed));
 await fsp.locator('.detail-note summary').click(); await fspotSettle(120);
 const freeNoticeText = await fsp.locator('.detail-note').innerText();
-check('免费开放地点行前须知展开后说明免费开放性质与官方公告口径，无旧称谓', freeNoticeText.includes('免费开放地点（非年卡权益）') && freeNoticeText.includes('免费开放地点清单') && freeNoticeText.includes('开放时间仅供参考') && freeNoticeText.includes('官方公告') && freeNoticeText.includes('官方小程序') && !/免费开放景点|付费景点|付费参考景点/.test(freeNoticeText), freeNoticeText.replace(/\n/g, ' | ').slice(0, 260));
+check('免费开放地点行前须知展开后说明免费开放性质与官方公告口径，无旧称谓', freeNoticeText.includes('免费开放地点（非年卡权益）') && freeNoticeText.includes('免费开放地点清单') && freeNoticeText.includes('开放时间仅供参考') && freeNoticeText.includes('官方公告') && freeNoticeText.includes('官方小程序') && !/免费开放景点|付费景点|付费参考景点|免费景点/.test(freeNoticeText), freeNoticeText.replace(/\n/g, ' | ').slice(0, 260));
 await fsp.evaluate(() => { const el = document.querySelector('.plan-add'); if (el && !el.hasAttribute('open')) el.querySelector('summary').click(); }); await fspotSettle(120);
 for (let i = 1; i <= 2; i += 1) {
   await fsp.locator('#log-visit-form button[type="submit"]').click();
@@ -3730,7 +3730,7 @@ const statsAfterFree = await fsp.evaluate(() => RoamCore.getStats(CARD_DATA.attr
 check('免费景点到访不改变年卡总账（累计省下/回本/待用免费价值等）', JSON.stringify(statsAfterFree) === JSON.stringify(statsBeforeFree), JSON.stringify({ before: statsBeforeFree, after: statsAfterFree }));
 
 // 加入新建行程
-await fsp.fill('#plan-add-title-input', '免费景点半日游');
+await fsp.fill('#plan-add-title-input', '免费开放地点半日游');
 await fsp.fill('#plan-add-date', nextSat);
 await fsp.locator('#new-plan-add-form button[type="submit"]').click();
 await fsp.waitForFunction(() => RoamApp.state.plans.length === 1);
@@ -3744,12 +3744,12 @@ await fsp.waitForSelector('#sheet', { state: 'hidden' });
 await fsp.evaluate(() => RoamApp.setRoute('trips'));
 await fsp.waitForSelector('.plan-card');
 const freePlanCard = await fsp.locator('.plan-card').innerText();
-check('行程卡片展示免费景点且无次数用尽/年卡过期警告', freePlanCard.includes('陕西历史博物馆') && freePlanCard.includes('免费开放') && !freePlanCard.includes('可用次数已用完') && !freePlanCard.includes('行程日在有效期之外') && freePlanCard.includes('¥0'), freePlanCard.replace(/\n/g, ' | ').slice(0, 300));
+check('行程卡片展示免费开放地点且无次数用尽/年卡过期警告', freePlanCard.includes('陕西历史博物馆') && freePlanCard.includes('免费开放地点') && !freePlanCard.includes('免费开放景点') && !freePlanCard.includes('免费景点') && !freePlanCard.includes('可用次数已用完') && !freePlanCard.includes('行程日在有效期之外') && freePlanCard.includes('¥0'), freePlanCard.replace(/\n/g, ' | ').slice(0, 300));
 await fsp.evaluate(() => RoamApp.openPlanEditor(null));
 await fsp.waitForSelector('#sheet[open] #plan-editor-form');
 await fsp.fill('#editor-picker-search', '陕西历史博物馆'); await fspotSettle();
 const freeCandidate = await fsp.evaluate(() => { const opts = [...document.querySelectorAll('#editor-picker-list .pick-option')]; return { count: opts.length, text: opts[0] ? opts[0].innerText : '' }; });
-check('行程编辑器候选可搜索并显示免费景点', freeCandidate.count === 1 && freeCandidate.text.includes('陕西历史博物馆') && freeCandidate.text.includes('免费开放'), JSON.stringify(freeCandidate));
+check('行程编辑器候选可搜索并显示免费开放地点', freeCandidate.count === 1 && freeCandidate.text.includes('陕西历史博物馆') && freeCandidate.text.includes('免费开放地点') && !freeCandidate.text.includes('免费开放景点'), JSON.stringify(freeCandidate));
 await fsp.keyboard.press('Escape');
 await fsp.waitForSelector('#sheet', { state: 'hidden' });
 
@@ -3761,7 +3761,7 @@ const freeTimeline = await fsp.evaluate(() => {
   const item = items.find(el => el.innerText.includes('陕西历史博物馆'));
   return { count: items.length, text: item ? item.innerText.replace(/\n/g, ' | ') : '', ledger: document.querySelector('.stat-ledger')?.innerText || '', scope: document.querySelector('.scope-panel')?.innerText || '' };
 });
-check('我的行囊时间线展示免费景点到访且不显示 +¥0，总账口径注明只算年卡', freeTimeline.count === 2 && freeTimeline.text.includes('免费景点') && !freeTimeline.text.includes('+¥0') && freeTimeline.ledger.includes('¥0') && freeTimeline.scope.includes('免费景点') && freeTimeline.scope.includes('不计入'), JSON.stringify(freeTimeline).slice(0, 400));
+check('我的行囊时间线展示免费开放地点到访且不显示 +¥0，总账口径注明只算年卡', freeTimeline.count === 2 && freeTimeline.text.includes('免费开放地点') && !freeTimeline.text.includes('免费开放景点') && !freeTimeline.text.includes('免费景点') && !freeTimeline.text.includes('+¥0') && freeTimeline.ledger.includes('¥0') && freeTimeline.scope.includes('免费开放地点') && freeTimeline.scope.includes('付费参考地点') && freeTimeline.scope.includes('不计入') && !/免费开放景点|付费景点|付费参考景点|免费景点/.test(freeTimeline.scope), JSON.stringify(freeTimeline).slice(0, 400));
 
 // 导出 / 重新导入包含免费景点到访与行程
 const [fDownload] = await Promise.all([
@@ -3817,11 +3817,11 @@ const paidDetail = await fsp.evaluate(() => {
 });
 check('付费参考地点详情：参考门票 ¥120、非年卡权益不计入、记一次到访，本月徽标不含剩余次数', paidDetail.title === '秦始皇帝陵博物院（兵马俑）' && paidDetail.banner.includes('¥120') && paidDetail.banner.includes('非年卡权益') && paidDetail.banner.includes('不计入') && paidDetail.banner.includes('已到访') && paidDetail.facts.includes('付费参考地点（非年卡权益）') && paidDetail.facts.includes('西安 · 临潼区') && paidDetail.facts.includes('5A') && paidDetail.facts.includes('博物馆') && paidDetail.facts.includes('全年') && paidDetail.rule.includes('参考提示') && paidDetail.rule.includes('官方公告') && paidDetail.usage.includes('到访记录') && !paidDetail.usage.includes('还剩') && paidDetail.submitText.includes('记一次到访') && paidDetail.flag === '本月推荐', JSON.stringify(paidDetail));
 check('付费参考地点详情：概况 5 项，第 2 项展示开放时间 08:30–17:00 与 hoursNote，第 4 项展示参考价 ¥120', paidDetail.factCount === 5 && JSON.stringify(paidDetail.factLabels) === JSON.stringify(['所在城市', '开放时间', '预约 / 性质', '参考价', '推荐游玩']) && !!paidDetail.hours && paidDetail.hours.label === '开放时间' && paidDetail.hours.hasClock && paidDetail.hours.openTime === '08:30' && paidDetail.hours.closeTime === '17:00' && paidDetail.hours.strong === '08:30–17:00' && paidDetail.hours.small === paidDetail.hours.expectedNote && paidDetail.hours.small.length > 0 && !paidDetail.hours.hasNullWord && paidDetail.facts.includes('付费参考地点（非年卡权益）') && paidDetail.facts.includes('参考价') && paidDetail.facts.includes('¥120'), JSON.stringify({ facts: paidDetail.facts, hours: paidDetail.hours }));
-check('付费参考地点详情：类型印与 kicker 使用新称谓，含「在地图上看」按钮，全文无旧称谓', paidDetail.kicker.includes('付费参考地点') && paidDetail.seal.includes('付费参考地点') && paidDetail.usage.includes('付费参考地点') && !!paidDetail.mapBtn && paidDetail.mapBtn.exists && paidDetail.mapBtn.text === '在地图上看' && paidDetail.mapBtn.action === 'show-on-map' && paidDetail.mapBtn.id === '301' && paidDetail.mapBtn.visible && paidDetail.mapBtn.h >= 44 && paidDetail.mapBtn.icon && paidDetail.mapBtn.inIntro && !/免费开放景点|付费景点|付费参考景点/.test(paidDetail.sheetText), JSON.stringify({ kicker: paidDetail.kicker, seal: paidDetail.seal, mapBtn: paidDetail.mapBtn }));
+check('付费参考地点详情：类型印与 kicker 使用新称谓，含「在地图上看」按钮，全文无旧称谓', paidDetail.kicker.includes('付费参考地点') && paidDetail.seal.includes('付费参考地点') && paidDetail.usage.includes('付费参考地点') && !!paidDetail.mapBtn && paidDetail.mapBtn.exists && paidDetail.mapBtn.text === '在地图上看' && paidDetail.mapBtn.action === 'show-on-map' && paidDetail.mapBtn.id === '301' && paidDetail.mapBtn.visible && paidDetail.mapBtn.h >= 44 && paidDetail.mapBtn.icon && paidDetail.mapBtn.inIntro && !/免费开放景点|付费景点|付费参考景点|免费景点/.test(paidDetail.sheetText), JSON.stringify({ kicker: paidDetail.kicker, seal: paidDetail.seal, mapBtn: paidDetail.mapBtn }));
 check('付费参考地点详情：无完整资料表，题注含编号/简称/又称，导语标签落位', !paidDetail.fullinfo && !paidDetail.infoGrid && !paidDetail.fullTitle && paidDetail.hasLayout && paidDetail.citation.includes('第 301 号') && paidDetail.citation.includes('简称 兵马俑') && paidDetail.citation.includes('又称 兵马俑') && paidDetail.kicker.includes('西安') && paidDetail.kicker.includes('临潼区') && paidDetail.kicker.includes('5A') && paidDetail.kicker.includes('博物馆') && paidDetail.blurb.includes('世界文化遗产') && paidDetail.tags.includes('兵马俑'), JSON.stringify({ citation: paidDetail.citation, kicker: paidDetail.kicker, blurb: paidDetail.blurb, tags: paidDetail.tags }));
 await fsp.locator('.detail-note summary').click(); await fspotSettle(120);
 const paidNoticeText = await fsp.locator('.detail-note').innerText();
-check('付费参考地点行前须知展开后说明付费参考性质与官方公告口径，无旧称谓', paidNoticeText.includes('付费参考地点（非年卡权益）') && paidNoticeText.includes('付费参考地点清单') && paidNoticeText.includes('开放时间仅供参考') && paidNoticeText.includes('官方公告') && paidNoticeText.includes('官方小程序') && !/免费开放景点|付费景点|付费参考景点/.test(paidNoticeText), paidNoticeText.replace(/\n/g, ' | ').slice(0, 260));
+check('付费参考地点行前须知展开后说明付费参考性质与官方公告口径，无旧称谓', paidNoticeText.includes('付费参考地点（非年卡权益）') && paidNoticeText.includes('付费参考地点清单') && paidNoticeText.includes('开放时间仅供参考') && paidNoticeText.includes('官方公告') && paidNoticeText.includes('官方小程序') && !/免费开放景点|付费景点|付费参考景点|免费景点/.test(paidNoticeText), paidNoticeText.replace(/\n/g, ' | ').slice(0, 260));
 await fsp.locator('#log-visit-form button[type="submit"]').click();
 await fsp.waitForFunction(() => RoamApp.state.visits.filter(v => v.attractionId === 301).length === 1);
 await fspotSettle(120);
@@ -4049,7 +4049,7 @@ check('场景 B（筛选保留）：目标在当前筛选结果内时保留城�
 const beforeRoundTrip = await jp.evaluate(() => ({ maps: window.__mapStub.maps.length, destroyed: window.__mapStub.destroyed.length, pins: window.__mapStub.activeCounts().benefitPins }));
 await jp.locator('#map-card [data-action="open-attraction"]').click();
 await jp.waitForSelector('#sheet[open] #log-visit-form');
-const roundTripDetail = await jp.evaluate(() => ({ title: document.querySelector('#sheet-title')?.textContent || '', hasMapBtn: !!document.querySelector('#sheet .detail-intro .detail-map-btn[data-action="show-on-map"]'), seal: document.querySelector('#sheet .detail-kind-seal')?.textContent.trim() || '', oldWording: /免费开放景点|付费景点|付费参考景点/.test(document.querySelector('#sheet')?.innerText || '') }));
+const roundTripDetail = await jp.evaluate(() => ({ title: document.querySelector('#sheet-title')?.textContent || '', hasMapBtn: !!document.querySelector('#sheet .detail-intro .detail-map-btn[data-action="show-on-map"]'), seal: document.querySelector('#sheet .detail-kind-seal')?.textContent.trim() || '', oldWording: /免费开放景点|付费景点|付费参考景点|免费景点/.test(document.querySelector('#sheet')?.innerText || '') }));
 check('场景 C 前置：地图地点卡「详情与打卡」打开同一详情并含「在地图上看」', roundTripDetail.title === '西安秦岭野生动物园' && roundTripDetail.hasMapBtn && roundTripDetail.seal === '免费权益' && !roundTripDetail.oldWording, JSON.stringify(roundTripDetail));
 await jp.locator('#sheet .detail-intro .detail-map-btn[data-action="show-on-map"]').click();
 await jp.waitForFunction(() => { const s = document.querySelector('#sheet'); return !s || !s.open; });
@@ -4065,6 +4065,138 @@ check('场景 C（已挂载往返）：详情再跳地图不重复构造/销毁�
   JSON.stringify({ before: beforeRoundTrip, after: jumpC }));
 check('详情跳转地图流程无 console.error / pageerror', jErrors.length === 0, jErrors.join(' || '));
 await jctx.close();
+
+// ———————————————————————— 全站称谓与计数口径（独立上下文） ————————————————————————
+const wctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await wctx.addInitScript(freezeNowScript);
+await wctx.addInitScript(geoMockScript);
+await wctx.addInitScript(mapStubScript);
+const wp = await wctx.newPage();
+const wErrors = [];
+wp.on('console', m => { if (m.type() === 'error') wErrors.push(`[console.error] ${m.text()}`); });
+wp.on('pageerror', e => wErrors.push(`[pageerror] ${e.message}`));
+const wSettle = async (ms = 150) => wp.waitForTimeout(ms);
+const W_OLD = /免费开放景点|付费景点|付费参考景点|免费景点/;
+await wp.goto(BASE + '#/home', { waitUntil: 'networkidle' });
+await wp.evaluate(() => {
+  localStorage.setItem('guanzhong-roam-v1', JSON.stringify({
+    activationDate: '2026-12-01', nickname: '称谓检查', cardPrice: 200, catalogVersion: '2027.3',
+    visits: [
+      { id: 'w-visit-201', attractionId: 201, date: '2026-12-18', note: '' },
+      { id: 'w-visit-301', attractionId: 301, date: '2026-12-18', note: '' }
+    ],
+    plans: [{ id: 'w-plan-1', title: '参考地点一日', date: '2026-12-26', note: '', stops: [201, 301] }],
+    home: null, myLocation: null
+  }));
+});
+await wp.reload({ waitUntil: 'networkidle' });
+await wp.waitForSelector('.home-page');
+const wCounts = await wp.evaluate(() => ({
+  card: CARD_DATA.attractions.length,
+  free: CARD_DATA.freeSpots.length,
+  paid: CARD_DATA.paidSpots.length,
+  total: CARD_DATA.attractions.length + CARD_DATA.freeSpots.length + CARD_DATA.paidSpots.length,
+  cityCounts: [...document.querySelectorAll('.city-tab .city-count')].map(el => parseInt(el.textContent, 10)),
+  homeText: document.querySelector('.home-page')?.innerText || '',
+  homeHero: document.querySelector('.hero-facts')?.innerText || ''
+}));
+check('全站数据计数一致：100 年卡 + 24 免费开放地点 + 18 付费参考地点 = 142；首页 hero 与十城翻册只数 100 项年卡',
+  wCounts.card === 100 && wCounts.free === 24 && wCounts.paid === 18 && wCounts.total === 142 &&
+  wCounts.cityCounts.length === 10 && wCounts.cityCounts.reduce((a, b) => a + b, 0) === 100 &&
+  wCounts.homeHero.includes('100') && wCounts.homeHero.includes('项签约权益') && wCounts.homeHero.includes('10') && wCounts.homeHero.includes('座城市'),
+  JSON.stringify({ card: wCounts.card, free: wCounts.free, paid: wCounts.paid, total: wCounts.total, cityCounts: wCounts.cityCounts, hero: wCounts.homeHero.replace(/\n/g, ' | ') }));
+check('首页可见文本无旧称谓，含「免费开放地点」「付费参考地点」与 24 / 18 / 100 计数',
+  !W_OLD.test(wCounts.homeText) && wCounts.homeText.includes('免费开放地点') && wCounts.homeText.includes('付费参考地点') &&
+  wCounts.homeText.includes('24 处免费开放地点') && wCounts.homeText.includes('18 处付费参考地点') && wCounts.homeText.includes('100 项年卡权益'),
+  wCounts.homeText.replace(/\n/g, ' | ').slice(0, 600));
+await wp.evaluate(() => RoamApp.setRoute('benefits'));
+await wp.waitForSelector('.ledger-row');
+const wBenefits = await wp.evaluate(() => ({
+  text: document.querySelector('.page')?.innerText || '',
+  rows: document.querySelectorAll('.ledger-row').length,
+  main: document.querySelector('.filter-summary-main')?.innerText || '',
+  lead: document.querySelector('.page-lead')?.innerText || ''
+}));
+check('权益页可见文本无旧称谓，含新称谓与 142 / 24 / 18 计数',
+  wBenefits.rows === 142 && !W_OLD.test(wBenefits.text) && wBenefits.text.includes('免费开放地点') && wBenefits.text.includes('付费参考地点') &&
+  wBenefits.text.includes('100 项年卡权益') && wBenefits.text.includes('24 处免费开放地点') && wBenefits.text.includes('18 处付费参考地点') &&
+  wBenefits.main.includes('筛出 142 项'),
+  JSON.stringify({ rows: wBenefits.rows, main: wBenefits.main, lead: wBenefits.lead.replace(/\n/g, ' | ') }));
+await wp.evaluate(() => RoamApp.setRoute('trips'));
+await wp.waitForSelector('.plan-card');
+const wTrips = await wp.evaluate(() => ({
+  text: document.querySelector('.page')?.innerText || '',
+  card: document.querySelector('.plan-card')?.innerText || ''
+}));
+check('行程页可见文本无旧称谓，行程卡站点使用「免费开放地点」「付费参考地点」',
+  !W_OLD.test(wTrips.card) && wTrips.card.includes('免费开放地点') && wTrips.card.includes('付费参考地点') && !W_OLD.test(wTrips.text),
+  wTrips.card.replace(/\n/g, ' | ').slice(0, 420));
+await wp.evaluate(() => RoamApp.setRoute('me'));
+await wp.waitForSelector('#timeline-title');
+const wMe = await wp.evaluate(() => ({
+  text: document.querySelector('.page')?.innerText || '',
+  timeline: document.querySelector('.timeline')?.innerText || '',
+  scopePanel: document.querySelector('.scope-panel')?.innerText || '',
+  backups: document.querySelector('.backup-notes')?.innerText || ''
+}));
+check('行囊页可见文本无旧称谓，时间线徽标与权益目录 / 口径含新称谓与 100 + 24 + 18',
+  !W_OLD.test(wMe.text) && wMe.timeline.includes('免费开放地点') && wMe.timeline.includes('付费参考地点') &&
+  wMe.scopePanel.includes('100 项年卡权益 + 24 处免费开放地点 + 18 处付费参考地点') &&
+  wMe.scopePanel.includes('免费开放地点与付费参考地点') &&
+  wMe.backups.includes('免费开放地点') && wMe.backups.includes('付费参考地点'),
+  JSON.stringify({ timeline: wMe.timeline.replace(/\n/g, ' | ').slice(0, 300), scope: wMe.scopePanel.replace(/\n/g, ' | ').slice(0, 420), backups: wMe.backups.replace(/\n/g, ' | ').slice(0, 300) }));
+await wp.evaluate(() => RoamApp.setRoute('map'));
+await wp.waitForFunction(() => {
+  const l = document.querySelector('#map-loading');
+  return l && l.hidden && window.__mapStub && window.__mapStub.maps.length === 1 && document.querySelector('#map-count')?.textContent === '显示 142 / 142 处地点';
+});
+await wp.locator('[data-action="map-legend-toggle"]').click(); await wSettle(140);
+const wMap = await wp.evaluate(() => ({
+  text: document.querySelector('.map-page')?.innerText || '',
+  legend: document.querySelector('#map-legend')?.innerText || '',
+  count: document.querySelector('#map-count')?.textContent || ''
+}));
+check('地图页可见文本无旧称谓，图例含「免费开放地点」「付费参考地点」且计数 142',
+  !W_OLD.test(wMap.text) && wMap.legend.includes('免费开放地点') && wMap.legend.includes('付费参考地点') && wMap.count === '显示 142 / 142 处地点',
+  JSON.stringify({ count: wMap.count, legend: wMap.legend.replace(/\n/g, ' | ') }));
+await wp.evaluate(() => RoamApp.openPlanEditor(null));
+await wp.waitForSelector('#sheet[open] #plan-editor-form');
+await wSettle();
+const wEditor = await wp.evaluate(() => ({
+  text: document.querySelector('#sheet')?.innerText || '',
+  count: document.querySelector('#editor-picker-count')?.textContent || ''
+}));
+check('行程编辑器可见文本无旧称谓，候选使用「免费开放地点」「付费参考地点」并显示全部 53 处',
+  !W_OLD.test(wEditor.text) && wEditor.text.includes('免费开放地点') && wEditor.text.includes('付费参考地点') && wEditor.count === '共 53 处',
+  JSON.stringify({ count: wEditor.count, text: wEditor.text.replace(/\n/g, ' | ').slice(0, 520) }));
+await wp.keyboard.press('Escape');
+await wp.waitForSelector('#sheet', { state: 'hidden' });
+await wp.evaluate(() => RoamApp.openAttraction(201));
+await wp.waitForSelector('#sheet[open] #log-visit-form');
+const wDetail201 = await wp.evaluate(() => document.querySelector('#sheet')?.innerText || '');
+check('201 免费开放地点详情可见文本无旧称谓并含「免费开放地点」与开放时间',
+  !W_OLD.test(wDetail201) && wDetail201.includes('免费开放地点') && wDetail201.includes('开放时间'),
+  wDetail201.replace(/\n/g, ' | ').slice(0, 420));
+await wp.keyboard.press('Escape');
+await wp.waitForSelector('#sheet', { state: 'hidden' });
+await wp.evaluate(() => RoamApp.openAttraction(301));
+await wp.waitForSelector('#sheet[open] #log-visit-form');
+const wDetail301 = await wp.evaluate(() => document.querySelector('#sheet')?.innerText || '');
+check('301 付费参考地点详情可见文本无旧称谓并含「付费参考地点」与开放时间',
+  !W_OLD.test(wDetail301) && wDetail301.includes('付费参考地点') && wDetail301.includes('开放时间'),
+  wDetail301.replace(/\n/g, ' | ').slice(0, 420));
+await wp.keyboard.press('Escape');
+await wp.waitForSelector('#sheet', { state: 'hidden' });
+const wFirstRouteId = await wp.evaluate(() => CARD_DATA.routes[0].id);
+await wp.evaluate((id) => RoamApp.openRouteAdopt(id), wFirstRouteId);
+await wp.waitForSelector('#sheet[open] #route-adopt-form');
+const wRouteAdopt = await wp.evaluate(() => document.querySelector('#sheet')?.innerText || '');
+check('路线采用弹层可见文本无旧称谓', !W_OLD.test(wRouteAdopt) && wRouteAdopt.includes('保存到行程手帖'),
+  wRouteAdopt.replace(/\n/g, ' | ').slice(0, 320));
+await wp.keyboard.press('Escape');
+await wp.waitForSelector('#sheet', { state: 'hidden' });
+check('全站称谓与计数流程无 console.error / pageerror', wErrors.length === 0, wErrors.join(' || '));
+await wctx.close();
 
 // ———————————————————————— 地图加载态（独立上下文，高德脚本保持加载中） ————————————————————————
 const mlctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });

@@ -254,7 +254,7 @@
           writeStorage(stateForStorage(state));
         }
         initNotice = migrationNotice(mig, '') +
-          (remappedRefs ? '旧免费景点编号 101–112 已迁移为 201–212。' : '') +
+          (remappedRefs ? '旧免费开放地点编号 101–112 已迁移为 201–212。' : '') +
           (droppedLocations ? '本机保存的位置信息无效，已忽略位置；其余记录保持不变。' : '');
       } else {
         state = Core.emptyState(META.cardPrice);
@@ -876,7 +876,7 @@
         '</section>' +
         '<div class="scope-strip">' +
           icon('info') +
-          '<p><strong>先说清楚：</strong>本册不是官方应用，不提供购卡、预约或核销。目录按最新签约资源整理为 ' + ATTRACTIONS.length + ' 项年卡权益，另收 ' + FREE_SPOTS.length + ' 处免费开放景点与 ' + PAID_SPOTS.length + ' 处付费参考景点（非年卡，开放、票价与收费以景区公告为准）；一切景区名单、价格、次数、预约及节假日规则，以「畅游西安 / 陕西旅游年票」官方小程序实时展示为准。</p>' +
+          '<p><strong>先说清楚：</strong>本册不是官方应用，不提供购卡、预约或核销。目录按最新签约资源整理为 ' + ATTRACTIONS.length + ' 项年卡权益，另收 ' + FREE_SPOTS.length + ' 处免费开放地点与 ' + PAID_SPOTS.length + ' 处付费参考地点（非年卡，开放时间、票价与收费以景区公告为准）；一切景区名单、价格、次数、预约及节假日规则，以「畅游西安 / 陕西旅游年票」官方小程序实时展示为准。</p>' +
         '</div>' +
       '</div>'
     );
@@ -1369,7 +1369,7 @@
           '<span class="stop-dot" aria-hidden="true">' + (idx + 1) + '</span>' +
           '<div class="stop-info">' +
             '<span class="stop-name">' + esc(a.shortName || a.name) + '</span>' +
-            '<span class="stop-meta">' + esc(a.city + ' · ' + a.area + ' · ' + a.category + (freeOpen ? ' · 免费开放' : (paidOpen ? ' · 付费景点（参考）' : ''))) + '</span>' +
+            '<span class="stop-meta">' + esc(a.city + ' · ' + a.area + ' · ' + a.category + (freeOpen ? ' · 免费开放地点' : (paidOpen ? ' · 付费参考地点' : ''))) + '</span>' +
             '<div class="stop-badges">' +
               '<span class="res-badge res-badge--' + badge.cls + '">' + badge.label + '</span>' +
               '<span class="res-detail">' + esc(detail) + '</span>' +
@@ -1605,11 +1605,11 @@
         var referenceOpen = freeOpen || paidOpen;
         var save = referenceOpen ? 0 : Core.round2(a.gatePrice - a.cardPrice);
         var metaLine = freeOpen
-          ? (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 免费开放景点（非年卡）')
+          ? (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 免费开放地点（非年卡）')
           : (paidOpen
-            ? (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 付费景点（参考，非年卡） · 参考门票 ¥' + money(a.gatePrice))
+            ? (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 付费参考地点（非年卡） · 参考门票 ¥' + money(a.gatePrice))
             : (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 门票 ¥' + money(a.gatePrice) + (a.cardPrice === 0 ? ' · 免费权益' : ' · 卡内 ¥' + money(a.cardPrice))));
-        var saveBadge = freeOpen ? '<span class="tl-save tl-save--free">免费景点</span>' : (paidOpen ? '<span class="tl-save tl-save--free">付费景点</span>' : '<span class="tl-save">' + signedMoney(save) + '</span>');
+        var saveBadge = freeOpen ? '<span class="tl-save tl-save--free">免费开放地点</span>' : (paidOpen ? '<span class="tl-save tl-save--free">付费参考地点</span>' : '<span class="tl-save">' + signedMoney(save) + '</span>');
         timelineHTML +=
           '<div class="timeline-item">' +
             '<div class="tl-date" aria-hidden="true"><strong>' + p.day + '</strong><span>' + p.month + '月 ' + esc(p.weekday) + '</span></div>' +
@@ -1722,7 +1722,7 @@
             msgHTML +
             '<ul class="backup-notes">' +
               '<li>记录存在浏览器 localStorage（键名 <code>guanzhong-roam-v1</code>），不上传服务器，也不跨设备同步；家的位置与我的位置也只保存在本机。</li>' +
-              '<li>备份文件含设置、入园/到访记录、全部行程（含免费/付费参考景点站点），以及你设置过的家的位置与我的位置（如有）；不含地图 Key 与安全密钥。分享备份前请留意其中的位置信息。导入成功会替换当前内容，文件有问题时原记录保持不动。</li>' +
+              '<li>备份文件含设置、入园/到访记录、全部行程（含免费开放地点与付费参考地点站点），以及你设置过的家的位置与我的位置（如有）；不含地图 Key 与安全密钥。分享备份前请留意其中的位置信息。导入成功会替换当前内容，文件有问题时原记录保持不动。</li>' +
               '<li>直接双击 index.html 与通过本地服务器打开属于不同存储位置，数据不互通，迁移请用导出 / 导入。</li>' +
               '<li>清空需要连续确认两次，且无法撤销；操作前建议先导出备份。</li>' +
             '</ul>' +
@@ -1731,16 +1731,16 @@
         '<section class="paper-panel scope-panel" aria-labelledby="scope-title">' +
           '<h2 class="section-title" id="scope-title">数据口径与版本</h2>' +
           '<dl class="scope-list">' +
-            '<div><dt>权益目录</dt><dd>按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项年卡权益 + ' + FREE_SPOTS.length + ' 处免费开放景点 + ' + PAID_SPOTS.length + ' 处付费参考景点（非年卡参考）· 目录版本 ' + esc(META.catalogVersion) + ' · 核对日期 ' + esc(META.checkedAt) + '</dd></div>' +
+            '<div><dt>权益目录</dt><dd>按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项年卡权益 + ' + FREE_SPOTS.length + ' 处免费开放地点 + ' + PAID_SPOTS.length + ' 处付费参考地点（非年卡参考）· 目录版本 ' + esc(META.catalogVersion) + ' · 核对日期 ' + esc(META.checkedAt) + '</dd></div>' +
             '<div><dt>运营方</dt><dd>' + esc(META.operator) + '</dd></div>' +
             '<div><dt>参考卡价</dt><dd>市场参考价 ¥' + money(META.cardPrice) + ' / 面价 ¥' + money(META.facePrice) + '，以你实际购卡渠道为准</dd></div>' +
             '<div><dt>有效期</dt><dd>激活日起 ' + META.validDays + ' 天（含激活日）；入园记录须在激活日至到期日之间</dd></div>' +
             '<div><dt>主要来源</dt><dd><a href="' + esc(META.sourceUrl) + '" target="_blank" rel="noopener noreferrer">畅游西安 · 年票专区（公开页面）</a></dd></div>' +
-            '<div><dt>地图服务</dt><dd>高德地图 JS API 2.0 · 只在打开「漫游地图」时联网加载；年卡坐标来自高德 POI 检索，免费/付费参考景点为近似参考坐标；进入地图后由浏览器自动实时定位（换算为高德坐标），「家」由你在地图上点选；Key 与安全密钥只保存在本机（assets/map-config.js 或本机浏览器设置），不写入导出备份</dd></div>' +
+            '<div><dt>地图服务</dt><dd>高德地图 JS API 2.0 · 只在打开「漫游地图」时联网加载；年卡坐标来自高德 POI 检索，免费开放地点与付费参考地点为近似参考坐标；进入地图后由浏览器自动实时定位（换算为高德坐标），「家」由你在地图上点选；Key 与安全密钥只保存在本机（assets/map-config.js 或本机浏览器设置），不写入导出备份</dd></div>' +
             '<div><dt>备份格式</dt><dd><code>schemaVersion: 1</code> · 本地存储键 <code>guanzhong-roam-v1</code> · 手册版本 2027.3</dd></div>' +
           '</dl>' +
           '<p class="scope-disclaimer">' + esc(META.disclaimer) + '</p>' +
-          '<p class="scope-disclaimer">漫游总账、累计省下、回本率与待用免费价值只统计 100 项年卡权益；免费景点（免费开放景点）与付费景点（付费参考景点）到访仅作足迹记录，不计入年卡次数、回本与待用免费价值。</p>' +
+          '<p class="scope-disclaimer">漫游总账、累计省下、回本率与待用免费价值只统计 100 项年卡权益；免费开放地点与付费参考地点到访仅作足迹记录，不计入年卡次数、回本与待用免费价值。</p>' +
           '<p class="scope-disclaimer">所有金额与次数只基于你在这本手帖里的手动记录，不代表官方核销数据；景区临时闭园、演出场次、节假日加价与预约规则，请出发前在官方小程序再次确认。</p>' +
         '</section>' +
       '</div>'
@@ -3637,7 +3637,7 @@
       if (!a) return;
       var freeOpen = isFreeOpen(a);
       var paidOpen = isPaidOpen(a);
-      var metaText = freeOpen ? '免费开放 · 非年卡' : (paidOpen ? '付费景点（参考） · 非年卡 · 参考门票 ¥' + money(a.gatePrice) : (a.cardPrice === 0 ? '免费 · 限 ' + a.limit + ' 次' : '卡内 ¥' + money(a.cardPrice) + ' · 限 ' + a.limit + ' 次'));
+      var metaText = freeOpen ? '免费开放地点 · 非年卡' : (paidOpen ? '付费参考地点 · 非年卡 · 参考门票 ¥' + money(a.gatePrice) : (a.cardPrice === 0 ? '免费 · 限 ' + a.limit + ' 次' : '卡内 ¥' + money(a.cardPrice) + ' · 限 ' + a.limit + ' 次'));
       html +=
         '<div class="selected-item">' +
           '<span class="sel-order" aria-hidden="true">' + (idx + 1) + '</span>' +
@@ -3690,9 +3690,9 @@
             ? '<em class="mini-warn">已用完</em>'
             : (a.cardPrice === 0 ? '<em class="mini-free">免费</em>' : '<em class="mini-pay">补 ¥' + money(a.cardPrice) + '</em>')));
       var small = freeOpen
-        ? (a.area + ' · ' + a.category + ' · 免费开放（非年卡）')
+        ? (a.area + ' · ' + a.category + ' · 免费开放地点（非年卡）')
         : (paidOpen
-          ? (a.area + ' · ' + a.category + ' · 付费景点（参考，非年卡）')
+          ? (a.area + ' · ' + a.category + ' · 付费参考地点（非年卡）')
           : (a.area + ' · ' + a.category + ' · ' + (a.cardPrice === 0 ? '限 ' + a.limit + ' 次' + (exhausted ? ' · 已用完' : ' · 剩 ' + (u.remaining || 0) + ' 次') : '门市 ¥' + money(a.gatePrice) + ' · 限 ' + a.limit + ' 次')));
       html +=
         '<label class="pick-option' + (selected ? ' is-checked' : '') + (exhausted ? ' is-exhausted' : '') + '">' +
@@ -4476,7 +4476,7 @@
           if (remapRes.changed) {
             parsedBackup.state = remapRes.state;
             text = JSON.stringify(parsedBackup);
-            remapNotice = '旧免费景点编号 101–112 已迁移为 201–212。';
+            remapNotice = '旧免费开放地点编号 101–112 已迁移为 201–212。';
           }
         }
       } catch (eRemap) {}
