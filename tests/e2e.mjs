@@ -1517,7 +1517,7 @@ const detailCols = async (label) => page.evaluate(() => {
   const body = document.querySelector('#sheet .sheet-body');
   const doc = document.documentElement;
   const facts = document.querySelector('.detail-facts');
-  const factItems = facts ? [...facts.querySelectorAll('.detail-fact')].map(f => { const r = f.getBoundingClientRect(); const cs = getComputedStyle(f); return { top: Math.round(r.top), left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom), w: Math.round(r.width), sw: f.scrollWidth, cw: f.clientWidth, borderTop: parseFloat(cs.borderTopWidth), borderLeft: parseFloat(cs.borderLeftWidth), text: f.innerText.replace(/\s+/g, ' ').trim() }; }) : [];
+  const factItems = facts ? [...facts.querySelectorAll('.detail-fact')].map(f => { const r = f.getBoundingClientRect(); const cs = getComputedStyle(f); return { top: Math.round(r.top), left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom), w: Math.round(r.width), sw: f.scrollWidth, cw: f.clientWidth, borderTop: parseFloat(cs.borderTopWidth), borderBottom: parseFloat(cs.borderBottomWidth), borderLeft: parseFloat(cs.borderLeftWidth), text: f.innerText.replace(/\s+/g, ' ').trim() }; }) : [];
   const fr = facts ? facts.getBoundingClientRect() : { left: 0, right: 0 };
   return {
     cols: layout ? getComputedStyle(layout).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
@@ -1533,10 +1533,11 @@ const factsOk = (d) => d.factsCols === 3 && d.factItems.length === 5 && d.factsS
   && d.factItems[3].top > d.factItems[0].top && Math.abs(d.factItems[3].top - d.factItems[4].top) <= 1
   && Math.abs(d.factItems[3].left - d.factItems[0].left) <= 1 && Math.abs(d.factItems[4].left - d.factItems[1].left) <= 1
   && d.factItems[0].borderLeft === 0 && d.factItems[3].borderLeft === 0 && d.factItems[1].borderLeft >= 1 && d.factItems[2].borderLeft >= 1 && d.factItems[4].borderLeft >= 1
-  && d.factItems[3].borderTop >= 1 && d.factItems[4].borderTop >= 1 && d.factItems[0].borderTop === 0;
+  && d.factItems.slice(0, 3).every(f => f.borderBottom >= 1) && d.factItems.slice(3).every(f => f.borderBottom === 0)
+  && d.factItems.every(f => f.borderTop === 0);
 const d1440 = await detailCols('1440');
 check('1440px 详情主栏与边栏并排（顶边齐平、边栏在右）', d1440.cols === 2 && Math.abs(d1440.mainTop - d1440.asideTop) <= 2 && d1440.asideLeft >= d1440.mainRight - 1 && d1440.sw <= d1440.cw + 1 && d1440.docSW <= d1440.docCW + 1, JSON.stringify(d1440));
-check('1440px 详情概况 3 列自然换行 3+2，边框清晰且无溢出', factsOk(d1440), JSON.stringify({ cols: d1440.factsCols, items: d1440.factItems.map(f => ({ t: f.top, l: f.left, r: f.right, bt: f.borderTop, bl: f.borderLeft, sw: f.sw, cw: f.cw })) }));
+check('1440px 详情概况 3 列自然换行 3+2，首行底边横线贯穿三列且无溢出', factsOk(d1440), JSON.stringify({ cols: d1440.factsCols, items: d1440.factItems.map(f => ({ t: f.top, l: f.left, r: f.right, bt: f.borderTop, bb: f.borderBottom, bl: f.borderLeft, sw: f.sw, cw: f.cw })) }));
 await page.setViewportSize({ width: 1024, height: 900 }); await settle(180);
 const d1024 = await detailCols('1024');
 check('1024px 详情保持双列、边栏收窄且无溢出', d1024.cols === 2 && Math.abs(d1024.mainTop - d1024.asideTop) <= 2 && d1024.asideLeft >= d1024.mainRight - 1 && d1024.asideW < d1024.mainW && d1024.sw <= d1024.cw + 1 && d1024.docSW <= d1024.docCW + 1, JSON.stringify(d1024));
@@ -3112,10 +3113,10 @@ check('移动端弹层主按钮触控高度 ≥ 44px', sheetBox.btnH >= 44, JSON
 const mFacts = await mp.evaluate(() => {
   const facts = document.querySelector('.detail-facts');
   const body = document.querySelector('#sheet .sheet-body');
-  const items = [...facts.querySelectorAll('.detail-fact')].map(f => { const r = f.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), sw: f.scrollWidth, cw: f.clientWidth, cls: f.className, text: f.innerText }; });
+  const items = [...facts.querySelectorAll('.detail-fact')].map(f => { const r = f.getBoundingClientRect(); const cs = getComputedStyle(f); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), sw: f.scrollWidth, cw: f.clientWidth, bt: parseFloat(cs.borderTopWidth), bb: parseFloat(cs.borderBottomWidth), cls: f.className, text: f.innerText }; });
   return { cols: getComputedStyle(facts).gridTemplateColumns.split(' ').length, items, factsH: Math.round(facts.getBoundingClientRect().height), factsSW: facts.scrollWidth, factsCW: facts.clientWidth, bodySW: body.scrollWidth, bodyCW: body.clientWidth, docSW: document.documentElement.scrollWidth, docCW: document.documentElement.clientWidth };
 });
-check('移动端详情五项概况为 2 列，第 5 项跨两列（宽度约等于前两项之和）且无横向溢出', mFacts.cols === 2 && mFacts.items.length === 5 && Math.abs(mFacts.items[0].top - mFacts.items[1].top) <= 1 && Math.abs(mFacts.items[2].top - mFacts.items[3].top) <= 1 && mFacts.items[2].top > mFacts.items[0].top && mFacts.items[4].top > mFacts.items[2].top && Math.abs(mFacts.items[4].w - (mFacts.items[0].w + mFacts.items[1].w)) <= 3 && Math.abs(mFacts.items[4].left - mFacts.items[0].left) <= 1 && mFacts.items.every(f => f.sw <= f.cw + 1) && mFacts.factsSW <= mFacts.factsCW + 1 && mFacts.bodySW <= mFacts.bodyCW + 1 && mFacts.docSW <= mFacts.docCW + 1 && mFacts.factsH <= 380, JSON.stringify(mFacts));
+check('移动端详情五项概况为 2 列，第 5 项跨两列（宽度约等于前两项之和）且无横向溢出', mFacts.cols === 2 && mFacts.items.length === 5 && Math.abs(mFacts.items[0].top - mFacts.items[1].top) <= 1 && Math.abs(mFacts.items[2].top - mFacts.items[3].top) <= 1 && mFacts.items[2].top > mFacts.items[0].top && mFacts.items[4].top > mFacts.items[2].top && Math.abs(mFacts.items[4].w - (mFacts.items[0].w + mFacts.items[1].w)) <= 3 && Math.abs(mFacts.items[4].left - mFacts.items[0].left) <= 1 && mFacts.items.every(f => f.sw <= f.cw + 1) && mFacts.items.every(f => f.bb === 0) && mFacts.items.slice(0, 2).every(f => f.bt === 0) && mFacts.items.slice(2).every(f => f.bt >= 1) && mFacts.factsSW <= mFacts.factsCW + 1 && mFacts.bodySW <= mFacts.bodyCW + 1 && mFacts.docSW <= mFacts.docCW + 1 && mFacts.factsH <= 380, JSON.stringify(mFacts));
 const mIntro = await mp.evaluate(() => {
   const intro = document.querySelector('.detail-intro');
   const btn = intro.querySelector('.detail-map-btn');
@@ -3952,6 +3953,11 @@ const jReadJumpState = async () => jp.evaluate(() => {
     zoomCenters: window.__mapStub.zoomCenterCalls.map(c => ({ center: c.center, zoom: c.zoom }))
   };
 });
+const zoomedTo5 = (calls) => {
+  if (!Array.isArray(calls) || !calls.length) return false;
+  const last = calls[calls.length - 1];
+  return Array.isArray(last.center) && Math.abs(last.center[0] - 108.866715) < 1e-6 && Math.abs(last.center[1] - 34.047456) < 1e-6 && last.zoom >= 11;
+};
 
 await jp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
 await jp.waitForSelector('.ledger-row');
@@ -3990,7 +3996,7 @@ check('场景 A（未挂载地图）：详情跳转后关闭弹层、到 #/map �
   jumpA.cardVisible && jumpA.cardTitle.includes('秦岭野生动物园') && jumpA.cardText.includes('开放时间：以官方公告为准') &&
   jumpA.pinDomCount === 142 && jumpA.selectedPinCount === 1 && jumpA.selectedPinId === '5' && jumpA.selectedPinClass.includes('is-selected') &&
   jumpA.filtersOpen === false && jumpA.panelHidden === true && jumpA.activePins === 142 &&
-  jumpA.zoomCenters.some(z => Array.isArray(z.center) && Math.abs(z.center[0] - 108.866715) < 1e-6 && Math.abs(z.center[1] - 34.047456) < 1e-6 && z.zoom >= 11),
+  zoomedTo5(jumpA.zoomCenters),
   JSON.stringify(jumpA));
 
 // 场景 B1：当前筛选会把目标隐藏（商洛 + 5A + 自然山水 + 免费权益 + 未使用 + 当日可约 + 搜索「金」）→ 跳转后全部重置
@@ -4015,7 +4021,8 @@ check('场景 B（筛选重置）：目标被筛选隐藏时重置全部 7 项�
   jumpB1.citySel === '全部' && jumpB1.searchVal === '' && jumpB1.filterText === '筛选' && jumpB1.filterExpanded === 'false' && jumpB1.panelHidden === true && jumpB1.filtersOpen === false &&
   jumpB1.count === '显示 142 / 142 处地点' && jumpB1.activePins === 142 && jumpB1.pinDomCount === 142 &&
   jumpB1.selectedId === 5 && jumpB1.pending === null && jumpB1.cardVisible && jumpB1.cardTitle.includes('秦岭野生动物园') &&
-  jumpB1.selectedPinCount === 1 && jumpB1.selectedPinId === '5' && jumpB1.selectedPinClass.includes('is-selected'),
+  jumpB1.selectedPinCount === 1 && jumpB1.selectedPinId === '5' && jumpB1.selectedPinClass.includes('is-selected') &&
+  zoomedTo5(jumpB1.zoomCenters),
   JSON.stringify(jumpB1));
 
 // 场景 B2：当前筛选已包含目标（城市西安）→ 跳转保留筛选
@@ -4034,7 +4041,8 @@ check('场景 B（筛选保留）：目标在当前筛选结果内时保留城�
   jumpB2.filtersOpen === false && jumpB2.panelHidden === true &&
   jumpB2.count === '显示 53 / 142 处地点' && jumpB2.activePins === 53 && jumpB2.pinDomCount === 53 &&
   jumpB2.selectedId === 5 && jumpB2.pending === null && jumpB2.cardVisible && jumpB2.cardTitle.includes('秦岭野生动物园') &&
-  jumpB2.selectedPinCount === 1 && jumpB2.selectedPinId === '5' && jumpB2.selectedPinClass.includes('is-selected'),
+  jumpB2.selectedPinCount === 1 && jumpB2.selectedPinId === '5' && jumpB2.selectedPinClass.includes('is-selected') &&
+  zoomedTo5(jumpB2.zoomCenters),
   JSON.stringify(jumpB2));
 
 // 场景 C：地图已挂载，地点卡 → 详情与打卡 → 在地图上看，不重复初始化地图
@@ -4052,7 +4060,8 @@ check('场景 C（已挂载往返）：详情再跳地图不重复构造/销毁�
   jumpC.maps === beforeRoundTrip.maps && jumpC.destroyed === beforeRoundTrip.destroyed && jumpC.maps === 3 && jumpC.destroyed === 2 &&
   jumpC.city === '西安' && jumpC.count === '显示 53 / 142 处地点' && jumpC.activePins === beforeRoundTrip.pins && jumpC.activePins === 53 &&
   jumpC.selectedId === 5 && jumpC.pending === null && jumpC.cardVisible && jumpC.cardTitle.includes('秦岭野生动物园') &&
-  jumpC.selectedPinCount === 1 && jumpC.selectedPinId === '5' && jumpC.selectedPinClass.includes('is-selected') && jumpC.filtersOpen === false,
+  jumpC.selectedPinCount === 1 && jumpC.selectedPinId === '5' && jumpC.selectedPinClass.includes('is-selected') && jumpC.filtersOpen === false &&
+  zoomedTo5(jumpC.zoomCenters),
   JSON.stringify({ before: beforeRoundTrip, after: jumpC }));
 check('详情跳转地图流程无 console.error / pageerror', jErrors.length === 0, jErrors.join(' || '));
 await jctx.close();

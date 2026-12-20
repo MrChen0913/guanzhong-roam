@@ -2873,9 +2873,14 @@
         mapCtl.status = 'ready';
         mapCtl.error = null;
         bindMapInstance(map);
+        var pendingBefore = ui.pendingMapAttractionId;
+        var pendingJump = pendingBefore != null && ui.mapView.mode === 'benefits';
         syncMapPage({ fit: true });
-        if (Core.normalizePlacePoint(state.myLocation)) centerOnMyLocation();
-        locateMe({ auto: true });
+        var pendingConsumed = pendingJump && ui.pendingMapAttractionId === null && ui.mapView.selectedId === Number(pendingBefore);
+        if (!pendingConsumed) {
+          if (Core.normalizePlacePoint(state.myLocation)) centerOnMyLocation();
+          locateMe({ auto: true });
+        }
       };
       var ready = function () {
         if (finished) return;

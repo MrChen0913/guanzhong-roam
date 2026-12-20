@@ -3451,8 +3451,8 @@ input[type='date'] {
   border-left: 0;
 }
 
-.detail-fact:nth-child(n + 4) {
-  border-top: 1px solid var(--line);
+.detail-fact:nth-child(-n + 3) {
+  border-bottom: 1px solid var(--line);
 }
 
 .detail-fact > svg {
@@ -6256,7 +6256,8 @@ details[open] > .fold-summary .fold-chevron svg {
 
   .detail-fact,
   .detail-fact:first-child,
-  .detail-fact:nth-child(3n + 1) {
+  .detail-fact:nth-child(3n + 1),
+  .detail-fact:nth-child(-n + 3) {
     display: grid;
     grid-template-columns: 17px minmax(0, 1fr);
     gap: 7px;
