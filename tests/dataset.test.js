@@ -18,7 +18,7 @@ assert.strictEqual(meta.catalogVersion, '2027.3', '目录版本应为 2027.3');
 assert.strictEqual(meta.cardPrice, 200, '平台售价应为 200');
 assert.strictEqual(meta.validDays, 365, '有效期应为 365 天');
 assert.strictEqual(meta.compiledAt, '2026-12-18', '目录版本日期应为 2026-12-18');
-assert.strictEqual(meta.checkedAt, '2026-12-18', '核对日期应为 2026-12-18');
+assert.strictEqual(meta.checkedAt, '2026-12-20', '核对日期应为 2026-12-20');
 assert.ok(meta.disclaimer && meta.disclaimer.indexOf('官方小程序') !== -1, '必须有以官方小程序为准的声明');
 assert.ok(meta.disclaimer.indexOf('100 项') !== -1, '声明应写 100 项');
 
@@ -39,7 +39,7 @@ assert.deepStrictEqual(cities.map((c) => c.name).sort(), Object.keys(expectedCit
 
 // —— 字段与权益口径 ——
 const allowedGrades = ['5A', '4A', '3A', '2A', 'A', '—'];
-const allowedCategories = ['自然山水', '历史人文', '博物馆', '演艺演出', '亲子乐园', '冰雪运动', '红色旅游', '休闲度假'];
+const allowedCategories = ['自然山水', '历史人文', '博物馆', '演艺演出', '亲子乐园', '冰雪运动', '红色旅游', '休闲度假', '图书馆', '美术馆', '街区', '公园'];
 const allowedRules = [
   '全年不限',
   '法定节假日不可用',
@@ -290,16 +290,22 @@ assert.deepStrictEqual(routeStops['tongchuan-zhaojin'], [[48, 46]]);
 assert.deepStrictEqual(routeStops['yuncheng-two-days'], [[21, 45], [37, 30]]);
 assert.deepStrictEqual(routeStops['shiyan-yunyang-two-days'], [[54, 79], [22, 84]]);
 
-// —— 免费开放景点（年卡之外，12 项） ——
+// —— 免费开放地点（年卡之外，24 项，编号 201–224） ——
 assert.ok(Array.isArray(freeSpots), '应导出 freeSpots 数组');
-assert.strictEqual(freeSpots.length, 12, '免费开放景点应为 12 项');
-assert.deepStrictEqual(freeSpots.map((a) => a.id), Array.from({ length: 12 }, (_, i) => i + 201), '免费景点 ID 应为 201..212');
+assert.strictEqual(freeSpots.length, 24, '免费开放地点应为 24 项');
+assert.deepStrictEqual(freeSpots.map((a) => a.id), Array.from({ length: 24 }, (_, i) => i + 201), '免费开放地点 ID 应为 201..224');
 assert.deepStrictEqual(freeSpots.map((a) => a.name), [
   '陕西历史博物馆', '西安博物院', '大唐不夜城', '大明宫国家遗址公园', '曲江池遗址公园', '兴庆宫公园',
   '汉城湖景区', '昆明池·七夕公园', '永兴坊', '诗经里', '茯茶镇', '袁家村',
-], '免费景点名单应固定');
+  '回民街', '西安图书馆', '西安美术馆', '陕西考古博物馆', '陈炉古镇', '韩城古城',
+  '棣花古镇', '安康博物馆', '汉中天汉湿地公园', '延安革命纪念馆', '运城博物馆', '十堰博物馆',
+], '免费开放地点名单应固定');
+assert.deepStrictEqual(freeSpots.map((a) => a.city), [
+  '西安', '西安', '西安', '西安', '西安', '西安', '西安', '西安', '西安', '西安', '咸阳', '咸阳',
+  '西安', '西安', '西安', '西安', '铜川', '渭南', '商洛', '安康', '汉中', '延安', '运城', '十堰',
+], '免费开放地点城市分布应固定');
+assert.ok(freeSpots.some((a) => a.city !== '西安' && a.city !== '咸阳'), '免费开放地点不应全部集中在西安 / 咸阳');
 freeSpots.forEach((a) => {
-  const isXianyang = a.id >= 211;
   assert.strictEqual(a.isFreeOpen, true, `#${a.id} 应标记 isFreeOpen`);
   assert.strictEqual(a.gatePrice, 0, `#${a.id} 门票为 0`);
   assert.strictEqual(a.cardPrice, 0, `#${a.id} 卡内价为 0`);
@@ -307,7 +313,6 @@ freeSpots.forEach((a) => {
   assert.strictEqual(a.grade, '—', `#${a.id} 等级为 —`);
   assert.strictEqual(a.rule, '常年免费开放', `#${a.id} 规则`);
   assert.ok(seenCities.has(a.city), `#${a.id} 城市须在 cities 中`);
-  assert.strictEqual(a.city, isXianyang ? '咸阳' : '西安', `#${a.id} 城市`);
   assert.ok(allowedCategories.indexOf(a.category) !== -1, `#${a.id} 类别非法：${a.category}`);
   assert.ok(a.area && a.shortName, `#${a.id} 基础字段完整`);
   assert.ok(Array.isArray(a.tags) && a.tags.length >= 1, `#${a.id} 至少一个标签`);
@@ -317,19 +322,50 @@ freeSpots.forEach((a) => {
   assert.ok(a.reservationDays === 0 || a.reservationDays === 1, `#${a.id} 预约天数只能 0/1`);
   assertBestMonths(a);
 });
+// 保留项归类调整与新地点归类
+[203, 209, 210, 211, 212].forEach((id) => {
+  assert.strictEqual(freeSpots.find((a) => a.id === id).category, '街区', `#${id} 应归入街区`);
+});
+[205, 206, 207, 208].forEach((id) => {
+  assert.strictEqual(freeSpots.find((a) => a.id === id).category, '公园', `#${id} 应归入公园`);
+});
+const newFreeExpected = {
+  213: ['回民街', '西安', '莲湖区', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  214: ['西安图书馆', '西安', '未央区', '图书馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  215: ['西安美术馆', '西安', '曲江新区', '美术馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  216: ['陕西考古博物馆', '西安', '长安区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  217: ['陈炉古镇', '铜川', '印台区', '街区', [4, 5, 9, 10]],
+  218: ['韩城古城', '渭南', '韩城市', '街区', [3, 4, 5, 9, 10, 11]],
+  219: ['棣花古镇', '商洛', '丹凤县', '街区', [4, 5, 9, 10]],
+  220: ['安康博物馆', '安康', '汉滨区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  221: ['汉中天汉湿地公园', '汉中', '汉台区', '公园', [3, 4, 5, 9, 10, 11]],
+  222: ['延安革命纪念馆', '延安', '宝塔区', '红色旅游', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  223: ['运城博物馆', '运城', '盐湖区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  224: ['十堰博物馆', '十堰', '茅箭区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+};
+Object.keys(newFreeExpected).forEach((key) => {
+  const a = freeSpots.find((x) => x.id === Number(key));
+  const exp = newFreeExpected[key];
+  assert.ok(a, `缺少新增免费地点 #${key}`);
+  assert.deepStrictEqual([a.name, a.city, a.area, a.category], exp.slice(0, 4), `#${key} 基础信息`);
+  assert.deepStrictEqual(a.bestMonths, exp[4], `#${key} 适宜月份`);
+});
 
-// —— 付费参考景点（年卡之外，12 项，编号 301–312） ——
+// —— 付费参考地点（年卡之外，18 项，编号 301–318） ——
 assert.ok(Array.isArray(paidSpots), '应导出 paidSpots 数组');
-assert.strictEqual(paidSpots.length, 12, '付费参考景点应为 12 项');
-assert.deepStrictEqual(paidSpots.map((a) => a.id), Array.from({ length: 12 }, (_, i) => i + 301), '付费景点 ID 应为 301..312');
+assert.strictEqual(paidSpots.length, 18, '付费参考地点应为 18 项');
+assert.deepStrictEqual(paidSpots.map((a) => a.id), Array.from({ length: 18 }, (_, i) => i + 301), '付费参考地点 ID 应为 301..318');
 assert.deepStrictEqual(paidSpots.map((a) => a.name), [
   '秦始皇帝陵博物院（兵马俑）', '华清宫', '大雁塔·大慈恩寺', '西安钟楼', '西安鼓楼', '西安碑林博物馆',
   '乾陵', '汉阳陵博物院', '华山风景名胜区', '黄河壶口瀑布', '黄帝陵', '永乐宫',
-], '付费参考景点名单应固定');
+  '长安十二时辰主题街区', '司马迁祠', '药王山', '柞水溶洞', '瀛湖风景区', '石门栈道风景区',
+], '付费参考地点名单应固定');
 const paidExpected = {
   301: ['西安', 120, 1], 302: ['西安', 120, 1], 303: ['西安', 40, 1], 304: ['西安', 30, 0],
   305: ['西安', 30, 0], 306: ['西安', 65, 1], 307: ['咸阳', 100, 1], 308: ['咸阳', 70, 1],
   309: ['渭南', 160, 1], 310: ['延安', 100, 1], 311: ['延安', 75, 1], 312: ['运城', 60, 1],
+  313: ['西安', 128, 0], 314: ['渭南', 80, 0], 315: ['铜川', 70, 0], 316: ['商洛', 120, 1],
+  317: ['安康', 100, 0], 318: ['汉中', 80, 1],
 };
 paidSpots.forEach((a) => {
   const exp = paidExpected[a.id];
@@ -354,19 +390,47 @@ paidSpots.forEach((a) => {
 assert.deepStrictEqual(paidSpots.find((a) => a.id === 301).bestMonths, allMonths, '#301 兵马俑全年');
 assert.deepStrictEqual(paidSpots.find((a) => a.id === 309).bestMonths, [4, 5, 9, 10], '#309 华山春秋');
 assert.deepStrictEqual(paidSpots.find((a) => a.id === 302).bestMonths, [3, 4, 5, 9, 10, 11], '#302 华清宫春秋');
+const newPaidExpected = {
+  313: ['长安十二时辰主题街区', '西安', '雁塔区', '—', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  314: ['司马迁祠', '渭南', '韩城市', '4A', '历史人文', [3, 4, 5, 9, 10, 11]],
+  315: ['药王山', '铜川', '耀州区', '4A', '历史人文', [3, 4, 5, 9, 10, 11]],
+  316: ['柞水溶洞', '商洛', '柞水县', '4A', '自然山水', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  317: ['瀛湖风景区', '安康', '汉滨区', '4A', '自然山水', [4, 5, 6, 9, 10]],
+  318: ['石门栈道风景区', '汉中', '汉台区', '4A', '历史人文', [4, 5, 9, 10]],
+};
+Object.keys(newPaidExpected).forEach((key) => {
+  const a = paidSpots.find((x) => x.id === Number(key));
+  const exp = newPaidExpected[key];
+  assert.ok(a, `缺少新增付费参考地点 #${key}`);
+  assert.deepStrictEqual([a.name, a.city, a.area, a.grade, a.category], exp.slice(0, 5), `#${key} 基础信息`);
+  assert.deepStrictEqual(a.bestMonths, exp[5], `#${key} 适宜月份`);
+});
+
+// 参考地点覆盖 10 城与新增类别
+const refSpots = freeSpots.concat(paidSpots);
+assert.strictEqual(refSpots.length, 42, '参考地点共 42 项（24 免费开放 + 18 付费参考）');
+assert.deepStrictEqual(
+  [...new Set(refSpots.map((a) => a.city))].sort(),
+  cities.map((c) => c.name).sort(),
+  '参考地点应覆盖全部 10 城'
+);
+const refCategories = new Set(refSpots.map((a) => a.category));
+['图书馆', '美术馆', '街区', '公园'].forEach((cat) => {
+  assert.ok(refCategories.has(cat), `参考地点应包含类别：${cat}`);
+});
 
 const allSpots = attractions.concat(freeSpots, paidSpots);
-assert.strictEqual(allSpots.length, 124, '合计 124 项（100 年卡 + 12 免费开放 + 12 付费参考）');
-assert.strictEqual(new Set(allSpots.map((a) => a.id)).size, 124, '全部景点 ID 唯一');
+assert.strictEqual(allSpots.length, 142, '合计 142 项（100 年卡 + 24 免费开放 + 18 付费参考）');
+assert.strictEqual(new Set(allSpots.map((a) => a.id)).size, 142, '全部地点 ID 唯一');
 const monthGroupCounts = {};
 allSpots.forEach((a) => {
   const key = a.bestMonths.join(',');
   monthGroupCounts[key] = (monthGroupCounts[key] || 0) + 1;
 });
 assert.deepStrictEqual(monthGroupCounts, {
-  '1,2,3,4,5,6,7,8,9,10,11,12': 39,
-  '4,5,9,10': 44,
-  '3,4,5,9,10,11': 10,
+  '1,2,3,4,5,6,7,8,9,10,11,12': 49,
+  '4,5,9,10': 47,
+  '3,4,5,9,10,11': 14,
   '6,7,8': 9,
   '6,7,8,9': 7,
   '6,7,8,9,10': 3,
@@ -378,8 +442,35 @@ assert.deepStrictEqual(monthGroupCounts, {
   '9,10,11': 1,
   '4,5': 1,
   '7,8,9,10': 1,
+  '4,5,6,9,10': 1,
 }, '适宜月份组合分布应锁定');
-assert.strictEqual(allSpots.filter((a) => a.bestMonths.includes(12)).length, 41, '12 月适宜共 41 项（32 年卡 + 5 免费 + 4 付费）');
+assert.strictEqual(allSpots.filter((a) => a.bestMonths.includes(12)).length, 51, '12 月适宜共 51 项（32 年卡 + 13 免费 + 6 付费）');
+
+// —— 开放时间字段（全部 142 项） ——
+const openTimeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
+const closeTimeRe = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
+let nullHoursCount = 0;
+allSpots.forEach((a) => {
+  assert.ok(Object.prototype.hasOwnProperty.call(a, 'openTime'), `#${a.id} 缺少 openTime`);
+  assert.ok(Object.prototype.hasOwnProperty.call(a, 'closeTime'), `#${a.id} 缺少 closeTime`);
+  assert.ok(Object.prototype.hasOwnProperty.call(a, 'hoursNote'), `#${a.id} 缺少 hoursNote`);
+  assert.ok(typeof a.hoursNote === 'string' && a.hoursNote.trim().length > 0, `#${a.id} hoursNote 必须非空`);
+  const openNull = a.openTime === null;
+  const closeNull = a.closeTime === null;
+  assert.strictEqual(openNull, closeNull, `#${a.id} openTime 与 closeTime 应同时为 null 或同时有值`);
+  if (openNull) {
+    nullHoursCount += 1;
+  } else {
+    assert.ok(typeof a.openTime === 'string' && openTimeRe.test(a.openTime), `#${a.id} openTime 非法：${a.openTime}`);
+    assert.ok(typeof a.closeTime === 'string' && closeTimeRe.test(a.closeTime), `#${a.id} closeTime 非法：${a.closeTime}`);
+    assert.ok(a.openTime < a.closeTime, `#${a.id} openTime 应早于 closeTime`);
+  }
+});
+assert.ok(nullHoursCount >= 1, '至少应有 1 项双 null 的场次型 / 无法确认地点');
+assert.ok(
+  allSpots.some((a) => a.category === '演艺演出' && a.openTime === null && a.closeTime === null),
+  '至少应有 1 项双 null 的演艺演出场次型地点'
+);
 
 // —— 地图坐标与配置 ——
 const coordsPath = path.join(__dirname, '..', 'assets', 'coords.js');
@@ -387,7 +478,7 @@ assert.ok(fs.existsSync(coordsPath), '缺少 assets/coords.js');
 const coords = require(coordsPath);
 const coordCheck = core.validateCoords(coords, allSpots);
 assert.ok(coordCheck.ok, '坐标应完整合法：' + JSON.stringify(coordCheck));
-assert.strictEqual(Object.keys(coords).length, 124, '应有 124 项坐标');
+assert.strictEqual(Object.keys(coords).length, 142, '应有 142 项坐标');
 Object.entries(coords).forEach(([id, c]) => {
   assert.ok(c.lng >= 105 && c.lng <= 113, `#${id} 经度应在关中周边合理范围`);
   assert.ok(c.lat >= 31 && c.lat <= 37.5, `#${id} 纬度应在关中周边合理范围`);
@@ -399,13 +490,18 @@ assert.deepStrictEqual(
 );
 freeSpots.forEach((a) => {
   const c = coords[String(a.id)];
-  assert.ok(c, `免费景点 #${a.id} 缺少坐标`);
-  assert.strictEqual(c.precision, 'approx', `免费景点 #${a.id} 参考坐标标为 approx`);
+  assert.ok(c, `免费开放地点 #${a.id} 缺少坐标`);
+  assert.strictEqual(c.precision, 'approx', `免费开放地点 #${a.id} 参考坐标标为 approx`);
 });
 paidSpots.forEach((a) => {
   const c = coords[String(a.id)];
-  assert.ok(c, `付费景点 #${a.id} 缺少坐标`);
-  assert.strictEqual(c.precision, 'approx', `付费景点 #${a.id} 参考坐标标为 approx`);
+  assert.ok(c, `付费参考地点 #${a.id} 缺少坐标`);
+  assert.strictEqual(c.precision, 'approx', `付费参考地点 #${a.id} 参考坐标标为 approx`);
+});
+['213', '214', '215', '216', '217', '218', '219', '220', '221', '222', '223', '224', '313', '314', '315', '316', '317', '318'].forEach((id) => {
+  assert.ok(coords[id], `新增参考地点 #${id} 缺少坐标`);
+  assert.strictEqual(coords[id].precision, 'approx', `新增参考地点 #${id} 坐标应为 approx`);
+  assert.ok(coords[id].name, `新增参考地点 #${id} 坐标应有名称`);
 });
 assert.strictEqual(coords['101'], undefined, '旧免费编号 101 坐标应已移除');
 assert.strictEqual(coords['201'].lng, 108.9543, '免费景点 #201 坐标迁移不变');
@@ -451,4 +547,4 @@ assert.ok(swText.includes('./assets/coords.js'), '预缓存应包含 coords.js')
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', 'fonts', name)), `缺少字体许可 ${name}`);
 });
 
-console.log(`dataset.test.js: PASS — ${attractions.length} 项年卡权益 + ${freeSpots.length} 处免费景点 + ${paidSpots.length} 处付费参考景点 / ${cities.length} 城 / ${routes.length} 条路线 / 免费项 ${freeList.length} 项 / 补贴票 ${discountList.length} 项`);
+console.log(`dataset.test.js: PASS — ${attractions.length} 项年卡权益 + ${freeSpots.length} 处免费开放地点 + ${paidSpots.length} 处付费参考地点 / ${cities.length} 城 / ${routes.length} 条路线 / 免费项 ${freeList.length} 项 / 补贴票 ${discountList.length} 项`);

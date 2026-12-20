@@ -22,7 +22,7 @@
   var ROUTES = DATA.routes;
   var STORAGE_KEY = 'guanzhong-roam-v1';
   var SCHEMA_VERSION = 1;
-  var CATEGORIES = ['自然山水', '历史人文', '博物馆', '演艺演出', '亲子乐园', '冰雪运动', '红色旅游', '休闲度假'];
+  var CATEGORIES = ['自然山水', '历史人文', '博物馆', '演艺演出', '亲子乐园', '冰雪运动', '红色旅游', '休闲度假', '图书馆', '美术馆', '街区', '公园'];
   var GRADES = ['5A', '4A', '3A', '2A', 'A'];
   var ROUTE_NAMES = ['home', 'map', 'benefits', 'trips', 'me'];
   var ROUTE_META = {

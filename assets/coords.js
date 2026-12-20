@@ -1,4 +1,4 @@
-/* 关中漫游册 · 2027.3 版 100 项权益坐标（GCJ-02，高德 PlaceSearch 检索并人工校正） */
+/* 关中漫游册 · 2027.3 版 142 个地点坐标（GCJ-02；100 项年卡权益由高德 PlaceSearch 检索并人工校正，24 处免费开放地点与 18 处付费参考地点为近似坐标） */
 (function (root, coords) {
   if (typeof module !== 'undefined' && module.exports) module.exports = coords;
   if (root) root.ROAM_COORDS = coords;
@@ -126,5 +126,23 @@
   "309": { lng: 110.087, lat: 34.479, name: "华山风景名胜区", precision: "approx" },
   "310": { lng: 110.444, lat: 36.149, name: "黄河壶口瀑布", precision: "approx" },
   "311": { lng: 109.263, lat: 35.585, name: "黄帝陵", precision: "approx" },
-  "312": { lng: 110.687, lat: 34.716, name: "永乐宫", precision: "approx" }
+  "312": { lng: 110.687, lat: 34.716, name: "永乐宫", precision: "approx" },
+  "213": { lng: 108.9405, lat: 34.2650, name: "回民街", precision: "approx" },
+  "214": { lng: 108.9480, lat: 34.3020, name: "西安图书馆", precision: "approx" },
+  "215": { lng: 108.9645, lat: 34.2145, name: "西安美术馆", precision: "approx" },
+  "216": { lng: 108.8870, lat: 34.1780, name: "陕西考古博物馆", precision: "approx" },
+  "217": { lng: 109.1660, lat: 34.9720, name: "陈炉古镇", precision: "approx" },
+  "218": { lng: 110.4420, lat: 35.4730, name: "韩城古城", precision: "approx" },
+  "219": { lng: 110.2520, lat: 33.7330, name: "棣花古镇", precision: "approx" },
+  "220": { lng: 109.0290, lat: 32.7050, name: "安康博物馆", precision: "approx" },
+  "221": { lng: 107.0360, lat: 33.0480, name: "汉中天汉湿地公园", precision: "approx" },
+  "222": { lng: 109.4730, lat: 36.6000, name: "延安革命纪念馆", precision: "approx" },
+  "223": { lng: 111.0110, lat: 35.0340, name: "运城博物馆", precision: "approx" },
+  "224": { lng: 110.7920, lat: 32.6380, name: "十堰博物馆", precision: "approx" },
+  "313": { lng: 108.9662, lat: 34.2152, name: "长安十二时辰主题街区", precision: "approx" },
+  "314": { lng: 110.4135, lat: 35.3749, name: "司马迁祠", precision: "approx" },
+  "315": { lng: 109.0038, lat: 34.9073, name: "药王山", precision: "approx" },
+  "316": { lng: 109.1450, lat: 33.6320, name: "柞水溶洞", precision: "approx" },
+  "317": { lng: 109.0910, lat: 32.6010, name: "瀛湖风景区", precision: "approx" },
+  "318": { lng: 107.0120, lat: 33.1810, name: "石门栈道风景区", precision: "approx" }
 });
