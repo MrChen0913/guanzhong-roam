@@ -624,7 +624,7 @@ const mapFilterOpen = await page.evaluate(() => {
     toolLeft: Math.round(tr.left), toolRight: Math.round(tr.right), toolBottom: Math.round(tr.bottom), toolTop: Math.round(tr.top), vw: innerWidth
   };
 });
-check('地图展开筛选面板显示 5 个统一条件且不溢出', mapFilterOpen.expanded === 'true' && mapFilterOpen.text === '收起筛选' && !mapFilterOpen.panelHidden && mapFilterOpen.panelH > 0 && mapFilterOpen.visibleSelects === 5 && JSON.stringify(mapFilterOpen.options[4]) === JSON.stringify(['all:全部预约', 'sameDay:当日可约', 'advance:需提前预约']) && JSON.stringify(mapFilterOpen.options[3]) === JSON.stringify(['all:全部状态', 'unused:未使用', 'available:仍可用', 'exhausted:次数已用完', 'visited:已打卡']) && JSON.stringify(mapFilterOpen.options[2]) === JSON.stringify(['all:全部权益', 'free:免费权益', 'discount:补贴票（卡内补差）', 'freeOpen:免费开放景点', 'paid:付费景点（参考）']) && mapFilterOpen.toolLeft >= 0 && mapFilterOpen.toolRight <= mapFilterOpen.vw, JSON.stringify(mapFilterOpen));
+check('地图展开筛选面板显示 5 个统一条件且不溢出', mapFilterOpen.expanded === 'true' && mapFilterOpen.text === '收起筛选' && !mapFilterOpen.panelHidden && mapFilterOpen.panelH > 0 && mapFilterOpen.visibleSelects === 5 && JSON.stringify(mapFilterOpen.options[4]) === JSON.stringify(['all:全部预约', 'sameDay:当日可约', 'advance:需提前预约']) && JSON.stringify(mapFilterOpen.options[3]) === JSON.stringify(['all:全部状态', 'unused:未使用', 'available:仍可用', 'exhausted:次数已用完', 'visited:已打卡']) && JSON.stringify(mapFilterOpen.options[2]) === JSON.stringify(['all:全部权益', 'free:免费权益', 'discount:补贴票（卡内补差）', 'freeOpen:免费开放地点', 'paid:付费参考地点']) && mapFilterOpen.toolLeft >= 0 && mapFilterOpen.toolRight <= mapFilterOpen.vw, JSON.stringify(mapFilterOpen));
 check('桌面展开筛选面板：城市与搜索仍在题签首行可见，5 个筛选下拉在其下方呈 5 列且不溢出', mapFilterOpen.city.w >= 120 && mapFilterOpen.city.h >= 30 && mapFilterOpen.city.top < mapFilterOpen.panelTop && mapFilterOpen.search.w >= 200 && mapFilterOpen.search.h >= 30 && Math.abs(mapFilterOpen.search.top - mapFilterOpen.city.top) <= 2 && mapFilterOpen.search.left > mapFilterOpen.city.left && mapFilterOpen.cols === 5 && mapFilterOpen.panelTop >= mapFilterOpen.city.bottom && mapFilterOpen.panelTop >= mapFilterOpen.primary.bottom && mapFilterOpen.primary.left >= mapFilterOpen.toolLeft && mapFilterOpen.primary.right <= mapFilterOpen.toolRight && mapFilterOpen.primary.sw <= mapFilterOpen.primary.cw + 1 && mapFilterOpen.panelLeft >= mapFilterOpen.toolLeft && mapFilterOpen.panelRight <= mapFilterOpen.toolRight && mapFilterOpen.panelSW <= mapFilterOpen.panelCW + 1 && mapFilterOpen.search.right <= mapFilterOpen.toolRight, JSON.stringify({ city: mapFilterOpen.city, search: mapFilterOpen.search, primary: mapFilterOpen.primary, panelTop: mapFilterOpen.panelTop, cols: mapFilterOpen.cols, tt: mapFilterOpen.toolTop, tb: mapFilterOpen.toolBottom }));
 await page.selectOption('#map-filter-grade', '5A'); await settle(140);
 check('地图等级筛选 5A → 11 项', (await page.locator('#map-count').textContent()) === '显示 11 / 142 处权益');
@@ -823,15 +823,29 @@ check('权益页页头保留标题/导语/主动作，册号字体字距与首�
 check('权益筛选条与结果区不再套卡片外框（无卡片边框/阴影/圆角）', ledgerSurface.filtersBorder === '0px|0px|0px|0px' && ledgerSurface.filtersShadow === 'none' && ledgerSurface.filtersBg === 'rgba(0, 0, 0, 0)' && ledgerSurface.barBorder === '0px|0px|0px' && ledgerSurface.barShadow === 'none' && ledgerSurface.barRadius <= 2 && ledgerSurface.wrapBorder === '0px|0px|0px' && ledgerSurface.wrapShadow === 'none' && ledgerSurface.wrapRadius <= 2, JSON.stringify(ledgerSurface));
 const ledgerClasses = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row');
-  return { tds: row.querySelectorAll('td').length, cls: [...row.children].map(el => el.className) };
+  const th = row ? row.querySelector('th.lt-id.lt-name') : null;
+  const tds = row ? [...row.querySelectorAll('td')] : [];
+  return {
+    cells: row ? row.children.length : 0,
+    tds: tds.length,
+    thTag: th ? th.tagName : '',
+    thScope: th ? th.getAttribute('scope') : '',
+    thTokens: th ? th.className.split(/\s+/).filter(Boolean) : [],
+    labels: tds.map(td => td.getAttribute('data-label')),
+    tdFirstTokens: tds.map(td => td.className.split(/\s+/).filter(Boolean)[0] || ''),
+    noText: th ? (th.querySelector('.lt-no')?.textContent.trim() || '') : '',
+    nameText: th ? (th.querySelector('.ledger-name-btn')?.textContent.trim() || '') : '',
+    tagText: th ? (th.querySelector('.pay-tag')?.textContent.trim() || '') : '',
+    tagCls: th ? (th.querySelector('.pay-tag')?.className || '') : '',
+    forbidden: row ? row.querySelectorAll('.lt-type, .lt-place, .lt-grade-cat, .lt-bookable, .lt-rule-note').length : -1
+  };
 });
-const ledgerClassTokens = ledgerClasses.cls.join(' ').split(/\s+/);
-check('明细表 12 个单元格各有稳定类名（编号 + 11 列）', ledgerClasses.tds === 11 && ['lt-name', 'lt-type', 'lt-price', 'lt-times', 'lt-months', 'lt-distance', 'lt-place', 'lt-grade-cat', 'lt-bookable', 'lt-rule-note', 'lt-detail'].every(c => ledgerClassTokens.includes(c)), JSON.stringify(ledgerClasses));
+check('明细表 5 项信息 + 详情箭头：合并名称首列含编号/名称按钮/类型标签，5 个 td 类名与 data-label 正确，旧列不存在', ledgerClasses.cells === 6 && ledgerClasses.tds === 5 && ledgerClasses.thTag === 'TH' && ledgerClasses.thScope === 'row' && ledgerClasses.thTokens.includes('lt-id') && ledgerClasses.thTokens.includes('lt-name') && JSON.stringify(ledgerClasses.labels) === JSON.stringify(['权益 / 价格', '进度', '适宜月份', '距离', '详情']) && JSON.stringify(ledgerClasses.tdFirstTokens) === JSON.stringify(['lt-price', 'lt-times', 'lt-months', 'lt-distance', 'lt-detail']) && ledgerClasses.noText === '1' && ledgerClasses.nameText === '武当山风景区（新）' && ledgerClasses.tagText === '补贴票' && ledgerClasses.tagCls.includes('pay-tag--discount') && ledgerClasses.forbidden === 0, JSON.stringify(ledgerClasses));
 const toolbarTier = await page.evaluate(() => {
   const bar = document.querySelector('.filter-bar');
   return { summaryMain: bar.querySelector('.filter-summary-main')?.innerText || '', summarySub: bar.querySelector('.filter-summary-sub')?.innerText || '' };
 });
-check('结果工具条摘要分主/次两层且文案保持', toolbarTier.summaryMain.includes('筛出 142 项') && toolbarTier.summaryMain.includes('年卡 100') && toolbarTier.summarySub.includes('待用免费价值') && toolbarTier.summarySub.includes('年卡已记录 0 次'), JSON.stringify(toolbarTier));
+check('结果工具条摘要分主/次两层：年卡 + 免费地点/付费地点计数与待用免费价值/已记录次数保持', toolbarTier.summaryMain.includes('筛出 142 项') && toolbarTier.summaryMain.includes('年卡 100') && toolbarTier.summaryMain.includes('免费地点 24 · 付费地点 18') && !toolbarTier.summaryMain.includes('景点') && toolbarTier.summarySub.includes('待用免费价值') && toolbarTier.summarySub.includes('年卡已记录 0 次'), JSON.stringify(toolbarTier));
 const liveAudit = await page.evaluate(() => ({
   resultsLive: document.querySelector('#benefit-results').getAttribute('aria-live'),
   announcerRole: document.querySelector('#benefit-announcer')?.getAttribute('role') || '',
@@ -855,31 +869,51 @@ const contrastAudit = await page.evaluate(() => {
   return { faint: +ratio(faint, paper).toFixed(2), placeholder: +ratio(ph, inputBg).toFixed(2) };
 });
 check('浅色正文次要文字与输入占位符对比度 ≥ 4.5', contrastAudit.faint >= 4.5 && contrastAudit.placeholder >= 4.5, JSON.stringify(contrastAudit));
-check('清单首行规则/提示列展示使用规则', (await page.locator('.ledger-row').first().locator('td[data-label="规则/提示"]').textContent()).trim() === '法定节假日不可用');
+check('清单首行不再展示规则/提示（仅保留在详情），名称首列保留编号/名称/类型标签', !(await page.locator('.ledger-row').first().innerText()).includes('法定节假日不可用') && (await page.locator('.ledger-row').first().locator('th.lt-id.lt-name .ledger-name-btn').innerText()).includes('武当山'));
 const countRows = async () => page.locator('.ledger-row').count();
 const headSpans = await page.evaluate(() => [...document.querySelectorAll('.ledger-table thead th')].map(s => s.textContent.trim()));
-const expectedLedgerHead = ['编号', '名称', '权益类型', '价格', '次数/进度', '适宜月份', '距离', '城市·区县', '等级·类别', '预约', '规则/提示', '详情'];
+const expectedLedgerHead = ['名称', '权益 / 价格', '进度', '适宜月份', '距离', '详情'];
 const expectedLedgerLabels = expectedLedgerHead.slice(1);
-check('权益明细表 12 列表头：编号第一，合并相似列并隐藏简介等', JSON.stringify(headSpans) === JSON.stringify(expectedLedgerHead), JSON.stringify(headSpans));
+check('权益明细表 6 列表头：名称（含编号与类型标签）+ 5 项信息与详情', JSON.stringify(headSpans) === JSON.stringify(expectedLedgerHead), JSON.stringify(headSpans));
 const ledgerLayout = await page.evaluate(() => {
   const wrap = document.querySelector('.ledger-table-wrap');
   const table = document.querySelector('.ledger-table');
   const row = document.querySelector('.ledger-row[data-id="1"]');
-  const first = row ? row.querySelector('th.lt-id') : null;
+  const first = row ? row.querySelector('th.lt-id.lt-name') : null;
   const tds = row ? [...row.querySelectorAll('td')] : [];
   const labels = tds.map(td => td.getAttribute('data-label'));
   const cell = (label) => { const td = row ? row.querySelector('td[data-label="' + label + '"]') : null; return td ? td.textContent.trim() : ''; };
   return {
     hasTable: !!table, wrapOverflow: wrap ? getComputedStyle(wrap).overflowX : '',
     oldHead: document.querySelectorAll('.ledger-head').length, oldLedger: document.querySelectorAll('.ledger').length,
-    firstId: first ? first.textContent.trim() : '', labels, sticky: first ? getComputedStyle(first).position : '',
-    name: cell('名称'), type: cell('权益类型'), price: cell('价格'), times: cell('次数/进度'), months: cell('适宜月份'), dist: cell('距离'), place: cell('城市·区县'), gradeCat: cell('等级·类别'), reserve: cell('预约'), ruleNote: cell('规则/提示'),
+    firstId: first ? (first.querySelector('.lt-no')?.textContent.trim() || '') : '', labels,
+    sticky: first ? getComputedStyle(first).position : '', stickyLeft: first ? getComputedStyle(first).left : '',
+    firstText: first ? first.innerText.replace(/\s+/g, ' ').trim() : '',
+    name: first ? (first.querySelector('.ledger-name-btn')?.textContent.trim() || '') : '',
+    type: first ? (first.querySelector('.pay-tag')?.textContent.trim() || '') : '',
+    typeCls: first ? (first.querySelector('.pay-tag')?.className || '') : '',
+    price: cell('权益 / 价格'), times: cell('进度'), months: cell('适宜月份'), dist: cell('距离'),
+    detailBtn: row ? !!row.querySelector('td.lt-detail .ledger-detail-btn[aria-label="查看详情：武当山风景区（新）"]') : false,
+    forbiddenCells: row ? row.querySelectorAll('.lt-type, .lt-place, .lt-grade-cat, .lt-bookable, .lt-rule-note').length : -1,
     noGroupedMeta: row ? row.querySelectorAll('.lr-main, .lr-extra, .lr-season-col').length : -1,
     docSW: document.documentElement.scrollWidth, docCW: document.documentElement.clientWidth
   };
 });
-check('明细表替换旧卡片：语义表格 12 列、编号固定首列', ledgerLayout.hasTable && ledgerLayout.oldHead === 0 && ledgerLayout.oldLedger === 0 && ledgerLayout.firstId === '1' && ledgerLayout.sticky === 'sticky' && JSON.stringify(ledgerLayout.labels) === JSON.stringify(expectedLedgerLabels) && ledgerLayout.noGroupedMeta === 0 && (ledgerLayout.wrapOverflow === 'auto' || ledgerLayout.wrapOverflow === 'scroll') && ledgerLayout.docSW <= ledgerLayout.docCW + 1, JSON.stringify({ first: ledgerLayout.firstId, labels: ledgerLayout.labels, sticky: ledgerLayout.sticky, wrapOverflow: ledgerLayout.wrapOverflow }));
-check('明细表合并列展示首行武当山（价格 / 次数进度 / 城市区县 / 等级类别 / 规则提示）', ledgerLayout.name === '武当山风景区（新）' && ledgerLayout.type === '补贴票' && ledgerLayout.price === '¥240 → ¥120 · 省 ¥120' && ledgerLayout.times === '限 1 次 · 未使用' && ledgerLayout.months === '4–5、9–10 月' && ledgerLayout.dist === '未设家' && ledgerLayout.place === '十堰 · 丹江口市' && ledgerLayout.gradeCat === '5A · 自然山水' && ledgerLayout.reserve === '需提前 1 天预约' && ledgerLayout.ruleNote === '法定节假日不可用' && !JSON.stringify(ledgerLayout).includes('undefined') && !JSON.stringify(ledgerLayout).includes('NaN'), JSON.stringify(ledgerLayout));
+check('明细表替换旧卡片：语义表格 6 列、名称首列固定、5 个 data-label 正确、旧列已移除', ledgerLayout.hasTable && ledgerLayout.oldHead === 0 && ledgerLayout.oldLedger === 0 && ledgerLayout.firstId === '1' && ledgerLayout.sticky === 'sticky' && ledgerLayout.stickyLeft === '0px' && JSON.stringify(ledgerLayout.labels) === JSON.stringify(expectedLedgerLabels) && ledgerLayout.noGroupedMeta === 0 && ledgerLayout.forbiddenCells === 0 && ledgerLayout.detailBtn && (ledgerLayout.wrapOverflow === 'auto' || ledgerLayout.wrapOverflow === 'scroll') && ledgerLayout.docSW <= ledgerLayout.docCW + 1, JSON.stringify({ first: ledgerLayout.firstId, labels: ledgerLayout.labels, sticky: ledgerLayout.sticky, wrapOverflow: ledgerLayout.wrapOverflow, forbidden: ledgerLayout.forbiddenCells }));
+check('明细表首行展示武当山（编号/名称/补贴票/权益价格/进度/适宜月份/距离/详情箭头），不出现旧列内容', ledgerLayout.firstText.includes('武当山风景区（新）') && ledgerLayout.firstText.includes('补贴票') && ledgerLayout.name === '武当山风景区（新）' && ledgerLayout.type === '补贴票' && ledgerLayout.typeCls.includes('pay-tag--discount') && ledgerLayout.price === '¥240 → ¥120 · 省 ¥120' && ledgerLayout.times === '限 1 次 · 未使用' && ledgerLayout.months === '4–5、9–10 月' && ledgerLayout.dist === '未设家' && ledgerLayout.detailBtn && !JSON.stringify(ledgerLayout).includes('undefined') && !JSON.stringify(ledgerLayout).includes('NaN'), JSON.stringify(ledgerLayout));
+const benefitWording = await page.evaluate(() => {
+  const sheet = document.querySelector('.ledger-sheet');
+  const input = document.querySelector('#benefit-search');
+  return {
+    text: sheet ? sheet.innerText : '',
+    placeholder: input ? input.getAttribute('placeholder') || '' : '',
+    summaryMain: document.querySelector('.filter-summary-main')?.innerText || '',
+    summarySub: document.querySelector('.filter-summary-sub')?.innerText || '',
+    lead: document.querySelector('.page-lead')?.innerText || '',
+    scope: document.querySelector('.scope-strip')?.innerText || ''
+  };
+});
+check('权益页称谓统一为「免费开放地点 / 付费参考地点」，无旧称谓；摘要两层与导语/口径同步', !benefitWording.text.includes('免费开放景点') && !benefitWording.text.includes('付费景点') && !benefitWording.text.includes('付费参考景点') && benefitWording.text.includes('免费开放地点') && benefitWording.text.includes('付费参考地点') && !benefitWording.placeholder.includes('景点') && benefitWording.placeholder.includes('地点') && benefitWording.summaryMain.includes('免费地点 24 · 付费地点 18') && benefitWording.summarySub.includes('待用免费价值') && benefitWording.summarySub.includes('年卡已记录 0 次') && benefitWording.lead.includes('免费开放地点') && benefitWording.lead.includes('付费参考地点') && benefitWording.scope.includes('免费开放地点') && benefitWording.scope.includes('付费参考地点'), JSON.stringify(benefitWording));
 const rowKeyboard = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row[data-id="1"]');
   const btn = row ? row.querySelector('.ledger-name-btn') : null;
@@ -904,6 +938,11 @@ await page.waitForSelector('#sheet[open] #log-visit-form');
 check('键盘 Enter 在名称按钮上打开景点详情', (await page.locator('#sheet-title').textContent()) === '武当山风景区（新）', await page.locator('#sheet-title').textContent());
 await page.keyboard.press('Escape');
 await page.waitForSelector('#sheet', { state: 'hidden' });
+await page.locator('.ledger-row[data-id="1"] .ledger-detail-btn').click();
+await page.waitForSelector('#sheet[open] #log-visit-form');
+check('详情箭头按钮打开景点详情', (await page.locator('#sheet-title').textContent()) === '武当山风景区（新）', await page.locator('#sheet-title').textContent());
+await page.keyboard.press('Escape');
+await page.waitForSelector('#sheet', { state: 'hidden' });
 const distCheck = await page.evaluate(() => {
   RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh();
   const textOf = (id) => { const row = document.querySelector('.ledger-row[data-id="' + id + '"]'); const td = row ? row.querySelector('td[data-label="距离"]') : null; return td ? td.textContent.trim() : ''; };
@@ -920,21 +959,24 @@ check('距离列：设家后显示距家直线距离，缺坐标显示 —，清
 const freeRowInfo = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row[data-id="201"]');
   const cell = (label) => { const td = row ? row.querySelector('td[data-label="' + label + '"]') : null; return td ? td.textContent.trim() : ''; };
-  return { kind: row ? row.getAttribute('data-kind') : '', id: row ? row.querySelector('th.lt-id').textContent.trim() : '', type: cell('权益类型'), price: cell('价格'), times: cell('次数/进度'), months: cell('适宜月份'), place: cell('城市·区县'), gradeCat: cell('等级·类别'), ruleNote: cell('规则/提示'), dist: cell('距离'), dots: row ? row.querySelectorAll('.quota-dots').length : -1, cls: row ? row.className : '' };
+  const th = row ? row.querySelector('th.lt-id.lt-name') : null;
+  return { kind: row ? row.getAttribute('data-kind') : '', id: th ? (th.querySelector('.lt-no')?.textContent.trim() || '') : '', name: th ? (th.querySelector('.ledger-name-btn')?.textContent.trim() || '') : '', type: th ? (th.querySelector('.pay-tag')?.textContent.trim() || '') : '', price: cell('权益 / 价格'), times: cell('进度'), months: cell('适宜月份'), dist: cell('距离'), text: row ? row.innerText : '', dots: row ? row.querySelectorAll('.quota-dots').length : -1, forbidden: row ? row.querySelectorAll('.lt-type, .lt-place, .lt-grade-cat, .lt-bookable, .lt-rule-note').length : -1, cls: row ? row.className : '' };
 });
-check('免费景点行：合并列展示免费/不限/未到访/开放提示与地区等级', freeRowInfo.kind === 'free' && freeRowInfo.id === '201' && freeRowInfo.type === '免费开放景点' && freeRowInfo.price === '免费' && freeRowInfo.times === '不限 · 未到访' && freeRowInfo.months === '全年本月' && freeRowInfo.place === '西安 · 雁塔区' && freeRowInfo.gradeCat === '— · 博物馆' && freeRowInfo.ruleNote.includes('周一闭馆') && freeRowInfo.dist === '未设家' && freeRowInfo.dots === 0 && freeRowInfo.cls.includes('is-free-open'), JSON.stringify(freeRowInfo));
+check('免费开放地点行：类型标签「免费开放地点」、免费/不限未到访/月份/距离，无次数圆点且不展示开放提示旧列', freeRowInfo.kind === 'free' && freeRowInfo.id === '201' && freeRowInfo.name === '陕西历史博物馆' && freeRowInfo.type === '免费开放地点' && freeRowInfo.price === '免费' && freeRowInfo.times === '不限 · 未到访' && freeRowInfo.months === '全年本月' && freeRowInfo.dist === '未设家' && freeRowInfo.dots === 0 && freeRowInfo.forbidden === 0 && !freeRowInfo.text.includes('周一闭馆') && freeRowInfo.cls.includes('is-free-open'), JSON.stringify(freeRowInfo));
 const paidRowInfo = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row[data-id="301"]');
   const cell = (label) => { const td = row ? row.querySelector('td[data-label="' + label + '"]') : null; return td ? td.textContent.trim() : ''; };
-  return { kind: row ? row.getAttribute('data-kind') : '', id: row ? row.querySelector('th.lt-id').textContent.trim() : '', type: cell('权益类型'), price: cell('价格'), times: cell('次数/进度'), months: cell('适宜月份'), place: cell('城市·区县'), gradeCat: cell('等级·类别'), ruleNote: cell('规则/提示'), dots: row ? row.querySelectorAll('.quota-dots').length : -1, cls: row ? row.className : '' };
+  const th = row ? row.querySelector('th.lt-id.lt-name') : null;
+  return { kind: row ? row.getAttribute('data-kind') : '', id: th ? (th.querySelector('.lt-no')?.textContent.trim() || '') : '', name: th ? (th.querySelector('.ledger-name-btn')?.textContent.trim() || '') : '', type: th ? (th.querySelector('.pay-tag')?.textContent.trim() || '') : '', price: cell('权益 / 价格'), times: cell('进度'), months: cell('适宜月份'), dist: cell('距离'), text: row ? row.innerText : '', dots: row ? row.querySelectorAll('.quota-dots').length : -1, forbidden: row ? row.querySelectorAll('.lt-type, .lt-place, .lt-grade-cat, .lt-bookable, .lt-rule-note').length : -1, cls: row ? row.className : '' };
 });
-check('付费参考景点行：参考价/不限/未到访/参考提示合并展示，不计年卡', paidRowInfo.kind === 'paid' && paidRowInfo.id === '301' && paidRowInfo.type === '付费景点（参考）' && paidRowInfo.price === '参考 ¥120' && paidRowInfo.times === '不限 · 未到访' && paidRowInfo.months === '全年本月' && paidRowInfo.place === '西安 · 临潼区' && paidRowInfo.gradeCat === '5A · 博物馆' && paidRowInfo.ruleNote.includes('官方公告') && paidRowInfo.dots === 0 && paidRowInfo.cls.includes('is-paid-open'), JSON.stringify(paidRowInfo));
+check('付费参考地点行：类型标签「付费参考地点」、参考价/不限未到访/月份/距离，无次数圆点且不展示参考提示旧列', paidRowInfo.kind === 'paid' && paidRowInfo.id === '301' && paidRowInfo.name === '秦始皇帝陵博物院（兵马俑）' && paidRowInfo.type === '付费参考地点' && paidRowInfo.price === '参考 ¥120' && paidRowInfo.times === '不限 · 未到访' && paidRowInfo.months === '全年本月' && paidRowInfo.dist === '未设家' && paidRowInfo.dots === 0 && paidRowInfo.forbidden === 0 && paidRowInfo.cls.includes('is-paid-open'), JSON.stringify(paidRowInfo));
 const discountRowInfo = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row[data-id="2"]');
   const cell = (label) => { const td = row ? row.querySelector('td[data-label="' + label + '"]') : null; return td ? td.textContent.trim() : ''; };
-  return { name: cell('名称'), type: cell('权益类型'), price: cell('价格'), times: cell('次数/进度'), place: cell('城市·区县'), gradeCat: cell('等级·类别') };
+  const th = row ? row.querySelector('th.lt-id.lt-name') : null;
+  return { name: th ? (th.querySelector('.ledger-name-btn')?.textContent.trim() || '') : '', type: th ? (th.querySelector('.pay-tag')?.textContent.trim() || '') : '', price: cell('权益 / 价格'), times: cell('进度') };
 });
-check('补贴票合并列口径（金丝峡）：¥100 → ¥50、省 ¥50、限 1 次未使用', discountRowInfo.name === '金丝峡' && discountRowInfo.type === '补贴票' && discountRowInfo.price === '¥100 → ¥50 · 省 ¥50' && discountRowInfo.times === '限 1 次 · 未使用' && discountRowInfo.place === '商洛 · 商南县' && discountRowInfo.gradeCat === '5A · 自然山水', JSON.stringify(discountRowInfo));
+check('补贴票行口径（金丝峡）：¥100 → ¥50、省 ¥50、限 1 次未使用', discountRowInfo.name === '金丝峡' && discountRowInfo.type === '补贴票' && discountRowInfo.price === '¥100 → ¥50 · 省 ¥50' && discountRowInfo.times === '限 1 次 · 未使用', JSON.stringify(discountRowInfo));
 
 await page.selectOption('#filter-city', '西安'); await settle();
 check('筛选 西安 → 53 项（年卡 32 + 免费开放地点 14 + 付费参考地点 7）', (await countRows()) === 53, `实际 ${await countRows()}`);
@@ -954,7 +996,7 @@ const seasonRowStyle = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row.is-season');
   const first = row ? row.querySelector('th.lt-id') : null;
   const months = row ? row.querySelector('td[data-label="适宜月份"]') : null;
-  const other = row ? row.querySelector('td.lt-name') : null;
+  const other = row ? row.querySelector('td.lt-price') : null;
   const flag = row ? row.querySelector('.season-flag') : null;
   const rs = first ? getComputedStyle(first) : null;
   const ms = months ? getComputedStyle(months) : null;
@@ -993,7 +1035,7 @@ check('清空规则搜索恢复 142 项', (await countRows()) === 142);
 await page.selectOption('#filter-benefit', 'discount'); await settle();
 check('权益类型「补贴票」→ 8 项', (await countRows()) === 8, `实际 ${await countRows()}`);
 const discountRows = await page.locator('.ledger-row').allInnerTexts();
-check('补贴票行标注具体次数与使用规则', discountRows.length === 8 && discountRows[0].includes('补贴票') && discountRows[0].includes('限 1 次') && discountRows[0].includes('法定节假日不可用'), discountRows[0].replace(/\n/g, ' | '));
+check('补贴票行标注具体次数，使用规则收进详情不再占列', discountRows.length === 8 && discountRows[0].includes('补贴票') && discountRows[0].includes('限 1 次') && !discountRows[0].includes('法定节假日不可用'), discountRows[0].replace(/\n/g, ' | '));
 check('补贴票行不再出现「不限次」且均为具体次数', discountRows.every((t) => t.includes('补贴票') && /限 [13] 次/.test(t) && !t.includes('不限次')), discountRows.map((t) => t.replace(/\n/g, ' | ')).join(' || ').slice(0, 280));
 await page.locator('.filter-bar [data-action="clear-filters"]').click(); await settle();
 await page.selectOption('#filter-grade', '5A'); await settle();
@@ -1030,15 +1072,23 @@ const matrixNoHome = await page.evaluate(() => {
   const table = document.querySelector('.ledger-matrix');
   const heads = table ? [...table.querySelectorAll('thead th')] : [];
   const rows = table ? [...table.querySelectorAll('tbody tr')] : [];
+  const allChips = table ? [...table.querySelectorAll('.mx-chip')] : [];
   const monthRows = rows.map(tr => ({
-    months: tr.getAttribute('data-months'),
+    month: tr.getAttribute('data-month'),
     label: tr.getAttribute('data-month-label'),
     title: tr.querySelector('.mx-season-name')?.textContent.trim() || '',
     highlight: tr.classList.contains('is-season'),
     flag: tr.querySelector('.season-flag')?.textContent.trim() || '',
     count: tr.querySelector('.mx-row-count')?.textContent.trim() || '',
-    chips: tr.querySelectorAll('.mx-chip').length
+    chips: tr.querySelectorAll('.mx-chip').length,
+    chipIds: [...tr.querySelectorAll('.mx-chip')].map(c => c.getAttribute('data-id')),
+    seasonChips: tr.querySelectorAll('.mx-chip.is-season').length,
+    emptyCells: tr.querySelectorAll('.mx-cell.is-empty').length,
+    cellCount: tr.querySelectorAll('.mx-cell').length
   }));
+  const freeChips = allChips.filter(c => c.classList.contains('is-free-open'));
+  const paidChips = allChips.filter(c => c.classList.contains('is-paid-open'));
+  const discountChips = allChips.filter(c => c.querySelector('.mx-chip-tag--discount'));
   return {
     table: !!table,
     isSemanticTable: table ? table.tagName === 'TABLE' : false,
@@ -1048,12 +1098,16 @@ const matrixNoHome = await page.evaluate(() => {
     colScopes: heads.map(th => th.getAttribute('scope')),
     rowScopes: rows.map(tr => tr.querySelector('th')?.getAttribute('scope') || ''),
     monthRows,
-    chipCount: document.querySelectorAll('.ledger-matrix .mx-chip').length,
-    freeChips: document.querySelectorAll('.ledger-matrix .mx-chip.is-free-open').length,
-    paidChips: document.querySelectorAll('.ledger-matrix .mx-chip.is-paid-open').length,
-    discountChips: document.querySelectorAll('.ledger-matrix .mx-chip-tag--discount').length,
+    chipCount: allChips.length,
+    uniqueChipIds: new Set(allChips.map(c => c.getAttribute('data-id'))).size,
+    freeChips: freeChips.length,
+    freeUnique: new Set(freeChips.map(c => c.getAttribute('data-id'))).size,
+    paidChips: paidChips.length,
+    paidUnique: new Set(paidChips.map(c => c.getAttribute('data-id'))).size,
+    discountChips: discountChips.length,
+    discountUnique: new Set(discountChips.map(c => c.getAttribute('data-id'))).size,
     discountTagTexts: [...document.querySelectorAll('.ledger-matrix .mx-chip-tag--discount')].map(t => t.textContent.trim()),
-    discountAriaMissing: [...document.querySelectorAll('.ledger-matrix .mx-chip')].filter(c => c.querySelector('.mx-chip-tag--discount') && (c.getAttribute('aria-label') || '').indexOf('补贴票') === -1).length,
+    discountAriaMissing: allChips.filter(c => c.querySelector('.mx-chip-tag--discount') && (c.getAttribute('aria-label') || '').indexOf('补贴票') === -1).length,
     freeTagStyle: (() => { const t = document.querySelector('.ledger-matrix .mx-chip.is-free-open .mx-chip-tag'); return t ? getComputedStyle(t).backgroundColor + '|' + getComputedStyle(t).backgroundImage + '|' + getComputedStyle(t).color : ''; })(),
     paidTagStyle: (() => { const t = document.querySelector('.ledger-matrix .mx-chip.is-paid-open .mx-chip-tag'); return t ? getComputedStyle(t).backgroundColor + '|' + getComputedStyle(t).backgroundImage + '|' + getComputedStyle(t).color : ''; })(),
     discountTagStyle: (() => { const t = document.querySelector('.ledger-matrix .mx-chip-tag--discount'); return t ? getComputedStyle(t).backgroundColor + '|' + getComputedStyle(t).backgroundImage + '|' + getComputedStyle(t).color : ''; })(),
@@ -1067,12 +1121,37 @@ const matrixNoHome = await page.evaluate(() => {
     active: document.activeElement?.getAttribute('data-view') || ''
   };
 });
-check('切到二维表：语义表格替代逐行明细，按钮状态与焦点更新', matrixNoHome.table && matrixNoHome.isSemanticTable && matrixNoHome.ledgerRows === 0 && matrixNoHome.ledgerHead === 0 && matrixNoHome.pressed === 'false|true' && matrixNoHome.active === 'matrix' && matrixNoHome.colScopes.join('|') === 'col|col' && matrixNoHome.rowScopes.every(s => s === 'row'), JSON.stringify({ table: matrixNoHome.table, rows: matrixNoHome.ledgerRows, head: matrixNoHome.ledgerHead, pressed: matrixNoHome.pressed, active: matrixNoHome.active, colScopes: matrixNoHome.colScopes }));
-const expectedMonthLabels = ['12–2 月', '12–5 月', '全年', '4–5 月', '3–5 月', '6–8 月', '9–11 月', '4–5、9–10 月', '6–9 月', '7–10 月', '4–6、9–10 月', '6–10 月', '3–5、9–11 月', '5–10 月', '4–10 月'];
-check('二维表未设家：单列「未设家」、按月份条件分组，当前月具体组合→全年→非当前月', matrixNoHome.heads.length === 2 && matrixNoHome.heads[0] === '月份 / 距离' && matrixNoHome.heads[1].includes('未设家') && matrixNoHome.heads[1].includes('142') && matrixNoHome.colCounts.join('|') === '142' && matrixNoHome.monthRows.length === 15 && matrixNoHome.monthRows.map(r => r.label).join('|') === expectedMonthLabels.join('|') && matrixNoHome.monthRows.every(r => r.label === r.title) && new Set(matrixNoHome.monthRows.map(r => r.months)).size === 15 && matrixNoHome.monthRows.slice(0, 2).every(r => r.label.includes('12')) && matrixNoHome.monthRows[2].label === '全年' && matrixNoHome.monthRows.slice(3).every(r => r.months.split(',').indexOf('12') === -1) && matrixNoHome.monthRows.reduce((sum, r) => sum + Number(r.count), 0) === 142 && matrixNoHome.monthRows.reduce((sum, r) => sum + r.chips, 0) === 142 && matrixNoHome.hint.includes('设家'), JSON.stringify({ heads: matrixNoHome.heads, rows: matrixNoHome.monthRows.map(r => r.label) }));
-check('二维表全部 142 标签（24 免费、18 付费、51 本月）且高亮行带「本月」', matrixNoHome.chipCount === 142 && matrixNoHome.freeChips === 24 && matrixNoHome.paidChips === 18 && matrixNoHome.seasonChips === 51 && matrixNoHome.caption.includes('适宜月份') && matrixNoHome.monthRows.filter(r => r.highlight).map(r => r.label).join('|') === '12–2 月|12–5 月|全年' && matrixNoHome.monthRows.filter(r => r.highlight).every(r => r.flag === '本月') && matrixNoHome.monthRows.find(r => r.label === '6–9 月').highlight === false, JSON.stringify({ chips: matrixNoHome.chipCount, free: matrixNoHome.freeChips, paid: matrixNoHome.paidChips, month: matrixNoHome.seasonChips, hl: matrixNoHome.monthRows.filter(r => r.highlight).map(r => r.label) }));
+check('切到二维表：语义表格替代逐行明细，按钮状态与焦点更新', matrixNoHome.table && matrixNoHome.isSemanticTable && matrixNoHome.ledgerRows === 0 && matrixNoHome.ledgerHead === 0 && matrixNoHome.pressed === 'false|true' && matrixNoHome.active === 'matrix' && matrixNoHome.colScopes.join('|') === 'col|col' && matrixNoHome.rowScopes.length === 12 && matrixNoHome.rowScopes.every(s => s === 'row'), JSON.stringify({ table: matrixNoHome.table, rows: matrixNoHome.ledgerRows, head: matrixNoHome.ledgerHead, pressed: matrixNoHome.pressed, active: matrixNoHome.active, colScopes: matrixNoHome.colScopes, rowScopes: matrixNoHome.rowScopes.length }));
+const expectedMatrixOrder = ['12', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
+const expectedMatrixLabels = expectedMatrixOrder.map(m => m + ' 月');
+const expectedMatrixCounts = [51, 51, 51, 66, 119, 120, 74, 74, 74, 128, 121, 64];
+check('二维表固定 12 个月份行：12 月置顶、其余按 1–11 月升序，行标签与计数正确，未设家单列且保留设家提示', matrixNoHome.heads.length === 2 && matrixNoHome.heads[0] === '月份 / 距离' && matrixNoHome.heads[1].includes('未设家') && matrixNoHome.heads[1].includes('142') && matrixNoHome.colCounts.join('|') === '142' && matrixNoHome.monthRows.length === 12 && matrixNoHome.monthRows.map(r => r.month).join('|') === expectedMatrixOrder.join('|') && matrixNoHome.monthRows.map(r => r.label).join('|') === expectedMatrixLabels.join('|') && matrixNoHome.monthRows.every(r => r.label === r.title && r.count === String(r.chips)) && matrixNoHome.monthRows.map(r => Number(r.count)).join('|') === expectedMatrixCounts.join('|') && matrixNoHome.monthRows.reduce((sum, r) => sum + Number(r.count), 0) === 993 && matrixNoHome.monthRows.reduce((sum, r) => sum + r.chips, 0) === 993 && matrixNoHome.hint.includes('设家'), JSON.stringify({ heads: matrixNoHome.heads, months: matrixNoHome.monthRows.map(r => r.label), counts: matrixNoHome.monthRows.map(r => r.count) }));
+check('二维表当前月（12 月）仅首行高亮并带「本月」；每个地点按适宜月份重复出现（总计 993 个 chip、142 个去重地点）', matrixNoHome.monthRows[0].month === '12' && matrixNoHome.monthRows[0].highlight === true && matrixNoHome.monthRows[0].flag === '本月' && matrixNoHome.monthRows.slice(1).every(r => !r.highlight && r.flag === '') && matrixNoHome.monthRows[0].chips === 51 && matrixNoHome.seasonChips === 51 && matrixNoHome.monthRows[0].seasonChips === matrixNoHome.monthRows[0].chips && matrixNoHome.monthRows.slice(1).every(r => r.seasonChips === 0) && matrixNoHome.chipCount === 993 && matrixNoHome.uniqueChipIds === 142 && matrixNoHome.monthRows.every(r => r.chipIds.includes('10')) && matrixNoHome.monthRows.filter(r => r.chipIds.includes('1')).map(r => r.month).join('|') === '4|5|9|10' && matrixNoHome.caption.includes('12 个月份') && matrixNoHome.caption.includes('当前月置顶'), JSON.stringify({ first: matrixNoHome.monthRows[0], seasonChips: matrixNoHome.seasonChips, chips: matrixNoHome.chipCount, unique: matrixNoHome.uniqueChipIds }));
+check('二维表免费/付费/补贴票标签随适宜月份重复出现（免费 214/24 处、付费 133/18 处、补贴票 67/8 处）', matrixNoHome.freeChips === 214 && matrixNoHome.freeUnique === 24 && matrixNoHome.paidChips === 133 && matrixNoHome.paidUnique === 18 && matrixNoHome.discountChips === 67 && matrixNoHome.discountUnique === 8 && matrixNoHome.discountTagTexts.length === 67 && matrixNoHome.discountTagTexts.every(t => t === '折') && matrixNoHome.discountAriaMissing === 0 && matrixNoHome.resultText.indexOf('折扣票') === -1, JSON.stringify({ free: [matrixNoHome.freeChips, matrixNoHome.freeUnique], paid: [matrixNoHome.paidChips, matrixNoHome.paidUnique], discount: [matrixNoHome.discountChips, matrixNoHome.discountUnique] }));
 check('二维表付费「付」标签以靛蓝样式区别于免费「免」标签，付费标签点线边框', matrixNoHome.freeTagStyle && matrixNoHome.paidTagStyle && matrixNoHome.paidTagStyle !== matrixNoHome.freeTagStyle && matrixNoHome.paidChipBorder === 'dotted', JSON.stringify({ free: matrixNoHome.freeTagStyle, paid: matrixNoHome.paidTagStyle, chipBorder: matrixNoHome.paidChipBorder }));
-check('二维表补贴票带金色「折」标签（8 项），样式区别于免 / 付且读屏标明补贴票', matrixNoHome.discountChips === 8 && matrixNoHome.discountTagTexts.length === 8 && matrixNoHome.discountTagTexts.every(t => t === '折') && matrixNoHome.discountTagStyle && matrixNoHome.discountTagStyle !== matrixNoHome.freeTagStyle && matrixNoHome.discountTagStyle !== matrixNoHome.paidTagStyle && matrixNoHome.discountAriaMissing === 0 && matrixNoHome.resultText.indexOf('折扣票') === -1, JSON.stringify({ count: matrixNoHome.discountChips, texts: [...new Set(matrixNoHome.discountTagTexts)], style: matrixNoHome.discountTagStyle, ariaMissing: matrixNoHome.discountAriaMissing }));
+check('二维表补贴票带金色「折」标签，样式区别于免 / 付', matrixNoHome.discountTagStyle && matrixNoHome.discountTagStyle !== matrixNoHome.freeTagStyle && matrixNoHome.discountTagStyle !== matrixNoHome.paidTagStyle, JSON.stringify({ style: matrixNoHome.discountTagStyle }));
+await page.fill('#benefit-search', '翠华山'); await settle();
+const matrixCuihua = await page.evaluate(() => {
+  const table = document.querySelector('.ledger-matrix');
+  const rows = table ? [...table.querySelectorAll('tbody tr')] : [];
+  return {
+    table: !!table,
+    rows: rows.length,
+    rowData: rows.map(tr => ({
+      month: tr.getAttribute('data-month'),
+      label: tr.getAttribute('data-month-label'),
+      highlight: tr.classList.contains('is-season'),
+      chips: [...tr.querySelectorAll('.mx-chip')].map(c => c.getAttribute('data-id')),
+      emptyCells: tr.querySelectorAll('.mx-cell.is-empty').length,
+      emptyText: tr.querySelector('.mx-cell.is-empty')?.textContent.trim() || ''
+    })),
+    chipCount: table ? table.querySelectorAll('.mx-chip').length : 0,
+    colCounts: table ? [...table.querySelectorAll('thead th')].slice(1).map(th => Number((th.querySelector('.mx-col-count')?.textContent || '0').trim())) : []
+  };
+});
+check('二维表筛选「翠华山」仍保留 12 个月份行，仅 4/5/9/10 月行含 id 6，其余月份保留 — 占位', matrixCuihua.table && matrixCuihua.rows === 12 && matrixCuihua.chipCount === 4 && matrixCuihua.rowData.filter(r => r.chips.length).map(r => r.month).join('|') === '4|5|9|10' && matrixCuihua.rowData.filter(r => r.chips.length).every(r => JSON.stringify(r.chips) === JSON.stringify(['6'])) && matrixCuihua.rowData.filter(r => !r.chips.length).every(r => r.emptyCells === 1 && r.emptyText === '—') && matrixCuihua.rowData[0].month === '12' && matrixCuihua.rowData[0].highlight === true && matrixCuihua.colCounts[0] === 1, JSON.stringify(matrixCuihua));
+await page.locator('.filter-bar [data-action="clear-filters"]').click(); await settle();
+check('二维表清空「翠华山」搜索恢复 993 个 chip 与 142 个去重地点', (await page.locator('.ledger-matrix .mx-chip').count()) === 993 && (await page.locator('#benefit-search').inputValue()) === '');
 await page.evaluate(() => { RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh(); }); await settle();
 const matrixHome = await page.evaluate(() => {
   const table = document.querySelector('.ledger-matrix');
@@ -1081,10 +1160,11 @@ const matrixHome = await page.evaluate(() => {
     labels: heads.slice(1).map(th => th.querySelector('.mx-col-label')?.textContent.trim() || ''),
     colCounts: heads.slice(1).map(th => Number((th.querySelector('.mx-col-count')?.textContent || '0').trim())),
     chips: table ? table.querySelectorAll('.mx-chip').length : 0,
+    rows: table ? table.querySelectorAll('tbody tr').length : 0,
     hint: document.querySelectorAll('.matrix-hint').length
   };
 });
-check('二维表设家：7 个固定距离档、列计数与标签总数均为 142 且无未设家提示', JSON.stringify(matrixHome.labels) === JSON.stringify(['≤5 km', '5–10 km', '10–20 km', '20–50 km', '50–100 km', '100–200 km', '>200 km']) && matrixHome.colCounts.reduce((a, b) => a + b, 0) === 142 && matrixHome.chips === 142 && matrixHome.hint === 0, JSON.stringify(matrixHome));
+check('二维表设家：7 个固定距离档、列头计数去重合计 142、12 行与 993 个 chip 且无未设家提示', JSON.stringify(matrixHome.labels) === JSON.stringify(['≤5 km', '5–10 km', '10–20 km', '20–50 km', '50–100 km', '100–200 km', '>200 km']) && matrixHome.colCounts.reduce((a, b) => a + b, 0) === 142 && matrixHome.chips === 993 && matrixHome.rows === 12 && matrixHome.hint === 0, JSON.stringify(matrixHome));
 await noOverflow('桌面权益清单二维表');
 await shot('desktop-benefits-matrix.png');
 await page.evaluate(() => { RoamApp.state.home = null; RoamApp.refresh(); }); await settle();
@@ -1108,7 +1188,8 @@ const matrixUnknown = await page.evaluate(() => {
     cellText: cell201 ? cell201.innerText : '',
     aria: chip201 ? chip201.getAttribute('aria-label') || '' : '',
     title: chip201 ? chip201.getAttribute('title') || '' : '',
-    chips: table ? table.querySelectorAll('.mx-chip').length : 0
+    chips: table ? table.querySelectorAll('.mx-chip').length : 0,
+    rows: table ? table.querySelectorAll('tbody tr').length : 0
   };
   if (saved) window.ROAM_COORDS['201'] = saved;
   RoamApp.state.home = null;
@@ -1119,25 +1200,25 @@ const matrixUnknown = await page.evaluate(() => {
   result.afterChips = after ? after.querySelectorAll('.mx-chip').length : 0;
   return result;
 });
-check('二维表缺坐标归入「距离未知」列且读屏距离写距离未知，清家后恢复单列「未设家」', matrixUnknown.heads === 9 && matrixUnknown.labels.length === 8 && matrixUnknown.labels[7] === '距离未知' && matrixUnknown.counts[7] === 1 && matrixUnknown.counts.reduce((a, b) => a + b, 0) === 142 && matrixUnknown.chip201 && matrixUnknown.cellIndex === 8 && matrixUnknown.cellText.includes('陕西历史博物馆') && matrixUnknown.aria.includes('距离未知') && matrixUnknown.title.includes('距离未知') && !matrixUnknown.aria.includes('· — ·') && matrixUnknown.chips === 142 && matrixUnknown.afterHeads === 2 && matrixUnknown.afterHint.includes('设家') && matrixUnknown.afterChips === 142, JSON.stringify(matrixUnknown));
+check('二维表缺坐标归入「距离未知」列且读屏距离写距离未知，清家后恢复单列「未设家」', matrixUnknown.heads === 9 && matrixUnknown.labels.length === 8 && matrixUnknown.labels[7] === '距离未知' && matrixUnknown.counts[7] === 1 && matrixUnknown.counts.reduce((a, b) => a + b, 0) === 142 && matrixUnknown.chip201 && matrixUnknown.cellIndex === 8 && matrixUnknown.cellText.includes('陕西历史博物馆') && matrixUnknown.aria.includes('距离未知') && matrixUnknown.title.includes('距离未知') && !matrixUnknown.aria.includes('· — ·') && matrixUnknown.chips === 993 && matrixUnknown.rows === 12 && matrixUnknown.afterHeads === 2 && matrixUnknown.afterHint.includes('设家') && matrixUnknown.afterChips === 993, JSON.stringify(matrixUnknown));
 await page.selectOption('#filter-city', '西安'); await settle();
-const matrixFiltered = await page.evaluate(() => ({ table: !!document.querySelector('.ledger-matrix'), chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, summary: document.querySelector('.filter-summary').innerText, rowChips: [...document.querySelectorAll('.ledger-matrix tbody tr')].reduce((s, tr) => s + tr.querySelectorAll('.mx-chip').length, 0) }));
-check('二维表沿用筛选：西安筛出 53 个标签且保持二维表视图', matrixFiltered.table && matrixFiltered.chips === 53 && matrixFiltered.rowChips === 53 && matrixFiltered.summary.includes('筛出 53 项'), JSON.stringify(matrixFiltered));
+const matrixFiltered = await page.evaluate(() => ({ table: !!document.querySelector('.ledger-matrix'), chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, summary: document.querySelector('.filter-summary').innerText, rowChips: [...document.querySelectorAll('.ledger-matrix tbody tr')].reduce((s, tr) => s + tr.querySelectorAll('.mx-chip').length, 0), rows: document.querySelectorAll('.ledger-matrix tbody tr').length }));
+check('二维表沿用筛选：西安 53 处按适宜月份展开 442 个 chip、仍 12 行且保持二维表视图', matrixFiltered.table && matrixFiltered.chips === 442 && matrixFiltered.rowChips === 442 && matrixFiltered.rows === 12 && matrixFiltered.summary.includes('筛出 53 项'), JSON.stringify(matrixFiltered));
 await page.locator('[data-action="benefit-view"][data-view="list"]').click(); await settle();
 check('带城市筛选切回明细保留 53 行', (await page.locator('.ledger-row').count()) === 53 && (await page.locator('#filter-city').inputValue()) === '西安');
 await page.locator('[data-action="benefit-view"][data-view="matrix"]').click(); await settle();
-check('带城市筛选再切二维表保留 53 标签与西安市筛选', (await page.locator('.ledger-matrix .mx-chip').count()) === 53 && (await page.locator('#filter-city').inputValue()) === '西安');
+check('带城市筛选再切二维表保留 442 个 chip 与西安市筛选', (await page.locator('.ledger-matrix .mx-chip').count()) === 442 && (await page.locator('#filter-city').inputValue()) === '西安');
 await page.locator('.filter-bar [data-action="clear-filters"]').click(); await settle();
-check('二维表清空筛选恢复 142 标签且仍为二维表', (await page.locator('.ledger-matrix').count()) === 1 && (await page.locator('.ledger-matrix .mx-chip').count()) === 142);
+check('二维表清空筛选恢复 993 个 chip 且仍为二维表', (await page.locator('.ledger-matrix').count()) === 1 && (await page.locator('.ledger-matrix .mx-chip').count()) === 993);
 await page.fill('#benefit-search', '滑雪'); await settle();
-const matrixSearch = await page.evaluate(() => ({ chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, text: document.querySelector('#benefit-results').innerText, table: !!document.querySelector('.ledger-matrix') }));
-check('二维表搜索「滑雪」→ 2 个标签且结果正确', matrixSearch.table && matrixSearch.chips === 2 && matrixSearch.text.includes('际华冰雪') && matrixSearch.text.includes('热雪奇迹'), JSON.stringify({ chips: matrixSearch.chips }));
+const matrixSearch = await page.evaluate(() => ({ chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, ids: new Set([...document.querySelectorAll('.ledger-matrix .mx-chip')].map(c => c.getAttribute('data-id'))).size, text: document.querySelector('#benefit-results').innerText, table: !!document.querySelector('.ledger-matrix') }));
+check('二维表搜索「滑雪」→ 2 处全年项共 24 个 chip 且结果正确', matrixSearch.table && matrixSearch.chips === 24 && matrixSearch.ids === 2 && matrixSearch.text.includes('际华冰雪') && matrixSearch.text.includes('热雪奇迹'), JSON.stringify({ chips: matrixSearch.chips, ids: matrixSearch.ids }));
 await page.fill('#benefit-search', '不存在的关键词xyz'); await settle();
 const matrixEmpty = await page.evaluate(() => ({ empty: !!document.querySelector('.empty-state--ledger'), table: !!document.querySelector('.ledger-matrix'), toggle: document.querySelectorAll('.filter-bar [data-action="benefit-view"]').length, pressed: document.querySelector('[data-action="benefit-view"][data-view="matrix"]')?.getAttribute('aria-pressed') || '' }));
 check('二维表无结果显示空态且切换按钮保留', matrixEmpty.empty && !matrixEmpty.table && matrixEmpty.toggle === 2 && matrixEmpty.pressed === 'true', JSON.stringify(matrixEmpty));
 await page.locator('.empty-state--ledger [data-action="clear-filters"]').click(); await settle();
-check('二维表空态清空筛选恢复 142 标签', (await page.locator('.ledger-matrix .mx-chip').count()) === 142 && (await page.locator('#benefit-search').inputValue()) === '');
-await page.locator('.ledger-matrix .mx-chip[data-id="201"]').click();
+check('二维表空态清空筛选恢复 993 个 chip', (await page.locator('.ledger-matrix .mx-chip').count()) === 993 && (await page.locator('#benefit-search').inputValue()) === '');
+await page.locator('.ledger-matrix .mx-row.is-season .mx-chip[data-id="201"]').click();
 await page.waitForSelector('#sheet[open] #log-visit-form');
 check('二维表标签点击打开既有景点详情', (await page.locator('#sheet-title').textContent()) === '陕西历史博物馆');
 await page.keyboard.press('Escape'); await page.waitForSelector('#sheet', { state: 'hidden' });
@@ -2353,12 +2434,15 @@ const afterUse24 = await pp.evaluate(() => {
 check('用尽全年项后清单高亮与徽标从 51 降为 50，该行无本月徽标且保留推荐月份', afterUse24.highlighted === 50 && afterUse24.flags === 50 && !afterUse24.cls.includes('is-season') && afterUse24.flags24 === 0 && afterUse24.title.includes('推荐游玩：全年') && afterUse24.text.includes('次数已用完'), JSON.stringify({ h: afterUse24.highlighted, title: afterUse24.title, r: afterUse24.text.replace(/\n/g, ' | ').slice(0, 200) }));
 await pp.locator('[data-action="benefit-view"][data-view="matrix"]').click(); await pSettle(150);
 const mxExhausted = await pp.evaluate(() => {
-  const chip = document.querySelector('.ledger-matrix .mx-chip[data-id="24"]');
+  const chips24 = [...document.querySelectorAll('.ledger-matrix .mx-chip[data-id="24"]')];
+  const chip = chips24[0] || null;
   const row = chip ? chip.closest('tr') : null;
-  const chip301 = document.querySelector('.ledger-matrix .mx-chip[data-id="301"]');
-  return { chip: !!chip, chipSeason: chip ? chip.classList.contains('is-season') : true, rowLabel: row ? row.getAttribute('data-month-label') : '', rowSeason: row ? row.classList.contains('is-season') : false, flag: row ? (row.querySelector('.season-flag')?.textContent.trim() || '') : '', paidSeason: chip301 ? chip301.classList.contains('is-season') : false, paidCls: chip301 ? chip301.className : '' };
+  const currentRowSeasonChips = row ? row.querySelectorAll('.mx-chip.is-season').length : 0;
+  const chip301 = document.querySelector('.ledger-matrix .mx-row.is-season .mx-chip[data-id="301"]');
+  const other24Season = chips24.filter(c => !c.closest('tr')?.classList.contains('is-season')).some(c => c.classList.contains('is-season'));
+  return { chipCount: chips24.length, chipSeason: chip ? chip.classList.contains('is-season') : false, chipExhausted: chip ? chip.classList.contains('is-exhausted') : false, rowMonth: row ? row.getAttribute('data-month') : '', rowLabel: row ? row.getAttribute('data-month-label') : '', rowSeason: row ? row.classList.contains('is-season') : false, flag: row ? (row.querySelector('.season-flag')?.textContent.trim() || '') : '', currentRowSeasonChips: currentRowSeasonChips, other24Season: other24Season, paidSeason: chip301 ? chip301.classList.contains('is-season') : false, paidCls: chip301 ? chip301.className : '' };
 });
-check('二维表用尽年卡后该标签失去本月高亮，全年行仍因其他本月项高亮，付费参考景点照常本月高亮', mxExhausted.chip && !mxExhausted.chipSeason && mxExhausted.rowLabel === '全年' && mxExhausted.rowSeason && mxExhausted.flag === '本月' && mxExhausted.paidSeason && mxExhausted.paidCls.includes('is-paid-open'), JSON.stringify(mxExhausted));
+check('二维表用尽年卡后该 chip 在 12 行中仅当前月行带本月高亮并标已用尽，当前月行与付费参考地点照常本月高亮，非当前月行不出现季节高亮', mxExhausted.chipCount === 12 && mxExhausted.chipSeason && mxExhausted.chipExhausted && !mxExhausted.other24Season && mxExhausted.rowMonth === '12' && mxExhausted.rowLabel === '12 月' && mxExhausted.rowSeason && mxExhausted.flag === '本月' && mxExhausted.currentRowSeasonChips > 0 && mxExhausted.paidSeason && mxExhausted.paidCls.includes('is-paid-open') && mxExhausted.paidCls.includes('is-season'), JSON.stringify(mxExhausted));
 await pp.locator('[data-action="benefit-view"][data-view="list"]').click(); await pSettle(150);
 await pp.locator('.spine-nav [data-nav="map"]').click();
 await pWaitMap(8);
@@ -2692,18 +2776,32 @@ const mBenefitLayout = await mp.evaluate(() => {
   const thead = document.querySelector('.ledger-table thead');
   const cell = (label) => row ? row.querySelector('td[data-label="' + label + '"]') : null;
   const dist = cell('距离'), months = cell('适宜月份');
-  return { headHidden: !thead || getComputedStyle(thead).display === 'none', rowDisplay: row ? getComputedStyle(row).display : '', distText: dist ? dist.textContent.trim() : '', monthsText: months ? months.textContent.trim() : '', tdCount: row ? row.querySelectorAll('td[data-label]').length : 0, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+  const th = row ? row.querySelector('th.lt-id.lt-name') : null;
+  return {
+    headHidden: !thead || getComputedStyle(thead).display === 'none',
+    rowDisplay: row ? getComputedStyle(row).display : '',
+    distText: dist ? dist.textContent.trim() : '',
+    monthsText: months ? months.textContent.trim() : '',
+    tdCount: row ? row.querySelectorAll('td[data-label]').length : 0,
+    labels: row ? [...row.querySelectorAll('td[data-label]')].map(td => td.getAttribute('data-label')) : [],
+    thTokens: th ? th.className.split(/\s+/).filter(Boolean) : [],
+    thNo: th ? (th.querySelector('.lt-no')?.textContent.trim() || '') : '',
+    thName: th ? (th.querySelector('.ledger-name-btn')?.textContent.trim() || '') : '',
+    thTag: th ? (th.querySelector('.pay-tag')?.textContent.trim() || '') : '',
+    forbidden: row ? row.querySelectorAll('.lt-type, .lt-place, .lt-grade-cat, .lt-bookable, .lt-rule-note').length : -1,
+    sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth
+  };
 });
-check('移动端权益卡片：表头隐藏，12 列语义结构保留，不溢出', mBenefitLayout.headHidden && mBenefitLayout.rowDisplay === 'grid' && mBenefitLayout.tdCount === 11 && mBenefitLayout.distText === '未设家' && mBenefitLayout.monthsText.includes('4–5、9–10 月') && mBenefitLayout.sw <= mBenefitLayout.cw + 1, JSON.stringify(mBenefitLayout));
+check('移动端权益卡片：表头隐藏，合并名称首列 + 5 个字段语义保留，旧列不存在且不溢出', mBenefitLayout.headHidden && mBenefitLayout.rowDisplay === 'grid' && mBenefitLayout.tdCount === 5 && JSON.stringify(mBenefitLayout.labels) === JSON.stringify(['权益 / 价格', '进度', '适宜月份', '距离', '详情']) && mBenefitLayout.thTokens.includes('lt-id') && mBenefitLayout.thTokens.includes('lt-name') && mBenefitLayout.thNo === '1' && mBenefitLayout.thName.includes('武当山') && mBenefitLayout.thTag === '补贴票' && mBenefitLayout.forbidden === 0 && mBenefitLayout.distText === '未设家' && mBenefitLayout.monthsText.includes('4–5、9–10 月') && mBenefitLayout.sw <= mBenefitLayout.cw + 1, JSON.stringify(mBenefitLayout));
 const mCard = await mp.evaluate(() => {
   const rows = [...document.querySelectorAll('.ledger-row')];
   const first = rows[0];
   const r = first.getBoundingClientRect();
   const visible = [...first.querySelectorAll('th,td')].every(cell => cell.getBoundingClientRect().height > 0 && (cell.textContent.trim().length > 0 || !!cell.querySelector('button[aria-label]')));
   const cellOf = (sel) => { const el = first.querySelector(sel); return el ? Math.round(el.getBoundingClientRect().height) : 0; };
-  return { display: getComputedStyle(first).display, h: Math.round(r.height), sw: first.scrollWidth, cw: first.clientWidth, visible, tableSW: document.querySelector('.ledger-table').scrollWidth, wrapCW: document.querySelector('.ledger-table-wrap').clientWidth, cellHeights: ['lt-name', 'lt-price', 'lt-times', 'lt-months', 'lt-distance', 'lt-place', 'lt-grade-cat', 'lt-bookable', 'lt-rule-note'].map(c => cellOf('.' + c)) };
+  return { display: getComputedStyle(first).display, h: Math.round(r.height), sw: first.scrollWidth, cw: first.clientWidth, visible, tableSW: document.querySelector('.ledger-table').scrollWidth, wrapCW: document.querySelector('.ledger-table-wrap').clientWidth, cellHeights: ['lt-name', 'lt-price', 'lt-times', 'lt-months', 'lt-distance', 'lt-detail'].map(c => cellOf('.' + c)) };
 });
-check('移动端明细为 6 层紧凑卡片：12 个单元格都可见、不横向溢出、高度受控', mCard.display === 'grid' && mCard.visible && mCard.sw <= mCard.cw + 1 && mCard.h <= 260 && mCard.tableSW <= mCard.wrapCW + 1, JSON.stringify(mCard));
+check('移动端明细为紧凑台账卡片：6 个单元格都可见、不横向溢出、高度≤200px', mCard.display === 'grid' && mCard.visible && mCard.sw <= mCard.cw + 1 && mCard.h <= 200 && mCard.tableSW <= mCard.wrapCW + 1 && mCard.cellHeights.every(h => h > 0), JSON.stringify(mCard));
 const mLedgerCard = await mp.evaluate(() => {
   const first = document.querySelector('.ledger-row');
   const cs = getComputedStyle(first);
@@ -2711,22 +2809,37 @@ const mLedgerCard = await mp.evaluate(() => {
   const visible = cells.every(cell => cell.getBoundingClientRect().height > 0 && (cell.textContent.trim().length > 0 || !!cell.querySelector('button[aria-label]')));
   return { display: cs.display, borderLeft: parseFloat(cs.borderLeftWidth), radius: parseFloat(cs.borderTopLeftRadius), fields: cells.length, visible: visible, h: Math.round(first.getBoundingClientRect().height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
 });
-check('移动端权益卡片改为左侧细墨线台账纸条：网格、边框侧线≥1px、小圆角、12 项字段完整且高度≤260', mLedgerCard.display === 'grid' && mLedgerCard.borderLeft >= 1 && mLedgerCard.radius <= 2 && mLedgerCard.fields === 12 && mLedgerCard.visible && mLedgerCard.h <= 260 && mLedgerCard.sw <= mLedgerCard.cw + 1, JSON.stringify(mLedgerCard));
-const mSecondary = await mp.evaluate(() => { const r = document.querySelector('.ledger-row'); const q = s => r.querySelector(s)?.innerText.trim() || ''; return { place: q('.lt-place'), grade: q('.lt-grade-cat'), bookable: q('.lt-bookable'), rule: q('.lt-rule-note'), name: q('.lt-name'), type: q('.lt-type'), price: q('.lt-price'), times: q('.lt-times'), months: q('.lt-months'), dist: q('.lt-distance') }; });
-check('移动端卡片保留 12 列全部信息（无截断）', mSecondary.name.includes('武当山') && mSecondary.type.includes('补贴票') && mSecondary.price.includes('¥240') && mSecondary.price.includes('省') && mSecondary.times.includes('限') && mSecondary.months.includes('月') && mSecondary.dist.length > 0 && mSecondary.place.includes('十堰') && mSecondary.grade.includes('5A') && mSecondary.bookable.length > 0 && mSecondary.rule.includes('法定节假日不可用'), JSON.stringify(mSecondary));
+check('移动端权益卡片为左侧细墨线台账纸条：网格、边框侧线≥1px、小圆角、6 个单元格完整且高度≤200', mLedgerCard.display === 'grid' && mLedgerCard.borderLeft >= 1 && mLedgerCard.radius <= 2 && mLedgerCard.fields === 6 && mLedgerCard.visible && mLedgerCard.h <= 200 && mLedgerCard.sw <= mLedgerCard.cw + 1, JSON.stringify(mLedgerCard));
+const mFields = await mp.evaluate(() => {
+  const r = document.querySelector('.ledger-row');
+  const q = s => r.querySelector(s);
+  const th = q('th.lt-id.lt-name');
+  return {
+    no: th?.querySelector('.lt-no')?.textContent.trim() || '',
+    name: th?.querySelector('.ledger-name-btn')?.innerText.trim() || '',
+    type: th?.querySelector('.pay-tag')?.innerText.trim() || '',
+    price: q('.lt-price')?.innerText.trim() || '',
+    times: q('.lt-times')?.innerText.trim() || '',
+    months: q('.lt-months')?.innerText.trim() || '',
+    dist: q('.lt-distance')?.innerText.trim() || '',
+    detailBtn: !!q('.lt-detail .ledger-detail-btn[aria-label]'),
+    forbidden: r.querySelectorAll('.lt-type, .lt-place, .lt-grade-cat, .lt-bookable, .lt-rule-note').length
+  };
+});
+check('移动端卡片保留 5 项信息 + 箭头：编号/名称/补贴票/权益价格/进度/适宜月份/距离，无旧列内容', mFields.no === '1' && mFields.name.includes('武当山') && mFields.type.includes('补贴票') && mFields.price.includes('¥240') && mFields.price.includes('省') && mFields.times.includes('限') && mFields.months.includes('月') && mFields.dist === '未设家' && mFields.detailBtn && mFields.forbidden === 0, JSON.stringify(mFields));
 await mNoOverflow('移动端权益清单');
 await mShot('mobile-benefits.png');
 
 // 移动端二维表
 await mp.locator('[data-action="benefit-view"][data-view="matrix"]').click(); await mp.waitForTimeout(200);
-const mMxUnset = await mp.evaluate(() => ({ heads: [...document.querySelectorAll('.ledger-matrix thead th')].map(th => th.innerText.replace(/\s+/g, ' ').trim()), chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
-check('移动端二维表未设家单列且页面不横向溢出', mMxUnset.heads.length === 2 && mMxUnset.heads[1].includes('未设家') && mMxUnset.chips === 142 && mMxUnset.sw <= mMxUnset.cw + 1, JSON.stringify(mMxUnset));
+const mMxUnset = await mp.evaluate(() => ({ heads: [...document.querySelectorAll('.ledger-matrix thead th')].map(th => th.innerText.replace(/\s+/g, ' ').trim()), rows: document.querySelectorAll('.ledger-matrix tbody tr').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+check('移动端二维表未设家单列、12 个月份行 993 个 chip 且页面不横向溢出', mMxUnset.heads.length === 2 && mMxUnset.heads[1].includes('未设家') && mMxUnset.rows === 12 && mMxUnset.chips === 993 && mMxUnset.sw <= mMxUnset.cw + 1, JSON.stringify(mMxUnset));
 await mp.evaluate(() => { RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh(); }); await mp.waitForTimeout(200);
 const mMxHome = await mp.evaluate(() => {
   const wrap = document.querySelector('.ledger-matrix-wrap'); const seasonTh = document.querySelector('.ledger-matrix tbody th'); const corner = document.querySelector('.ledger-matrix thead .mx-corner'); const r = wrap.getBoundingClientRect();
-  return { labels: [...document.querySelectorAll('.ledger-matrix thead th')].slice(1).map(th => th.querySelector('.mx-col-label')?.textContent.trim() || ''), heads: document.querySelectorAll('.ledger-matrix thead th').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapSW: wrap.scrollWidth, wrapCW: wrap.clientWidth, wrapLeft: Math.round(r.left), wrapRight: Math.round(r.right), vw: window.innerWidth, sticky: getComputedStyle(seasonTh).position, seasonLeft: getComputedStyle(seasonTh).left, seasonBg: getComputedStyle(seasonTh).backgroundColor, cornerSticky: corner ? getComputedStyle(corner).position : '', cornerLeft: corner ? getComputedStyle(corner).left : '', overflowX: getComputedStyle(wrap).overflowX };
+  return { labels: [...document.querySelectorAll('.ledger-matrix thead th')].slice(1).map(th => th.querySelector('.mx-col-label')?.textContent.trim() || ''), heads: document.querySelectorAll('.ledger-matrix thead th').length, rows: document.querySelectorAll('.ledger-matrix tbody tr').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapSW: wrap.scrollWidth, wrapCW: wrap.clientWidth, wrapLeft: Math.round(r.left), wrapRight: Math.round(r.right), vw: window.innerWidth, sticky: getComputedStyle(seasonTh).position, seasonLeft: getComputedStyle(seasonTh).left, seasonBg: getComputedStyle(seasonTh).backgroundColor, cornerSticky: corner ? getComputedStyle(corner).position : '', cornerLeft: corner ? getComputedStyle(corner).left : '', overflowX: getComputedStyle(wrap).overflowX };
 });
-check('移动端设家后二维表 7 档内部横向滚动、首列与表头角落固定、页面不溢出', mMxHome.heads === 8 && mMxHome.labels[0] === '≤5 km' && mMxHome.labels[6] === '>200 km' && mMxHome.chips === 142 && mMxHome.sw <= mMxHome.cw + 1 && mMxHome.wrapSW > mMxHome.wrapCW && mMxHome.wrapLeft >= 0 && mMxHome.wrapRight <= mMxHome.vw && mMxHome.sticky === 'sticky' && mMxHome.seasonLeft === '0px' && mMxHome.seasonBg !== 'rgba(0, 0, 0, 0)' && mMxHome.cornerSticky === 'sticky' && mMxHome.cornerLeft === '0px' && (mMxHome.overflowX === 'auto' || mMxHome.overflowX === 'scroll'), JSON.stringify(mMxHome));
+check('移动端设家后二维表 12 行 7 档内部横向滚动、首列与表头角落固定、页面不溢出', mMxHome.heads === 8 && mMxHome.rows === 12 && mMxHome.labels[0] === '≤5 km' && mMxHome.labels[6] === '>200 km' && mMxHome.chips === 993 && mMxHome.sw <= mMxHome.cw + 1 && mMxHome.wrapSW > mMxHome.wrapCW && mMxHome.wrapLeft >= 0 && mMxHome.wrapRight <= mMxHome.vw && mMxHome.sticky === 'sticky' && mMxHome.seasonLeft === '0px' && mMxHome.seasonBg !== 'rgba(0, 0, 0, 0)' && mMxHome.cornerSticky === 'sticky' && mMxHome.cornerLeft === '0px' && (mMxHome.overflowX === 'auto' || mMxHome.overflowX === 'scroll'), JSON.stringify(mMxHome));
 await hideToasts(mp);
 await mp.evaluate(() => { document.querySelectorAll('.tabbar').forEach(t => { t.style.visibility = 'hidden'; }); window.scrollTo(0, 0); });
 await mp.waitForTimeout(100);
@@ -2865,14 +2978,16 @@ xp.on('pageerror', e => xErrors.push(`[pageerror] ${e.message}`));
 await xp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
 await xp.waitForSelector('.ledger-row');
 const xLedger = await xp.evaluate(() => {
-  const doc = document.documentElement; const row = document.querySelector('.ledger-row'); const rule = row ? row.querySelector('td[data-label="规则/提示"]') : null; const months = row ? row.querySelector('td[data-label="适宜月份"]') : null; const dist = row ? row.querySelector('td[data-label="距离"]') : null; const thead = document.querySelector('.ledger-table thead');
+  const doc = document.documentElement; const row = document.querySelector('.ledger-row');
+  const th = row ? row.querySelector('th.lt-id.lt-name') : null;
+  const months = row ? row.querySelector('td[data-label="适宜月份"]') : null; const dist = row ? row.querySelector('td[data-label="距离"]') : null; const thead = document.querySelector('.ledger-table thead');
   const paid = document.querySelector('.ledger-row[data-id="301"]');
   const paidCells = paid ? [...paid.querySelectorAll('th,td')].map(c => { const r = c.getBoundingClientRect(); return { tag: c.className || c.tagName, w: Math.round(r.width), h: Math.round(r.height), sw: c.scrollWidth, cw: c.clientWidth, text: c.textContent.trim() }; }) : [];
   const rowCS = row ? getComputedStyle(row) : null;
-  return { sw: doc.scrollWidth, cw: doc.clientWidth, rowSW: row ? row.scrollWidth : 0, rowCW: row ? row.clientWidth : 0, rowDisplay: row ? rowCS.display : '', rowBorderLeft: rowCS ? parseFloat(rowCS.borderLeftWidth) : 0, rowRadius: rowCS ? parseFloat(rowCS.borderTopLeftRadius) : 99, ruleText: rule ? rule.textContent.trim() : '', ruleSW: rule ? rule.scrollWidth : 0, ruleCW: rule ? rule.clientWidth : 0, monthsText: months ? months.textContent.trim() : '', distText: dist ? dist.textContent.trim() : '', headHidden: !thead || getComputedStyle(thead).display === 'none', tdCount: row ? row.querySelectorAll('td[data-label]').length : 0, paidSW: paid ? paid.scrollWidth : 0, paidCW: paid ? paid.clientWidth : 0, paidH: paid ? Math.round(paid.getBoundingClientRect().height) : 0, paidCells };
+  return { sw: doc.scrollWidth, cw: doc.clientWidth, rowSW: row ? row.scrollWidth : 0, rowCW: row ? row.clientWidth : 0, rowDisplay: row ? rowCS.display : '', rowBorderLeft: rowCS ? parseFloat(rowCS.borderLeftWidth) : 0, rowRadius: rowCS ? parseFloat(rowCS.borderTopLeftRadius) : 99, rowH: row ? Math.round(row.getBoundingClientRect().height) : 0, thNo: th ? (th.querySelector('.lt-no')?.textContent.trim() || '') : '', thName: th ? (th.querySelector('.ledger-name-btn')?.textContent.trim() || '') : '', thTag: th ? (th.querySelector('.pay-tag')?.textContent.trim() || '') : '', monthsText: months ? months.textContent.trim() : '', monthsSW: months ? months.scrollWidth : 0, monthsCW: months ? months.clientWidth : 0, distText: dist ? dist.textContent.trim() : '', headHidden: !thead || getComputedStyle(thead).display === 'none', tdCount: row ? row.querySelectorAll('td[data-label]').length : 0, fieldCount: row ? row.querySelectorAll('th,td').length : 0, labels: row ? [...row.querySelectorAll('td[data-label]')].map(td => td.getAttribute('data-label')) : [], forbidden: row ? row.querySelectorAll('.lt-type, .lt-place, .lt-grade-cat, .lt-bookable, .lt-rule-note').length : -1, paidSW: paid ? paid.scrollWidth : 0, paidCW: paid ? paid.clientWidth : 0, paidH: paid ? Math.round(paid.getBoundingClientRect().height) : 0, paidCells };
 });
-check('320px 权益清单紧凑卡片无横向溢出且规则/提示、适宜月份完整显示，表头隐藏', xLedger.sw <= xLedger.cw + 1 && xLedger.rowSW <= xLedger.rowCW + 1 && xLedger.rowDisplay === 'grid' && xLedger.rowBorderLeft >= 1 && xLedger.rowRadius <= 2 && xLedger.ruleSW <= xLedger.ruleCW + 1 && xLedger.ruleText === '法定节假日不可用' && xLedger.monthsText.includes('4–5、9–10 月') && xLedger.distText === '未设家' && xLedger.headHidden && xLedger.tdCount === 11, JSON.stringify(xLedger));
-check('320px 付费参考景点长标签卡片完整可见且不溢出', xLedger.paidSW <= xLedger.paidCW + 1 && xLedger.paidCells.length === 12 && xLedger.paidCells.every(c => c.h > 0 && c.sw <= c.cw + 1) && xLedger.paidCells.some(c => c.text.includes('付费景点（参考）')) && xLedger.paidH <= 280, JSON.stringify({ paidSW: xLedger.paidSW, paidCW: xLedger.paidCW, paidH: xLedger.paidH, cells: xLedger.paidCells.map(c => ({ t: c.tag, h: c.h, sw: c.sw, cw: c.cw })) }));
+check('320px 权益清单紧凑卡片无横向溢出，合并名称首列 + 5 个字段完整显示，高度≤200px，表头隐藏', xLedger.sw <= xLedger.cw + 1 && xLedger.rowSW <= xLedger.rowCW + 1 && xLedger.rowDisplay === 'grid' && xLedger.rowBorderLeft >= 1 && xLedger.rowRadius <= 2 && xLedger.rowH <= 200 && xLedger.thNo === '1' && xLedger.thName.includes('武当山') && xLedger.thTag === '补贴票' && xLedger.monthsSW <= xLedger.monthsCW + 1 && xLedger.monthsText.includes('4–5、9–10 月') && xLedger.distText === '未设家' && xLedger.headHidden && xLedger.tdCount === 5 && xLedger.fieldCount === 6 && JSON.stringify(xLedger.labels) === JSON.stringify(['权益 / 价格', '进度', '适宜月份', '距离', '详情']) && xLedger.forbidden === 0, JSON.stringify(xLedger));
+check('320px 付费参考地点长标签卡片完整可见且不溢出，高度≤200px', xLedger.paidSW <= xLedger.paidCW + 1 && xLedger.paidCells.length === 6 && xLedger.paidCells.every(c => c.h > 0 && c.sw <= c.cw + 1) && xLedger.paidCells.some(c => c.text.includes('付费参考地点')) && xLedger.paidH <= 200, JSON.stringify({ paidSW: xLedger.paidSW, paidCW: xLedger.paidCW, paidH: xLedger.paidH, cells: xLedger.paidCells.map(c => ({ t: c.tag, h: c.h, sw: c.sw, cw: c.cw })) }));
 const xBenefitFilterClosed = await xp.evaluate(() => { const btn = document.querySelector('#benefit-filter-toggle'); const panel = document.querySelector('#benefit-filter-panel'); const r = btn ? btn.getBoundingClientRect() : null; return { visible: !!btn && getComputedStyle(btn).display !== 'none' && r.width > 0 && r.height >= 44, expanded: btn?.getAttribute('aria-expanded'), text: btn?.innerText.trim() || '', panelH: panel ? Math.round(panel.getBoundingClientRect().height) : -1 }; });
 check('320px 权益筛选按钮可见且默认收起', xBenefitFilterClosed.visible && xBenefitFilterClosed.expanded === 'false' && xBenefitFilterClosed.text === '筛选' && xBenefitFilterClosed.panelH === 0, JSON.stringify(xBenefitFilterClosed));
 await xp.locator('#benefit-filter-toggle').click(); await xp.waitForTimeout(140);
@@ -2887,11 +3002,11 @@ const xSearch = await xp.evaluate(() => {
 });
 check('320px 权益搜索框：放大镜与 / 提示不压文字', xSearch.pl >= 44 && xSearch.pr >= 56 && xSearch.svgRight <= xSearch.textLeft - 8 && xSearch.kbdLeft >= xSearch.textRight + 8, JSON.stringify(xSearch));
 await xp.locator('[data-action="benefit-view"][data-view="matrix"]').click(); await xp.waitForTimeout(150);
-const xMx = await xp.evaluate(() => { const wrap = document.querySelector('.ledger-matrix-wrap'); const th = document.querySelector('.ledger-matrix tbody th'); const r = wrap ? wrap.getBoundingClientRect() : null; return { table: !!document.querySelector('.ledger-matrix'), heads: document.querySelectorAll('.ledger-matrix thead th').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapRight: r ? Math.round(r.right) : 0, sticky: th ? getComputedStyle(th).position : '' }; });
-check('320px 二维表未设家单列、无页面横向溢出且季节列固定', xMx.table && xMx.heads === 2 && xMx.chips === 142 && xMx.sw <= xMx.cw + 1 && xMx.wrapRight <= 320 && xMx.sticky === 'sticky', JSON.stringify(xMx));
+const xMx = await xp.evaluate(() => { const wrap = document.querySelector('.ledger-matrix-wrap'); const th = document.querySelector('.ledger-matrix tbody th'); const r = wrap ? wrap.getBoundingClientRect() : null; return { table: !!document.querySelector('.ledger-matrix'), heads: document.querySelectorAll('.ledger-matrix thead th').length, rows: document.querySelectorAll('.ledger-matrix tbody tr').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapRight: r ? Math.round(r.right) : 0, sticky: th ? getComputedStyle(th).position : '' }; });
+check('320px 二维表未设家单列、12 个月份行 993 个 chip、无页面横向溢出且月份列固定', xMx.table && xMx.heads === 2 && xMx.rows === 12 && xMx.chips === 993 && xMx.sw <= xMx.cw + 1 && xMx.wrapRight <= 320 && xMx.sticky === 'sticky', JSON.stringify(xMx));
 await xp.evaluate(() => { RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh(); }); await xp.waitForTimeout(150);
-const xMxHome = await xp.evaluate(() => { const wrap = document.querySelector('.ledger-matrix-wrap'); return { heads: document.querySelectorAll('.ledger-matrix thead th').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapSW: wrap.scrollWidth, wrapCW: wrap.clientWidth, wrapRight: Math.round(wrap.getBoundingClientRect().right) }; });
-check('320px 设家后二维表在自身容器内横向滚动且不撑破页面', xMxHome.heads === 8 && xMxHome.chips === 142 && xMxHome.sw <= xMxHome.cw + 1 && xMxHome.wrapSW > xMxHome.wrapCW && xMxHome.wrapRight <= 320, JSON.stringify(xMxHome));
+const xMxHome = await xp.evaluate(() => { const wrap = document.querySelector('.ledger-matrix-wrap'); return { heads: document.querySelectorAll('.ledger-matrix thead th').length, rows: document.querySelectorAll('.ledger-matrix tbody tr').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapSW: wrap.scrollWidth, wrapCW: wrap.clientWidth, wrapRight: Math.round(wrap.getBoundingClientRect().right) }; });
+check('320px 设家后二维表 12 行在自身容器内横向滚动且不撑破页面', xMxHome.heads === 8 && xMxHome.rows === 12 && xMxHome.chips === 993 && xMxHome.sw <= xMxHome.cw + 1 && xMxHome.wrapSW > xMxHome.wrapCW && xMxHome.wrapRight <= 320, JSON.stringify(xMxHome));
 await xp.evaluate(() => { RoamApp.state.home = null; RoamApp.refresh(); }); await xp.waitForTimeout(150);
 await xp.locator('[data-action="benefit-view"][data-view="list"]').click(); await xp.waitForTimeout(150);
 check('320px 切回明细视图恢复 142 张卡片', (await xp.locator('.ledger-row').count()) === 142 && (await xp.locator('.ledger-matrix').count()) === 0);
@@ -3197,7 +3312,7 @@ sp.on('pageerror', e => sErrors.push(`[pageerror] ${e.message}`));
 await sp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
 await sp.waitForSelector('.ledger-row');
 const subsidyRow = await sp.locator('.ledger-row', { hasText: '武当山风景区（新）' }).innerText();
-check('补贴票清单行展示「补贴票」「限 1 次」与使用规则', subsidyRow.includes('补贴票') && subsidyRow.includes('限 1 次') && subsidyRow.includes('法定节假日不可用'), subsidyRow.replace(/\n/g, ' | '));
+check('补贴票清单行展示「补贴票」「限 1 次」，使用规则收进详情不再占列', subsidyRow.includes('补贴票') && subsidyRow.includes('限 1 次') && !subsidyRow.includes('法定节假日不可用'), subsidyRow.replace(/\n/g, ' | '));
 await sp.locator('.ledger-row', { hasText: '武当山风景区（新）' }).click();
 await sp.waitForSelector('#sheet[open] #log-visit-form');
 await sp.locator('.detail-note summary').click(); await sp.waitForTimeout(120);
@@ -3238,28 +3353,28 @@ const freeSpotsRowInfo = await fsp.evaluate(() => {
   const rows = [...document.querySelectorAll('.ledger-row')];
   const freeRows = rows.slice(100, 124);
   const paidRows = rows.slice(124, 142);
-  const typeOf = (r) => r.querySelector('td[data-label="权益类型"]')?.textContent.trim() || '';
-  const noteOf = (r) => r.querySelector('td[data-label="规则/提示"]')?.textContent.trim() || '';
+  const typeOf = (r) => r.querySelector('th.lt-id.lt-name .pay-tag')?.textContent.trim() || '';
   return {
     ids: freeRows.map(r => r.getAttribute('data-id')),
-    allOpen: freeRows.every(r => typeOf(r) === '免费开放景点' && noteOf(r).length >= 6 && noteOf(r) !== '—'),
+    allOpen: freeRows.every(r => typeOf(r) === '免费开放地点' && r.querySelectorAll('.quota-dots').length === 0 && r.querySelectorAll('.lt-type, .lt-place, .lt-grade-cat, .lt-bookable, .lt-rule-note').length === 0),
     noDots: freeRows.every(r => r.querySelectorAll('.quota-dots').length === 0),
     paidIds: paidRows.map(r => r.getAttribute('data-id')),
-    paidAll: paidRows.every(r => typeOf(r) === '付费景点（参考）' && noteOf(r).includes('官方公告') && r.querySelectorAll('.quota-dots').length === 0),
+    paidAll: paidRows.every(r => typeOf(r) === '付费参考地点' && r.querySelectorAll('.quota-dots').length === 0 && r.querySelectorAll('.lt-type, .lt-place, .lt-grade-cat, .lt-bookable, .lt-rule-note').length === 0),
     firstFreeText: freeRows[0] ? freeRows[0].innerText.replace(/\n/g, ' | ') : '',
     summary: document.querySelector('.filter-bar')?.innerText || '',
-    lead: document.querySelector('.page-lead')?.innerText || ''
+    lead: document.querySelector('.page-lead')?.innerText || '',
+    scope: document.querySelector('.scope-strip')?.innerText || ''
   };
 });
-check('免费景点行：标注「免费开放景点」并拆列开放提示、无次数圆点，摘要与页头含 24 免费 + 18 付费', JSON.stringify(freeSpotsRowInfo.ids) === JSON.stringify(['201','202','203','204','205','206','207','208','209','210','211','212','213','214','215','216','217','218','219','220','221','222','223','224']) && JSON.stringify(freeSpotsRowInfo.paidIds) === JSON.stringify(['301','302','303','304','305','306','307','308','309','310','311','312','313','314','315','316','317','318']) && freeSpotsRowInfo.allOpen && freeSpotsRowInfo.paidAll && freeSpotsRowInfo.noDots && freeSpotsRowInfo.summary.includes('免费景点') && freeSpotsRowInfo.summary.includes('付费景点') && freeSpotsRowInfo.lead.includes('24') && freeSpotsRowInfo.lead.includes('免费开放') && freeSpotsRowInfo.lead.includes('付费'), JSON.stringify(freeSpotsRowInfo));
+check('免费/付费参考行：类型标签为「免费开放地点」「付费参考地点」、无次数圆点与旧列，摘要/页头/口径含 24 免费 + 18 付费新称谓', JSON.stringify(freeSpotsRowInfo.ids) === JSON.stringify(['201','202','203','204','205','206','207','208','209','210','211','212','213','214','215','216','217','218','219','220','221','222','223','224']) && JSON.stringify(freeSpotsRowInfo.paidIds) === JSON.stringify(['301','302','303','304','305','306','307','308','309','310','311','312','313','314','315','316','317','318']) && freeSpotsRowInfo.allOpen && freeSpotsRowInfo.paidAll && freeSpotsRowInfo.noDots && freeSpotsRowInfo.summary.includes('免费地点 24') && freeSpotsRowInfo.summary.includes('付费地点 18') && !freeSpotsRowInfo.summary.includes('景点') && freeSpotsRowInfo.lead.includes('24') && freeSpotsRowInfo.lead.includes('免费开放地点') && freeSpotsRowInfo.lead.includes('付费参考地点') && freeSpotsRowInfo.scope.includes('免费开放地点') && freeSpotsRowInfo.scope.includes('付费参考地点') && !freeSpotsRowInfo.scope.includes('景点'), JSON.stringify(freeSpotsRowInfo));
 const benefitOptions = await fsp.evaluate(() => [...document.getElementById('filter-benefit').options].map(o => o.value + ':' + o.textContent));
-check('权益类型筛选含「免费开放景点」与「付费景点（参考）」选项', JSON.stringify(benefitOptions) === JSON.stringify(['all:全部权益', 'free:免费权益', 'discount:补贴票（卡内补差）', 'freeOpen:免费开放景点', 'paid:付费景点（参考）']), JSON.stringify(benefitOptions));
+check('权益类型筛选含「免费开放地点」与「付费参考地点」选项', JSON.stringify(benefitOptions) === JSON.stringify(['all:全部权益', 'free:免费权益', 'discount:补贴票（卡内补差）', 'freeOpen:免费开放地点', 'paid:付费参考地点']), JSON.stringify(benefitOptions));
 await fsp.selectOption('#filter-benefit', 'freeOpen'); await fspotSettle();
-const freeOnly = await fsp.evaluate(() => [...document.querySelectorAll('.ledger-row')].map(r => r.getAttribute('data-id')));
-check('筛选「免费开放景点」只返回 24 处免费开放地点', freeOnly.length === 24 && freeOnly.join(',') === '201,202,203,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224', JSON.stringify(freeOnly));
+const freeOnlyState = await fsp.evaluate(() => ({ ids: [...document.querySelectorAll('.ledger-row')].map(r => r.getAttribute('data-id')), chips: [...document.querySelectorAll('#benefit-filter-chips button')].map(b => b.innerText.trim()) }));
+check('筛选「免费开放地点」只返回 24 处免费开放地点，已选条件标签同步新称谓', freeOnlyState.ids.length === 24 && freeOnlyState.ids.join(',') === '201,202,203,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224' && freeOnlyState.chips.length === 1 && freeOnlyState.chips[0].includes('免费开放地点') && !freeOnlyState.chips[0].includes('景点'), JSON.stringify(freeOnlyState));
 await fsp.selectOption('#filter-benefit', 'paid'); await fspotSettle();
-const paidOnly = await fsp.evaluate(() => [...document.querySelectorAll('.ledger-row')].map(r => r.getAttribute('data-id')));
-check('筛选「付费景点（参考）」只返回 18 处付费参考地点', paidOnly.length === 18 && paidOnly.join(',') === '301,302,303,304,305,306,307,308,309,310,311,312,313,314,315,316,317,318', JSON.stringify(paidOnly));
+const paidOnlyState = await fsp.evaluate(() => ({ ids: [...document.querySelectorAll('.ledger-row')].map(r => r.getAttribute('data-id')), chips: [...document.querySelectorAll('#benefit-filter-chips button')].map(b => b.innerText.trim()) }));
+check('筛选「付费参考地点」只返回 18 处付费参考地点，已选条件标签同步新称谓', paidOnlyState.ids.length === 18 && paidOnlyState.ids.join(',') === '301,302,303,304,305,306,307,308,309,310,311,312,313,314,315,316,317,318' && paidOnlyState.chips.length === 1 && paidOnlyState.chips[0].includes('付费参考地点') && !paidOnlyState.chips[0].includes('景点'), JSON.stringify(paidOnlyState));
 await fsp.selectOption('#filter-benefit', 'free'); await fspotSettle();
 const passFreeCount = await fspotRows();
 const passFreeHasOpen = (await fsp.locator('#benefit-results').innerText()).includes('免费开放');

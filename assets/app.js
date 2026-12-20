@@ -88,7 +88,7 @@
       var text = value;
       if (field.key === 'grade') text = value + ' 景区';
       else if (field.key === 'benefit') {
-        text = value === 'free' ? '免费权益' : (value === 'discount' ? '补贴票（卡内补差）' : (value === 'freeOpen' ? '免费开放景点' : (value === 'paid' ? '付费景点（参考）' : value)));
+        text = value === 'free' ? '免费权益' : (value === 'discount' ? '补贴票（卡内补差）' : (value === 'freeOpen' ? '免费开放地点' : (value === 'paid' ? '付费参考地点' : value)));
       } else if (field.key === 'status') {
         text = value === 'unused' ? '未使用' : (value === 'available' ? '仍可用' : (value === 'exhausted' ? '次数已用完' : (value === 'visited' ? '已打卡' : value)));
       } else if (field.key === 'bookable') {
@@ -123,8 +123,8 @@
     return filterOptionHTML('all', '全部权益', current) +
       filterOptionHTML('free', '免费权益', current) +
       filterOptionHTML('discount', '补贴票（卡内补差）', current) +
-      filterOptionHTML('freeOpen', '免费开放景点', current) +
-      filterOptionHTML('paid', '付费景点（参考）', current);
+      filterOptionHTML('freeOpen', '免费开放地点', current) +
+      filterOptionHTML('paid', '付费参考地点', current);
   }
 
   function isFreeOpen(a) {
@@ -935,7 +935,7 @@
     return '已用 ' + u.used + ' / ' + u.limit + ' 次';
   }
 
-  function benefitMatrixChipHTML(a) {
+  function benefitMatrixChipHTML(a, inCurrentRow) {
     var u = Core.usageOf(a, state.visits);
     var type = spotTypeOf(a);
     var freeOpen = type === 'freeOpen';
@@ -948,9 +948,9 @@
     var exhausted = !referenceOpen && u.exhausted;
     var statusText = matrixUsageText(a, u, referenceOpen);
     var distLabel = dist.kind === 'ok' ? '距家 ' + dist.text : (dist.kind === 'none' ? '距离未知' : dist.text);
-    var nature = freeOpen ? ' · 免费开放景点' : (paidOpen ? ' · 付费景点（参考）' : (discount ? ' · 补贴票' : ''));
+    var nature = freeOpen ? ' · 免费开放地点' : (paidOpen ? ' · 付费参考地点' : (discount ? ' · 补贴票' : ''));
     var aria = a.name + nature + ' · 推荐游玩：' + month.text + ' · ' + distLabel + ' · ' + statusText;
-    var cls = 'mx-chip' + (month.highlight ? ' is-season' : '') + (freeOpen ? ' is-free-open' : '') + (paidOpen ? ' is-paid-open' : '') + (visited ? ' is-visited' : '') + (exhausted ? ' is-exhausted' : '');
+    var cls = 'mx-chip' + (inCurrentRow === true ? ' is-season' : '') + (freeOpen ? ' is-free-open' : '') + (paidOpen ? ' is-paid-open' : '') + (visited ? ' is-visited' : '') + (exhausted ? ' is-exhausted' : '');
     var mark = '';
     if (visited || exhausted) mark = '<span class="mx-chip-mark" aria-hidden="true">' + (exhausted ? '×' : '✓') + '</span>';
     var tag = '';
@@ -968,40 +968,28 @@
 
   function benefitMatrixMonthRows(items) {
     var currentMonth = Core.monthOfISO(Core.todayISO());
-    var map = {};
-    var groups = [];
+    var order = [];
+    if (currentMonth !== null) order.push(currentMonth);
+    for (var m = 1; m <= 12; m += 1) {
+      if (m !== currentMonth) order.push(m);
+    }
+    var buckets = {};
+    for (var b = 1; b <= 12; b += 1) buckets[b] = [];
     items.forEach(function (a) {
       var months = monthInfoFor(a).months;
-      var key = months.join(',');
-      if (!map[key]) {
-        map[key] = {
-          key: key,
-          months: months,
-          label: Core.monthsLabel(months),
-          hasCurrent: currentMonth !== null && months.indexOf(currentMonth) !== -1,
-          fullYear: months.length === 12,
-          items: []
-        };
-        groups.push(map[key]);
-      }
-      map[key].items.push(a);
+      months.forEach(function (month) {
+        if (buckets[month]) buckets[month].push(a);
+      });
     });
-    function rank(g) {
-      if (g.hasCurrent && !g.fullYear) return 0;
-      if (g.fullYear) return 1;
-      return 2;
-    }
-    groups.sort(function (a, b) {
-      var ra = rank(a);
-      var rb = rank(b);
-      if (ra !== rb) return ra - rb;
-      if (a.months.length !== b.months.length) return a.months.length - b.months.length;
-      for (var i = 0; i < a.months.length; i += 1) {
-        if (a.months[i] !== b.months[i]) return a.months[i] - b.months[i];
-      }
-      return 0;
+    return order.map(function (month) {
+      return {
+        month: month,
+        key: String(month),
+        label: month + ' 月',
+        isCurrent: currentMonth !== null && month === currentMonth,
+        items: buckets[month]
+      };
     });
-    return groups;
   }
 
   function benefitMatrixHTML(items) {
@@ -1011,16 +999,19 @@
     var colCounts = cols.map(function () { return 0; });
     var colIndex = {};
     cols.forEach(function (c, i) { colIndex[c.key] = i; });
+    var bucketIndexById = {};
+    items.forEach(function (a) {
+      var bucket = benefitMatrixBucket(a);
+      var idx = Object.prototype.hasOwnProperty.call(colIndex, bucket) ? colIndex[bucket] : -1;
+      bucketIndexById[a.id] = idx;
+      if (idx >= 0) colCounts[idx] += 1;
+    });
     var cells = {};
     groups.forEach(function (g) {
       cells[g.key] = cols.map(function () { return []; });
       g.items.forEach(function (a) {
-        var bucket = benefitMatrixBucket(a);
-        var idx = Object.prototype.hasOwnProperty.call(colIndex, bucket) ? colIndex[bucket] : -1;
-        if (idx >= 0) {
-          cells[g.key][idx].push(a);
-          colCounts[idx] += 1;
-        }
+        var idx = bucketIndexById[a.id];
+        if (idx >= 0) cells[g.key][idx].push(a);
       });
     });
 
@@ -1030,7 +1021,7 @@
     html +=
       '<div class="ledger-matrix-wrap">' +
         '<table class="ledger-matrix">' +
-          '<caption class="visually-hidden">筛选结果按适宜月份与距离分布</caption>' +
+          '<caption class="visually-hidden">筛选结果按 12 个月份与距离分布，当前月置顶</caption>' +
           '<thead><tr>' +
             '<th scope="col" class="mx-corner">月份 / 距离</th>' +
             cols.map(function (c, i) {
@@ -1040,20 +1031,19 @@
           '<tbody>';
 
     groups.forEach(function (g) {
-      var anyMonth = g.items.some(function (a) { return monthInfoFor(a).highlight; });
       html +=
-        '<tr class="mx-row' + (anyMonth ? ' is-season' : '') + '" data-months="' + esc(g.key) + '" data-month-label="' + esc(g.label) + '">' +
+        '<tr class="mx-row' + (g.isCurrent ? ' is-season' : '') + '" data-month="' + g.month + '" data-month-label="' + esc(g.label) + '">' +
           '<th scope="row" class="mx-season">' +
             '<span class="mx-season-name">' + esc(g.label) + '</span>' +
             '<span class="mx-row-meta"><span class="mx-row-count">' + g.items.length + '</span>' +
-              (anyMonth ? '<span class="season-flag">本月</span>' : '') +
+              (g.isCurrent ? '<span class="season-flag">本月</span>' : '') +
             '</span>' +
           '</th>';
       cells[g.key].forEach(function (list) {
         if (!list.length) {
           html += '<td class="mx-cell is-empty"><span aria-hidden="true">—</span></td>';
         } else {
-          html += '<td class="mx-cell"><div class="mx-chips">' + list.map(benefitMatrixChipHTML).join('') + '</div></td>';
+          html += '<td class="mx-cell"><div class="mx-chips">' + list.map(function (a) { return benefitMatrixChipHTML(a, g.isCurrent); }).join('') + '</div></td>';
         }
       });
       html += '</tr>';
@@ -1063,7 +1053,7 @@
     return html;
   }
 
-  var LEDGER_COLUMNS = ['编号', '名称', '权益类型', '价格', '次数/进度', '适宜月份', '距离', '城市·区县', '等级·类别', '预约', '规则/提示', '详情'];
+  var LEDGER_COLUMNS = ['名称', '权益 / 价格', '进度', '适宜月份', '距离', '详情'];
 
   function ledgerKindOf(a) {
     var type = spotTypeOf(a);
@@ -1082,8 +1072,8 @@
 
   function ledgerTypeTag(a) {
     var type = spotTypeOf(a);
-    if (type === 'freeOpen') return '<span class="pay-tag pay-tag--open">免费开放景点</span>';
-    if (type === 'paid') return '<span class="pay-tag pay-tag--paid">付费景点（参考）</span>';
+    if (type === 'freeOpen') return '<span class="pay-tag pay-tag--open">免费开放地点</span>';
+    if (type === 'paid') return '<span class="pay-tag pay-tag--paid">付费参考地点</span>';
     if (type === 'discount') return '<span class="pay-tag pay-tag--discount">补贴票</span>';
     return '<span class="pay-tag pay-tag--free">免费权益</span>';
   }
@@ -1129,9 +1119,6 @@
       var flowText = '¥' + money(a.gatePrice) + ' → ' + (a.cardPrice === 0 ? '免费' : '¥' + money(a.cardPrice));
       priceHTML = '<span class="lt-price-main">' + esc(flowText) + '</span> <span class="lt-price-sub">· 省 ¥' + esc(money(save)) + '</span>';
     }
-    var placeText = (a.city || '—') + ' · ' + (a.area || '—');
-    var gradeCatText = (a.grade || '—') + ' · ' + (a.category || '—');
-    var ruleNoteText = freeOpen ? a.freeNote : (paidOpen ? a.paidNote : a.rule);
     var monthHTML = '<span class="lt-months">' + esc(month.text) + '</span>' + (month.highlight ? '<span class="season-flag">本月</span>' : '');
     var distCls = 'lt-distance' + (dist.kind === 'unset' ? ' is-unset' : (dist.kind === 'none' ? ' is-none' : ''));
     var rowCls = 'ledger-row' + (month.highlight ? ' is-season' : '') + (freeOpen ? ' is-free-open' : '') + (paidOpen ? ' is-paid-open' : '');
@@ -1139,17 +1126,15 @@
 
     return (
       '<tr class="' + rowCls + '" data-id="' + a.id + '" data-kind="' + kind + '" data-action="open-attraction" tabindex="0">' +
-        '<th scope="row" class="lt-id">' + a.id + '</th>' +
-        ledgerTd('名称', '<button class="ledger-name-btn" type="button" data-action="open-attraction" data-id="' + a.id + '">' + esc(a.name) + '</button>', 'lt-name') +
-        ledgerTd('权益类型', ledgerTypeTag(a), 'lt-type') +
-        ledgerTd('价格', priceHTML, 'lt-price') +
-        ledgerTd('次数/进度', timesHTML, 'lt-times') +
+        '<th scope="row" class="lt-id lt-name">' +
+          '<span class="lt-no">' + a.id + '</span>' +
+          '<button class="ledger-name-btn" type="button" data-action="open-attraction" data-id="' + a.id + '">' + esc(a.name) + '</button>' +
+          ledgerTypeTag(a) +
+        '</th>' +
+        ledgerTd('权益 / 价格', priceHTML, 'lt-price') +
+        ledgerTd('进度', timesHTML, 'lt-times') +
         ledgerTd('适宜月份', monthHTML, 'lt-months', '推荐游玩：' + month.text) +
         ledgerTd('距离', esc(dist.text), distCls, dist.kind === 'ok' ? '距家直线距离' : '') +
-        ledgerTd('城市·区县', esc(placeText), 'lt-place') +
-        ledgerTd('等级·类别', esc(gradeCatText), 'lt-grade-cat') +
-        ledgerTd('预约', esc(reservedText(a)), 'lt-bookable') +
-        ledgerTd('规则/提示', esc(ruleNoteText || '—'), 'lt-rule-note') +
         ledgerTd('详情', '<button class="ledger-detail-btn" type="button" data-action="open-attraction" data-id="' + a.id + '" aria-label="' + esc(detailLabel) + '" title="' + esc(detailLabel) + '">' + icon('arrow') + '</button>', 'lt-detail') +
       '</tr>'
     );
@@ -1162,7 +1147,7 @@
     return (
       '<div class="ledger-table-wrap">' +
         '<table class="ledger-table">' +
-          '<caption class="visually-hidden">权益明细台账：编号第一，合并相似属性列</caption>' +
+          '<caption class="visually-hidden">权益明细台账：名称、权益 / 价格、进度、适宜月份、距离与详情</caption>' +
           '<thead>' + head + '</thead>' +
           '<tbody>' + items.map(ledgerRowHTML).join('') + '</tbody>' +
         '</table>' +
@@ -1206,7 +1191,7 @@
           '<div class="filter-summary-main">' +
             '<span>筛出 <strong>' + filtered.length + '</strong> 项</span>' +
             '<span class="sep" aria-hidden="true">·</span>' +
-            '<span class="filter-breakdown">年卡 ' + cardCount + ' · 免费景点 ' + freeOpenCount + ' · 付费景点 ' + paidCount + '</span>' +
+            '<span class="filter-breakdown">年卡 ' + cardCount + ' · 免费地点 ' + freeOpenCount + ' · 付费地点 ' + paidCount + '</span>' +
           '</div>' +
           '<div class="filter-summary-sub">' +
             '<span>其中待用免费价值 <strong>¥' + money(waitingFree) + '</strong></span>' +
@@ -1218,7 +1203,7 @@
           viewSwitchHTML +
           (hasActiveFilters()
             ? '<button class="link-btn" type="button" data-action="clear-filters">清空筛选</button>'
-            : '<span class="muted-line">全册 ' + ATTRACTIONS.length + ' 项年卡权益 + ' + FREE_SPOTS.length + ' 处免费开放景点 + ' + PAID_SPOTS.length + ' 处付费参考景点 · 10 城</span>') +
+            : '<span class="muted-line">全册 ' + ATTRACTIONS.length + ' 项年卡权益 + ' + FREE_SPOTS.length + ' 处免费开放地点 + ' + PAID_SPOTS.length + ' 处付费参考地点 · 10 城</span>') +
         '</div>' +
       '</div>';
 
@@ -1309,7 +1294,7 @@
             '<div class="page-head-copy">' +
               '<p class="page-kicker">第 03 册 · 权益台账</p>' +
               '<h1 class="page-title"><span class="title-seal" aria-hidden="true">册</span>权益清单</h1>' +
-              '<p class="page-lead">' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处免费开放景点与 ' + PAID_SPOTS.length + ' 处付费参考景点，按最新签约资源整理成一本台账；点任意一行，记入园或到访、写备注、加进行程。免费/付费景点为非年卡参考，不计入年卡总账，完整口径见底部说明。</p>' +
+              '<p class="page-lead">' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处免费开放地点与 ' + PAID_SPOTS.length + ' 处付费参考地点，按最新签约资源整理成一本台账；点任意一行，记入园或到访、写备注、加进行程。免费/付费地点为非年卡参考，不计入年卡总账，完整口径见底部说明。</p>' +
             '</div>' +
             '<div class="page-head-aside">' +
               '<button class="btn btn--ghost" type="button" data-action="new-plan">' + icon('plus') + '规划行程</button>' +
@@ -1319,7 +1304,7 @@
             '<div class="search-box">' +
               icon('search') +
               '<label class="visually-hidden" for="benefit-search">搜索权益</label>' +
-              '<input class="search-input" id="benefit-search" type="search" data-filter="query" value="' + esc(f.query) + '" placeholder="搜景点、城市、别名或标签" autocomplete="off" spellcheck="false">' +
+              '<input class="search-input" id="benefit-search" type="search" data-filter="query" value="' + esc(f.query) + '" placeholder="搜地点、城市、别名或标签" autocomplete="off" spellcheck="false">' +
               '<kbd aria-hidden="true">/</kbd>' +
             '</div>' +
             '<div class="filter-tools">' +
@@ -1339,7 +1324,7 @@
           '<section id="benefit-results" aria-label="筛选结果">' + renderBenefitResults() + '</section>' +
           '<div class="scope-strip">' +
             icon('info') +
-            '<p><strong>口径提示：</strong>这里收录按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处年卡之外的免费开放景点与 ' + PAID_SPOTS.length + ' 处付费参考景点（参考清单，非年卡权益，票价、开放、预约与收费以景区官方公告为准）。年卡使用进度、待用免费价值与回本只统计年卡权益；预约、场次、闭园与节假日规则请以「畅游西安 / 陕西旅游年票」官方小程序为准。</p>' +
+            '<p><strong>口径提示：</strong>这里收录按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处年卡之外的免费开放地点与 ' + PAID_SPOTS.length + ' 处付费参考地点（参考清单，非年卡权益，票价、开放、预约与收费以景区官方公告为准）。年卡使用进度、待用免费价值与回本只统计年卡权益；预约、场次、闭园与节假日规则请以「畅游西安 / 陕西旅游年票」官方小程序为准。</p>' +
           '</div>' +
         '</div>' +
       '</div>'

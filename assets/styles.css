@@ -2425,6 +2425,10 @@ input[type='date'] {
   background: rgba(255, 250, 236, 0.75);
 }
 
+.mx-row.is-season .mx-cell {
+  background-color: rgba(243, 226, 184, 0.16);
+}
+
 .mx-season .season-flag {
   padding: 1px 7px;
   font-size: 10px;
@@ -2570,7 +2574,7 @@ input[type='date'] {
 
 .ledger-table {
   width: 100%;
-  min-width: 1420px;
+  min-width: 860px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 12px;
@@ -2608,13 +2612,42 @@ input[type='date'] {
   position: sticky;
   left: 0;
   z-index: 2;
-  width: 60px;
-  min-width: 60px;
+  width: 260px;
+  min-width: 260px;
   font-weight: 800;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
   background-color: var(--paper-light, #FCF8EE);
   border-right: 1px solid var(--line);
+}
+
+.ledger-table th.lt-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.ledger-table th.lt-name .ledger-name-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.ledger-table th.lt-name .pay-tag {
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
+.lt-no {
+  flex: 0 0 auto;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
 }
 
 .ledger-table thead .lt-id {
@@ -2672,48 +2705,20 @@ input[type='date'] {
   box-shadow: inset 3px 0 0 var(--gold);
 }
 
-.ledger-table td[data-label="名称"] {
-  min-width: 200px;
-  max-width: 260px;
-}
-
-.ledger-table td[data-label="权益类型"] {
-  min-width: 130px;
-}
-
-.ledger-table td[data-label="价格"] {
+.ledger-table td.lt-price {
   min-width: 190px;
 }
 
-.ledger-table td[data-label="次数/进度"] {
+.ledger-table td.lt-times {
   min-width: 140px;
 }
 
-.ledger-table td[data-label="规则/提示"] {
-  min-width: 250px;
+.ledger-table td.lt-months {
+  min-width: 124px;
 }
 
-.ledger-table td[data-label="城市·区县"] {
-  min-width: 140px;
-}
-
-.ledger-table td[data-label="等级·类别"] {
-  min-width: 140px;
-}
-
-.ledger-table td[data-label="适宜月份"] {
-  min-width: 132px;
-}
-
-.ledger-table td.lt-place,
-.ledger-table td.lt-grade-cat,
-.ledger-table td.lt-bookable {
-  font-size: 11.5px;
-  color: var(--ink-soft);
-}
-
-.ledger-table td.lt-rule-note {
-  color: var(--ink-soft);
+.ledger-table td.lt-distance {
+  min-width: 96px;
 }
 
 .lt-price-main {
@@ -2764,7 +2769,7 @@ input[type='date'] {
   white-space: nowrap;
 }
 
-.ledger-table td[data-label="适宜月份"] .season-flag {
+.ledger-table td.lt-months .season-flag {
   margin-left: 4px;
   padding: 1px 6px;
   font-size: 10px;
@@ -5911,21 +5916,16 @@ details[open] > .fold-summary .fold-chevron svg {
 
   .ledger-table tbody tr.ledger-row {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) auto;
     grid-template-areas:
-      "id type detail"
-      "name name name"
+      "head head detail"
       "price price price"
-      "times times times"
-      "months months distance"
-      "place place grade"
-      "bookable bookable bookable"
-      "rule rule rule";
-    gap: 5px 6px;
-    align-items: center;
+      "times months distance";
+    gap: 4px 8px;
+    align-items: start;
     position: relative;
     width: 100%;
-    padding: 10px 12px 11px;
+    padding: 9px 11px 10px;
     background-color: transparent;
     border: 0;
     border-left: 2px solid var(--line-strong);
@@ -5963,38 +5963,62 @@ details[open] > .fold-summary .fold-chevron svg {
     max-width: none;
   }
 
-  .ledger-table tbody th.lt-id {
-    grid-area: id;
-    display: inline-flex;
+  .ledger-table tbody th.lt-id.lt-name {
+    grid-area: head;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    min-height: 32px;
-    padding-left: 5px;
+    gap: 3px 6px;
     position: static;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0 0 0 5px;
     font-size: 10.5px;
     font-weight: 700;
     letter-spacing: 0.04em;
     color: var(--ink-faint);
+    background-color: transparent;
+    border: 0;
     box-shadow: none;
+    overflow-wrap: anywhere;
   }
 
-  .ledger-table tbody th.lt-id::before {
+  .ledger-table tbody th.lt-id.lt-name::before {
     content: '编号 ';
-    margin-right: 1px;
+    order: 0;
+    margin-right: -3px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-faint);
   }
 
-  .ledger-table tbody td.lt-type {
-    grid-area: type;
-    justify-self: end;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    min-height: 32px;
-    margin-right: 0;
-    text-align: right;
+  .ledger-table tbody th.lt-id.lt-name .lt-no {
+    order: 1;
+    font-size: 10.5px;
+    color: var(--ink-faint);
+  }
+
+  .ledger-table tbody th.lt-id.lt-name .pay-tag {
+    order: 2;
+    height: 20px;
+    margin-left: auto;
+    padding: 0 6px;
+    font-size: 10.5px;
+  }
+
+  .ledger-table tbody th.lt-id.lt-name .ledger-name-btn {
+    order: 3;
+    flex: 1 1 100%;
+    min-height: 0;
+    font-size: 15px;
+    line-height: 1.35;
+    text-align: left;
   }
 
   .ledger-table tbody td.lt-detail {
     grid-area: detail;
+    align-self: start;
     justify-self: end;
     position: static;
     width: 32px;
@@ -6015,40 +6039,19 @@ details[open] > .fold-summary .fold-chevron svg {
     transform: none;
   }
 
-  .ledger-table tbody td.lt-name {
-    grid-area: name;
-    font-size: 15px;
-    line-height: 1.4;
-  }
-
-  .ledger-name-btn {
-    font-size: 15px;
-    line-height: 1.4;
-    text-align: left;
-  }
-
   .ledger-table tbody td.lt-price { grid-area: price; }
   .ledger-table tbody td.lt-times { grid-area: times; }
   .ledger-table tbody td.lt-months { grid-area: months; }
   .ledger-table tbody td.lt-distance {
     grid-area: distance;
     justify-self: end;
+    align-self: start;
     text-align: right;
   }
-  .ledger-table tbody td.lt-place { grid-area: place; }
-  .ledger-table tbody td.lt-grade-cat {
-    grid-area: grade;
-    justify-self: end;
-    text-align: right;
-  }
-  .ledger-table tbody td.lt-bookable { grid-area: bookable; }
-  .ledger-table tbody td.lt-rule-note { grid-area: rule; }
 
   .ledger-table tbody td.lt-price::before,
   .ledger-table tbody td.lt-times::before,
-  .ledger-table tbody td.lt-months::before,
-  .ledger-table tbody td.lt-bookable::before,
-  .ledger-table tbody td.lt-rule-note::before {
+  .ledger-table tbody td.lt-months::before {
     display: inline;
     margin-right: 3px;
     font-size: 10.5px;
@@ -6057,11 +6060,9 @@ details[open] > .fold-summary .fold-chevron svg {
     color: var(--ink-faint);
   }
 
-  .ledger-table tbody td.lt-price::before { content: '价格'; }
-  .ledger-table tbody td.lt-times::before { content: '次数'; }
+  .ledger-table tbody td.lt-price::before { content: '权益 / 价格'; }
+  .ledger-table tbody td.lt-times::before { content: '进度'; }
   .ledger-table tbody td.lt-months::before { content: '适宜月份'; }
-  .ledger-table tbody td.lt-bookable::before { content: '预约'; }
-  .ledger-table tbody td.lt-rule-note::before { content: '规则/提示'; }
 
   .ledger-table tbody td.lt-distance:not(.is-unset):not(.is-none)::before {
     display: inline;
@@ -6073,7 +6074,8 @@ details[open] > .fold-summary .fold-chevron svg {
   }
 
   .ledger-table tbody td.lt-price {
-    font-size: 12.5px;
+    font-size: 12px;
+    line-height: 1.5;
   }
 
   .ledger-table td.lt-price .lt-price-sub {
@@ -6081,7 +6083,8 @@ details[open] > .fold-summary .fold-chevron svg {
   }
 
   .ledger-table tbody td.lt-times {
-    font-size: 12px;
+    font-size: 11.5px;
+    line-height: 1.5;
   }
 
   .ledger-table tbody td.lt-times .quota-dots {
@@ -6089,22 +6092,33 @@ details[open] > .fold-summary .fold-chevron svg {
   }
 
   .ledger-table tbody td.lt-months,
-  .ledger-table tbody td.lt-distance,
-  .ledger-table tbody td.lt-place,
-  .ledger-table tbody td.lt-grade-cat,
-  .ledger-table tbody td.lt-bookable {
+  .ledger-table tbody td.lt-distance {
     font-size: 11.5px;
+    line-height: 1.5;
     color: var(--ink-soft);
   }
 
-  .ledger-table tbody td.lt-place,
-  .ledger-table tbody td.lt-grade-cat {
-    color: var(--ink-faint);
+  .ledger-table tbody td.lt-months {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 3px;
   }
 
-  .ledger-table tbody td.lt-rule-note {
-    font-size: 12.5px;
-    color: var(--ink);
+  .ledger-table tbody td.lt-months::before {
+    flex: 0 0 auto;
+    margin-right: 0;
+  }
+
+  .ledger-table tbody td.lt-months > .lt-months {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .ledger-table tbody td.lt-months .season-flag {
+    flex: 0 0 auto;
+    margin-left: 0;
   }
 
   .ledger-table tbody td > * {
