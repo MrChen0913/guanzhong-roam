@@ -404,6 +404,7 @@ Object.keys(newPaidExpected).forEach((key) => {
   assert.ok(a, `缺少新增付费参考地点 #${key}`);
   assert.deepStrictEqual([a.name, a.city, a.area, a.grade, a.category], exp.slice(0, 5), `#${key} 基础信息`);
   assert.deepStrictEqual(a.bestMonths, exp[5], `#${key} 适宜月份`);
+  assert.ok(a.paidNote.indexOf('未经官方页面核验') !== -1, `#${key} 未核验票价/预约须在 paidNote 明确说明`);
 });
 
 // 参考地点覆盖 10 城与新增类别
@@ -471,6 +472,24 @@ assert.ok(
   allSpots.some((a) => a.category === '演艺演出' && a.openTime === null && a.closeTime === null),
   '至少应有 1 项双 null 的演艺演出场次型地点'
 );
+// 仅官方页面已核验的地点保留具体窗口，其余统一双 null + 保守说明（禁止猜测时段）
+const allById = Object.fromEntries(allSpots.map((a) => [a.id, a]));
+const verifiedHoursExpected = {
+  201: ['09:00', '17:30'],
+  301: ['08:30', '17:00'],
+  306: ['09:00', '18:00'],
+  308: ['08:30', '18:30'],
+};
+Object.keys(verifiedHoursExpected).forEach((key) => {
+  const a = allById[Number(key)];
+  assert.deepStrictEqual([a.openTime, a.closeTime], verifiedHoursExpected[key], `#${key} 已核验开放时间`);
+});
+const UNVERIFIED_HOURS_NOTE = '开放时间以官方公告为准（本册未收录经核验的具体时段）。';
+allSpots.filter((a) => !verifiedHoursExpected[a.id]).forEach((a) => {
+  assert.strictEqual(a.openTime, null, `#${a.id} 未核验开放时间 openTime 应为 null`);
+  assert.strictEqual(a.closeTime, null, `#${a.id} 未核验开放时间 closeTime 应为 null`);
+  assert.strictEqual(a.hoursNote, UNVERIFIED_HOURS_NOTE, `#${a.id} 未核验开放时间须使用统一说明`);
+});
 
 // —— 地图坐标与配置 ——
 const coordsPath = path.join(__dirname, '..', 'assets', 'coords.js');
