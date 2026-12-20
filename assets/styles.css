@@ -1264,6 +1264,11 @@ input[type='date'] {
   max-width: 630px;
 }
 
+.page-kicker--hero {
+  margin: 0 0 8px;
+  color: var(--gold-soft);
+}
+
 .hero-kicker {
   display: inline-flex;
   align-items: center;
@@ -2821,30 +2826,17 @@ input[type='date'] {
   transform: translateX(2px);
 }
 
+/* 「本月」纸色小印章：台账页、详情批注格与地图预览卡通用，不再用实心金色胶囊 */
 .season-flag {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
-  font-size: 10.5px;
-  font-weight: 800;
-  line-height: 1.55;
-  letter-spacing: 0.03em;
-  color: #3A2508;
-  white-space: nowrap;
-  background: linear-gradient(180deg, #F8DE9B, var(--gold) 62%, #C69236);
-  border: 1px solid rgba(90, 58, 14, 0.45);
-  border-radius: 999px;
-  box-shadow: 0 1px 2px rgba(90, 58, 14, 0.24);
-}
-
-/* 台账页里的「本月」用纸色小印章，不再用实心金色胶囊 */
-.ledger-sheet .season-flag {
   padding: 1px 6px;
   font-size: 10px;
   font-weight: 800;
   line-height: 1.55;
   letter-spacing: 0.04em;
   color: var(--cinnabar-deep);
+  white-space: nowrap;
   background-color: var(--paper-light);
   background-image: none;
   border: 1px solid rgba(184, 67, 46, 0.55);
@@ -3492,7 +3484,6 @@ input[type='date'] {
   margin-top: 4px;
   font-size: 10px;
   line-height: 1.6;
-  color: var(--gold-ink);
 }
 
 .detail-rule {
@@ -8127,6 +8118,40 @@ body.is-map-route .site-foot {
 .map-settings-form code {
   font-size: 0.92em;
   overflow-wrap: anywhere;
+}
+
+/* 960–1119px 窄桌面：收起题签小字并让出栏位，把宽度留给城市与搜索 */
+@media (max-width: 1119px) {
+  .map-toolbar {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'mode primary count toggle';
+    gap: 6px 8px;
+    padding: 8px 10px;
+  }
+
+  .map-toolbar-title {
+    display: none;
+  }
+
+  .map-mode-btn {
+    padding: 0 8px 4px;
+  }
+
+  .map-primary-filters {
+    gap: 6px;
+  }
+
+  .map-page[data-map-mode="benefits"][data-filters-open="true"] .map-toolbar {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'mode primary count toggle'
+      'panel panel panel panel';
+  }
+
+  .map-page[data-map-mode="trips"] .map-toolbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'mode trip count';
+  }
 }
 
 @media (max-width: 959px) {

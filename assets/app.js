@@ -833,6 +833,7 @@
           '<div class="hero-frame" aria-hidden="true"></div>' +
           heroArtHTML() +
           '<div class="hero-copy">' +
+            '<p class="page-kicker page-kicker--hero">第 01 册 · 总览</p>' +
             '<p class="hero-kicker">西安旅游集团 · 2027 版关中平原主题卡</p>' +
             '<h1 class="hero-title" id="hero-title">关中漫游册</h1>' +
             '<p class="hero-sub">一卷摊开的关中山河手帖：哪项权益还没用、这张卡回本了没有、下个周末往哪里走，都替你记在这一页。</p>' +

@@ -324,6 +324,7 @@ check('本地字体 Ma Shan Zheng 已加载', fonts.ma, fonts.loaded.join(', '))
 check('本地字体 ZCOOL XiaoWei 已加载', fonts.zcool);
 await noOverflow('桌面首页');
 const homeGrammar = await page.evaluate(() => {
+  const pageKicker = document.querySelector('.hero-copy > .page-kicker--hero');
   const kicker = document.querySelector('.hero-kicker');
   const title = document.querySelector('.hero-title');
   const sub = document.querySelector('.hero-sub');
@@ -331,8 +332,14 @@ const homeGrammar = await page.evaluate(() => {
   const folios = [...document.querySelectorAll('.home-grid > .folio')].map(el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
   const overlap = folios.length >= 2 ? !(folios[0].right <= folios[1].left + 1 || folios[1].right <= folios[0].left + 1 || folios[0].bottom <= folios[1].top + 1 || folios[1].bottom <= folios[0].top + 1) : false;
   const ks = kicker ? getComputedStyle(kicker) : null;
+  const pk = pageKicker ? getComputedStyle(pageKicker) : null;
+  const pkr = pageKicker ? pageKicker.getBoundingClientRect() : null;
+  const kr = kicker ? kicker.getBoundingClientRect() : null;
   const cityTabs = [...document.querySelectorAll('.city-tab')];
   return {
+    pageKicker: pageKicker ? pageKicker.textContent.trim() : '',
+    pageKickerStyle: { fontSize: pk ? pk.fontSize : '', letterSpacing: pk ? pk.letterSpacing : '', color: pk ? pk.color : '' },
+    pageKickerAbove: !!(pkr && kr && pkr.bottom <= kr.top + 1 && pkr.top >= 0 && pkr.width > 0),
     kicker: kicker ? kicker.textContent.trim() : '',
     kickerStyle: { fontSize: ks ? ks.fontSize : '', letterSpacing: ks ? ks.letterSpacing : '' },
     title: title ? title.textContent.trim() : '',
@@ -347,6 +354,7 @@ const homeGrammar = await page.evaluate(() => {
     cw: document.documentElement.clientWidth
   };
 });
+check('首页 hero-copy 顶部显示册号「第 01 册 · 总览」，金色小字与 hero-kicker 同字号字距且在原文上方', homeGrammar.pageKicker === '第 01 册 · 总览' && homeGrammar.pageKickerAbove && homeGrammar.pageKickerStyle.fontSize === homeGrammar.kickerStyle.fontSize && homeGrammar.pageKickerStyle.letterSpacing === homeGrammar.kickerStyle.letterSpacing && homeGrammar.pageKickerStyle.color === 'rgb(235, 201, 127)', JSON.stringify({ pageKicker: homeGrammar.pageKicker, style: homeGrammar.pageKickerStyle, kickerStyle: homeGrammar.kickerStyle, above: homeGrammar.pageKickerAbove }));
 check('首页 hero-kicker 保留原文，标题/导语/主动作齐全且按钮 ≥44px、无横向溢出', homeGrammar.kicker === '西安旅游集团 · 2027 版关中平原主题卡' && homeGrammar.title === '关中漫游册' && homeGrammar.sub.length > 10 && homeGrammar.actions.length === 2 && homeGrammar.actions.every(a => a.h >= 44) && homeGrammar.cityTabsOk && homeGrammar.sw <= homeGrammar.cw + 1, JSON.stringify(homeGrammar));
 check('首页保留 .home-grid / .city-shelf 布局且卡片无异常重叠', homeGrammar.homeGrid && homeGrammar.cityShelf && homeGrammar.folios === 2 && !homeGrammar.overlap, JSON.stringify(homeGrammar));
 await shot('desktop-home.png');
@@ -574,6 +582,24 @@ const mapFilterClosed = await page.evaluate(() => {
   };
 });
 check('桌面地图筛选默认折叠：面板隐藏，但城市与搜索常驻题签单行内且含 5 个下拉', mapFilterClosed.visible && mapFilterClosed.expanded === 'false' && mapFilterClosed.text === '筛选' && mapFilterClosed.panelHidden && mapFilterClosed.panelH === 0 && mapFilterClosed.selects === 5 && mapFilterClosed.toolH <= 64 && mapFilterClosed.toolSW <= mapFilterClosed.toolCW + 1 && mapFilterClosed.primaryVisible && mapFilterClosed.cityVisible && mapFilterClosed.searchVisible && mapFilterClosed.sameRow && !mapFilterClosed.cityHidden && !mapFilterClosed.searchHidden, JSON.stringify(mapFilterClosed));
+// 960–1119px 窄桌面：题签单行仍保留城市与尽量宽的搜索框（≥140px），无溢出
+const mapNarrow = [];
+for (const vw of [960, 1024, 1119]) {
+  await page.setViewportSize({ width: vw, height: 900 }); await settle(140);
+  const info = await page.evaluate(() => {
+    const tb = document.querySelector('.map-toolbar');
+    const rect = (sel) => { const el = document.querySelector(sel); if (!el) return { left: 0, right: 0, top: 0, bottom: 0, w: 0, h: 0 }; const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };
+    return {
+      sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+      tool: rect('.map-toolbar'), toolSW: tb.scrollWidth, toolCW: tb.clientWidth,
+      city: rect('#map-city'), search: rect('#map-search'), count: rect('.map-count'), toggle: rect('.map-filter-toggle')
+    };
+  });
+  mapNarrow.push(Object.assign({ vw: vw }, info));
+}
+await page.setViewportSize({ width: 1440, height: 1000 }); await settle(160);
+const mapNarrowOk = mapNarrow.every(m => m.sw <= m.cw + 1 && m.tool.h <= 64 && m.toolSW <= m.toolCW + 1 && m.city.w >= 110 && m.city.h >= 30 && m.search.w >= 140 && m.search.h >= 30 && Math.abs(m.city.top - m.search.top) <= 2 && m.city.right <= m.search.left + 1 && m.search.right <= m.count.left + 1 && m.count.right <= m.toggle.left + 1 && m.city.top >= m.tool.top && m.city.bottom <= m.tool.bottom && m.search.top >= m.tool.top && m.search.bottom <= m.tool.bottom && m.search.left >= m.tool.left && m.toggle.right <= m.tool.right + 1);
+check('960/1024/1119px 桌面地图题签单行：城市与搜索常驻、搜索宽 ≥140px、不溢出且题签 ≤64px', mapNarrow.length === 3 && mapNarrowOk, JSON.stringify(mapNarrow));
 await page.locator('[data-action="map-filter-toggle"]').click(); await settle(140);
 const mapFilterOpen = await page.evaluate(() => {
   const btn = document.querySelector('[data-action="map-filter-toggle"]');
@@ -2273,10 +2299,10 @@ const pickEsc = await pp.evaluate(() => ({ mode: RoamApp.mapView.pickMode, press
 check('家按钮可再次进入点选，Escape 取消点选并收起菜单', pickAgain.mode === 'home' && pickAgain.pressed === 'true' && !pickAgain.menuHidden && pickEsc.mode === null && pickEsc.pressed === 'false' && pickEsc.menuHidden && pickEsc.menuOpen === false, JSON.stringify({ again: pickAgain, esc: pickEsc }));
 await pp.evaluate(() => window.__mapStub.clickMarker(47)); await pSettle(160);
 const card47 = await pp.evaluate(() => {
-  const s = document.querySelector('#map-card .map-card-season'); const fl = s ? s.querySelector('.season-flag') : null;
-  return { text: document.querySelector('#map-card').innerText, seasonCls: s?.className || '', seasonText: s?.innerText || '', flag: fl?.textContent || '', seasonBgImg: s ? getComputedStyle(s).backgroundImage : '', flagBg: fl ? getComputedStyle(fl).backgroundImage : '', distCount: document.querySelectorAll('#map-card .map-card-distance').length };
+  const s = document.querySelector('#map-card .map-card-season'); const fl = s ? s.querySelector('.season-flag') : null; const fs = fl ? getComputedStyle(fl) : null;
+  return { text: document.querySelector('#map-card').innerText, seasonCls: s?.className || '', seasonText: s?.innerText || '', flag: fl?.textContent || '', seasonBgImg: s ? getComputedStyle(s).backgroundImage : '', flagBg: fs ? fs.backgroundImage : '', flagBorder: fs ? fs.borderTopStyle : '', flagRadius: fs ? parseFloat(fs.borderTopLeftRadius) : 99, distCount: document.querySelectorAll('#map-card .map-card-distance').length };
 });
-check('地图预览卡（本月）：圣天湖高亮并显示「本月推荐 · 还有 3 次」，金色提示更醒目', card47.text.includes('推荐游玩：12–2 月') && !card47.text.includes('冬季') && card47.seasonCls.includes('is-season') && card47.flag === '本月推荐 · 还有 3 次' && card47.distCount === 0 && card47.seasonBgImg.includes('linear-gradient') && card47.flagBg.includes('linear-gradient'), JSON.stringify({ cls: card47.seasonCls, flag: card47.flag, bg: card47.seasonBgImg, fbg: card47.flagBg }));
+check('地图预览卡（本月）：圣天湖高亮并显示「本月推荐 · 还有 3 次」，金色提示更醒目，本月为纸色印章', card47.text.includes('推荐游玩：12–2 月') && !card47.text.includes('冬季') && card47.seasonCls.includes('is-season') && card47.flag === '本月推荐 · 还有 3 次' && card47.distCount === 0 && card47.seasonBgImg.includes('linear-gradient') && card47.flagBg === 'none' && card47.flagBorder === 'solid' && card47.flagRadius <= 4, JSON.stringify({ cls: card47.seasonCls, flag: card47.flag, bg: card47.seasonBgImg, fbg: card47.flagBg, border: card47.flagBorder, radius: card47.flagRadius }));
 await pp.evaluate(() => window.__mapStub.clickMarker(10)); await pSettle(160);
 const card10 = await pp.evaluate(() => ({ seasonText: document.querySelector('#map-card .map-card-season')?.innerText || '', cls: document.querySelector('#map-card .map-card-season')?.className || '', flag: document.querySelector('#map-card .map-card-season .season-flag')?.textContent || '' }));
 check('全年项（城市观光车）预览卡显示 highlight 与「全年」', card10.seasonText.includes('推荐游玩：全年') && !card10.seasonText.includes('四季皆宜') && card10.cls.includes('is-season') && card10.flag === '本月推荐 · 还有 1 次', JSON.stringify(card10));
@@ -2304,8 +2330,8 @@ check('权益清单月份展示：124 行均有独立适宜月份列，41 项本
 check('清单适宜月份与高亮：圣天湖/城市观光车/际华冰雪高亮，荷苑不高亮', ledgerSeason.r47.cls.includes('is-season') && ledgerSeason.r47.flags === 1 && ledgerSeason.r47.title.includes('推荐游玩：12–2 月') && ledgerSeason.r47.text.includes('本月') && ledgerSeason.r47.months === '12–2 月本月' && ledgerSeason.r10.cls.includes('is-season') && ledgerSeason.r10.title.includes('推荐游玩：全年') && ledgerSeason.r10.text.includes('本月') && ledgerSeason.r24.cls.includes('is-season') && ledgerSeason.r24.title.includes('推荐游玩：全年') && !ledgerSeason.r98.cls.includes('is-season') && ledgerSeason.r98.flags === 0 && ledgerSeason.r98.title.includes('推荐游玩：6–9 月') && ledgerSeason.r98.months === '6–9 月', JSON.stringify({ r47: ledgerSeason.r47, r98: ledgerSeason.r98, r24: ledgerSeason.r24 }));
 await pp.locator('.ledger-row[data-id="47"]').click();
 await pp.waitForSelector('#sheet[open] .detail-fact--season');
-const d47 = await pp.evaluate(() => { const f = document.querySelector('.detail-fact--season'); const fl = f.querySelector('.season-flag'); return { text: f.innerText, cls: f.className, flag: fl?.textContent || '', factBgImg: getComputedStyle(f).backgroundImage, flagBg: fl ? getComputedStyle(fl).backgroundImage : '', facts: document.querySelector('.detail-facts').innerText }; });
-check('景点详情（本月）：推荐游玩 + 本月推荐徽标 + 剩余次数，金色底更醒目', d47.facts.includes('推荐游玩') && d47.text.includes('12–2 月') && !d47.text.includes('冬季') && d47.cls.includes('is-season') && d47.flag === '本月推荐 · 还有 3 次' && d47.factBgImg.includes('linear-gradient') && d47.flagBg.includes('linear-gradient'), JSON.stringify(d47));
+const d47 = await pp.evaluate(() => { const f = document.querySelector('.detail-fact--season'); const fl = f.querySelector('.season-flag'); const fs = fl ? getComputedStyle(fl) : null; return { text: f.innerText, cls: f.className, flag: fl?.textContent || '', factBgImg: getComputedStyle(f).backgroundImage, flagBg: fs ? fs.backgroundImage : '', flagBorder: fs ? fs.borderTopStyle : '', flagRadius: fs ? parseFloat(fs.borderTopLeftRadius) : 99, facts: document.querySelector('.detail-facts').innerText }; });
+check('景点详情（本月）：推荐游玩 + 本月推荐徽标 + 剩余次数，金色底更醒目，本月为纸色印章', d47.facts.includes('推荐游玩') && d47.text.includes('12–2 月') && !d47.text.includes('冬季') && d47.cls.includes('is-season') && d47.flag === '本月推荐 · 还有 3 次' && d47.factBgImg.includes('linear-gradient') && d47.flagBg === 'none' && d47.flagBorder === 'solid' && d47.flagRadius <= 4, JSON.stringify(d47));
 await pp.keyboard.press('Escape'); await pp.waitForSelector('#sheet', { state: 'hidden' });
 await pp.locator('.ledger-row[data-id="98"]').click();
 await pp.waitForSelector('#sheet[open] .detail-fact--season');
@@ -2455,6 +2481,14 @@ check('移动端隐藏桌面书脊、显示顶部栏与底部页签', !mChrome.s
 check('移动端其他页面顶栏保持 56px', mChrome.topH === 56, `topH=${mChrome.topH}`);
 check('移动端五个页签触控高度 ≥ 44px 且顺序为 总览/地图/权益/行程/行囊', mChrome.tabs.length === 5 && mChrome.tabs.every(t => t.h >= 44) && JSON.stringify(mChrome.tabs.map(t => t.label)) === JSON.stringify(['总览', '地图', '权益', '行程', '行囊']) && JSON.stringify(mChrome.tabs.map(t => t.nav)) === JSON.stringify(['home', 'map', 'benefits', 'trips', 'me']), JSON.stringify(mChrome.tabs));
 check('移动端顶部页签标签为「总览」', mChrome.label === '总览');
+const mHomeKicker = await mp.evaluate(() => {
+  const pk = document.querySelector('.hero-copy > .page-kicker--hero');
+  const k = document.querySelector('.hero-kicker');
+  const ps = pk ? getComputedStyle(pk) : null;
+  const ks = k ? getComputedStyle(k) : null;
+  return { text: pk ? pk.textContent.trim() : '', fs: ps ? ps.fontSize : '', ls: ps ? ps.letterSpacing : '', kfs: ks ? ks.fontSize : '', kls: ks ? ks.letterSpacing : '' };
+});
+check('移动端首页保留册号「第 01 册 · 总览」，≤720px 字号字距与 hero-kicker 统一为 11px', mHomeKicker.text === '第 01 册 · 总览' && mHomeKicker.fs === '11px' && mHomeKicker.fs === mHomeKicker.kfs && mHomeKicker.ls === mHomeKicker.kls, JSON.stringify(mHomeKicker));
 await mNoOverflow('移动端首页');
 await mShot('mobile-home.png');
 
