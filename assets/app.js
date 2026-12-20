@@ -1302,41 +1302,44 @@
     var filterToggleText = benefitFilterToggleLabel(filterOpen, filterEntries.length);
 
     return (
-      '<div class="page">' +
-        '<header class="page-head">' +
-          '<div class="page-head-copy">' +
-            '<h1 class="page-title"><span class="title-seal" aria-hidden="true">册</span>权益清单</h1>' +
-            '<p class="page-lead">' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处免费开放景点与 ' + PAID_SPOTS.length + ' 处付费参考景点，按最新签约资源整理成一本台账；点任意一行，记入园或到访、写备注、加进行程。免费/付费景点为非年卡参考，不计入年卡总账，完整口径见底部说明。</p>' +
+      '<div class="page page--ledger">' +
+        '<div class="ledger-sheet">' +
+          '<header class="page-head">' +
+            '<div class="page-head-copy">' +
+              '<p class="page-kicker">第 03 册 · 权益台账</p>' +
+              '<h1 class="page-title"><span class="title-seal" aria-hidden="true">册</span>权益清单</h1>' +
+              '<p class="page-lead">' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处免费开放景点与 ' + PAID_SPOTS.length + ' 处付费参考景点，按最新签约资源整理成一本台账；点任意一行，记入园或到访、写备注、加进行程。免费/付费景点为非年卡参考，不计入年卡总账，完整口径见底部说明。</p>' +
+            '</div>' +
+            '<div class="page-head-aside">' +
+              '<button class="btn btn--ghost" type="button" data-action="new-plan">' + icon('plus') + '规划行程</button>' +
+            '</div>' +
+          '</header>' +
+          '<section class="filters" aria-label="筛选权益" data-filters-open="' + (filterOpen ? 'true' : 'false') + '">' +
+            '<div class="search-box">' +
+              icon('search') +
+              '<label class="visually-hidden" for="benefit-search">搜索权益</label>' +
+              '<input class="search-input" id="benefit-search" type="search" data-filter="query" value="' + esc(f.query) + '" placeholder="搜景点、城市、别名或标签" autocomplete="off" spellcheck="false">' +
+              '<kbd aria-hidden="true">/</kbd>' +
+            '</div>' +
+            '<div class="filter-tools">' +
+              '<button class="filter-toggle" id="benefit-filter-toggle" type="button" data-action="benefit-filter-toggle" aria-expanded="' + (filterOpen ? 'true' : 'false') + '" aria-controls="benefit-filter-panel"><span class="filter-toggle-label">' + esc(filterToggleText) + '</span></button>' +
+              '<div class="filter-chips" id="benefit-filter-chips" role="group" aria-label="已选筛选条件">' + benefitFilterChipsHTML(filterEntries) + '</div>' +
+            '</div>' +
+            '<div class="filter-grid" id="benefit-filter-panel">' +
+              '<div class="field"><label for="filter-city">城市</label><select id="filter-city" data-filter="city">' + cityOpts + '</select></div>' +
+              '<div class="field"><label for="filter-grade">等级</label><select id="filter-grade" data-filter="grade">' + gradeOpts + '</select></div>' +
+              '<div class="field"><label for="filter-category">类别</label><select id="filter-category" data-filter="category">' + catOpts + '</select></div>' +
+              '<div class="field"><label for="filter-benefit">权益类型</label><select id="filter-benefit" data-filter="benefit">' + benefitOpts + '</select></div>' +
+              '<div class="field"><label for="filter-status">使用状态</label><select id="filter-status" data-filter="status">' + statusOpts + '</select></div>' +
+              '<div class="field"><label for="filter-bookable">预约要求</label><select id="filter-bookable" data-filter="bookable">' + bookableOpts + '</select></div>' +
+            '</div>' +
+          '</section>' +
+          '<p id="benefit-announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">筛出 ' + initialCount + ' 项</p>' +
+          '<section id="benefit-results" aria-label="筛选结果">' + renderBenefitResults() + '</section>' +
+          '<div class="scope-strip">' +
+            icon('info') +
+            '<p><strong>口径提示：</strong>这里收录按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处年卡之外的免费开放景点与 ' + PAID_SPOTS.length + ' 处付费参考景点（参考清单，非年卡权益，票价、开放、预约与收费以景区官方公告为准）。年卡使用进度、待用免费价值与回本只统计年卡权益；预约、场次、闭园与节假日规则请以「畅游西安 / 陕西旅游年票」官方小程序为准。</p>' +
           '</div>' +
-          '<div class="page-head-aside">' +
-            '<button class="btn btn--ghost" type="button" data-action="new-plan">' + icon('plus') + '规划行程</button>' +
-          '</div>' +
-        '</header>' +
-        '<section class="filters" aria-label="筛选权益" data-filters-open="' + (filterOpen ? 'true' : 'false') + '">' +
-          '<div class="search-box">' +
-            icon('search') +
-            '<label class="visually-hidden" for="benefit-search">搜索权益</label>' +
-            '<input class="search-input" id="benefit-search" type="search" data-filter="query" value="' + esc(f.query) + '" placeholder="搜景点、城市、别名或标签" autocomplete="off" spellcheck="false">' +
-            '<kbd aria-hidden="true">/</kbd>' +
-          '</div>' +
-          '<div class="filter-tools">' +
-            '<button class="filter-toggle" id="benefit-filter-toggle" type="button" data-action="benefit-filter-toggle" aria-expanded="' + (filterOpen ? 'true' : 'false') + '" aria-controls="benefit-filter-panel"><span class="filter-toggle-label">' + esc(filterToggleText) + '</span></button>' +
-            '<div class="filter-chips" id="benefit-filter-chips" role="group" aria-label="已选筛选条件">' + benefitFilterChipsHTML(filterEntries) + '</div>' +
-          '</div>' +
-          '<div class="filter-grid" id="benefit-filter-panel">' +
-            '<div class="field"><label for="filter-city">城市</label><select id="filter-city" data-filter="city">' + cityOpts + '</select></div>' +
-            '<div class="field"><label for="filter-grade">等级</label><select id="filter-grade" data-filter="grade">' + gradeOpts + '</select></div>' +
-            '<div class="field"><label for="filter-category">类别</label><select id="filter-category" data-filter="category">' + catOpts + '</select></div>' +
-            '<div class="field"><label for="filter-benefit">权益类型</label><select id="filter-benefit" data-filter="benefit">' + benefitOpts + '</select></div>' +
-            '<div class="field"><label for="filter-status">使用状态</label><select id="filter-status" data-filter="status">' + statusOpts + '</select></div>' +
-            '<div class="field"><label for="filter-bookable">预约要求</label><select id="filter-bookable" data-filter="bookable">' + bookableOpts + '</select></div>' +
-          '</div>' +
-        '</section>' +
-        '<p id="benefit-announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">筛出 ' + initialCount + ' 项</p>' +
-        '<section id="benefit-results" aria-label="筛选结果">' + renderBenefitResults() + '</section>' +
-        '<div class="scope-strip">' +
-          icon('info') +
-          '<p><strong>口径提示：</strong>这里收录按最新签约资源整理的 ' + ATTRACTIONS.length + ' 项年卡权益、' + FREE_SPOTS.length + ' 处年卡之外的免费开放景点与 ' + PAID_SPOTS.length + ' 处付费参考景点（参考清单，非年卡权益，票价、开放、预约与收费以景区官方公告为准）。年卡使用进度、待用免费价值与回本只统计年卡权益；预约、场次、闭园与节假日规则请以「畅游西安 / 陕西旅游年票」官方小程序为准。</p>' +
         '</div>' +
       '</div>'
     );

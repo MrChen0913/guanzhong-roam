@@ -680,6 +680,37 @@ const dSearch = await page.evaluate(() => {
 });
 check('桌面权益搜索框：放大镜与 / 提示不压文字，左右内边距充足', dSearch.pl >= 48 && dSearch.pr >= 64 && dSearch.svgRight <= dSearch.textLeft - 8 && dSearch.kbdLeft >= dSearch.textRight + 8, JSON.stringify(dSearch));
 check('桌面筛选切换按钮隐藏且筛选面板可见', (await page.locator('#benefit-filter-toggle').isHidden()) && (await page.locator('#benefit-filter-panel').isVisible()));
+const ledgerSurface = await page.evaluate(() => {
+  const pageEl = document.querySelector('.page--ledger');
+  const sheet = document.querySelector('.ledger-sheet');
+  const kicker = document.querySelector('.page-kicker');
+  const head = sheet ? sheet.querySelector('.page-head') : null;
+  const filters = sheet ? sheet.querySelector('.filters') : null;
+  const results = sheet ? sheet.querySelector('#benefit-results') : null;
+  const scope = sheet ? sheet.querySelector('.scope-strip') : null;
+  const fcs = filters ? getComputedStyle(filters) : null;
+  const bar = sheet ? sheet.querySelector('.filter-bar') : null;
+  const bcs = bar ? getComputedStyle(bar) : null;
+  const wrap = sheet ? sheet.querySelector('.ledger-table-wrap') : null;
+  const wcs = wrap ? getComputedStyle(wrap) : null;
+  return {
+    pageLedger: !!pageEl && !!sheet && pageEl.contains(sheet),
+    hasHead: !!head, hasFilters: !!filters, hasResults: !!results, hasScope: !!scope,
+    direct: !!filters && !!results && !!scope && filters.parentElement === sheet && results.parentElement === sheet && scope.parentElement === sheet,
+    kicker: kicker ? kicker.textContent.trim() : '',
+    filtersBorder: fcs ? [fcs.borderTopWidth, fcs.borderRightWidth, fcs.borderBottomWidth, fcs.borderLeftWidth].join('|') : '',
+    filtersShadow: fcs ? fcs.boxShadow : '',
+    filtersBg: fcs ? fcs.backgroundColor : '',
+    barBorder: bcs ? [bcs.borderTopWidth, bcs.borderRightWidth, bcs.borderLeftWidth].join('|') : '',
+    barShadow: bcs ? bcs.boxShadow : '',
+    barRadius: bcs ? parseFloat(bcs.borderTopLeftRadius) : 99,
+    wrapBorder: wcs ? [wcs.borderTopWidth, wcs.borderRightWidth, wcs.borderBottomWidth].join('|') : '',
+    wrapShadow: wcs ? wcs.boxShadow : '',
+    wrapRadius: wcs ? parseFloat(wcs.borderTopLeftRadius) : 99
+  };
+});
+check('权益页为连续台账纸面：ledger-sheet 包含页头、筛选、结果与口径页脚，册号为第 03 册 · 权益台账', ledgerSurface.pageLedger && ledgerSurface.hasHead && ledgerSurface.hasFilters && ledgerSurface.hasResults && ledgerSurface.hasScope && ledgerSurface.direct && ledgerSurface.kicker === '第 03 册 · 权益台账', JSON.stringify(ledgerSurface));
+check('权益筛选条与结果区不再套卡片外框（无卡片边框/阴影/圆角）', ledgerSurface.filtersBorder === '0px|0px|0px|0px' && ledgerSurface.filtersShadow === 'none' && ledgerSurface.filtersBg === 'rgba(0, 0, 0, 0)' && ledgerSurface.barBorder === '0px|0px|0px' && ledgerSurface.barShadow === 'none' && ledgerSurface.barRadius <= 2 && ledgerSurface.wrapBorder === '0px|0px|0px' && ledgerSurface.wrapShadow === 'none' && ledgerSurface.wrapRadius <= 2, JSON.stringify(ledgerSurface));
 const ledgerClasses = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row');
   return { tds: row.querySelectorAll('td').length, cls: [...row.children].map(el => el.className) };
@@ -805,18 +836,33 @@ check('空态文案提示放宽筛选', (await page.locator('.empty-state--ledge
 await page.locator('.filter-bar [data-action="clear-filters"]').click(); await settle();
 check('清空筛选恢复 124 项', (await countRows()) === 124);
 check('清空后城市下拉回到「全部」', (await page.locator('#filter-city').inputValue()) === '全部');
-check('权益清单每行有独立适宜月份列（完整月份 + title），首行 4–5、9–10 月且无季节文案', (await page.locator('.ledger-row td[data-label="适宜月份"]').count()) === 124 && (await page.locator('.ledger-row').first().locator('td[data-label="适宜月份"]').innerText()).includes('4–5、9–10 月') && ((await page.locator('.ledger-row').first().locator('td[data-label="适宜月份"]').getAttribute('title')) || '').includes('推荐游玩：4–5、9–10 月') && !(await page.locator('#benefit-results').innerText()).includes('春秋两季'));
+check('权益清单每行有独立适宜月份列（完整月份 + title），首行 4–5、9–10 月且无季节文案', (await page.locator('.ledger-row td[data-label="适宜月份"]').count()) === 124 && (await page.locator('.ledger-row').first().locator('td[data-label="适宜月份"]').innerText()).includes('4–5、9–10 月') && ((await page.locator('.ledger-row').first().locator('td[data-label="适宜月份"]').getAttribute('title')) || '').includes('推荐游玩：4–5、9–10 月') && !(await page.locator('#benefit-results').innerText()).includes('春秋'));
 check('权益清单本月与全年未用尽项高亮并带「本月」徽标（41 项）', (await page.locator('.ledger-row.is-season').count()) === 41 && (await page.locator('.ledger-row.is-season .season-flag', { hasText: '本月' }).count()) === 41, `rows=${await page.locator('.ledger-row.is-season').count()}`);
 const summerRow = page.locator('.ledger-row', { hasText: '沣东荷苑' });
 check('非本月权益（沣东荷苑）不高亮、无本月徽标', (await summerRow.locator('td[data-label="适宜月份"]').innerText()).includes('6–9 月') && ((await summerRow.locator('td[data-label="适宜月份"]').getAttribute('title')) || '').includes('推荐游玩：6–9 月') && (await summerRow.locator('.season-flag').count()) === 0 && !(await summerRow.evaluate(el => el.classList.contains('is-season'))));
 const seasonRowStyle = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row.is-season');
   const first = row ? row.querySelector('th.lt-id') : null;
+  const months = row ? row.querySelector('td[data-label="适宜月份"]') : null;
+  const other = row ? row.querySelector('td.lt-name') : null;
   const flag = row ? row.querySelector('.season-flag') : null;
-  const rs = first ? getComputedStyle(first) : null; const fs = flag ? getComputedStyle(flag) : null;
-  return { shadow: rs ? rs.boxShadow : '', bg: rs ? rs.backgroundImage : '', flagBg: fs ? fs.backgroundImage : '', flagWeight: fs ? parseInt(fs.fontWeight, 10) : 0, flagText: flag ? flag.textContent.trim() : '' };
+  const rs = first ? getComputedStyle(first) : null;
+  const ms = months ? getComputedStyle(months) : null;
+  const os = other ? getComputedStyle(other) : null;
+  const fs = flag ? getComputedStyle(flag) : null;
+  return {
+    shadow: rs ? rs.boxShadow : '',
+    idBg: rs ? rs.backgroundImage : '',
+    monthsBg: ms ? ms.backgroundImage : '',
+    rowBg: os ? os.backgroundColor + '|' + os.backgroundImage : '',
+    flagBg: fs ? fs.backgroundImage : '',
+    flagBorder: fs ? fs.borderTopStyle : '',
+    flagRadius: fs ? parseFloat(fs.borderTopLeftRadius) : 99,
+    flagWeight: fs ? parseInt(fs.fontWeight, 10) : 0,
+    flagText: flag ? flag.textContent.trim() : ''
+  };
 });
-check('本月行视觉加强：4px 金条 + 暖金底，徽标为实心金色胶囊「本月」', seasonRowStyle.shadow.includes('4px') && seasonRowStyle.bg.includes('linear-gradient') && seasonRowStyle.flagBg.includes('linear-gradient') && seasonRowStyle.flagWeight >= 800 && seasonRowStyle.flagText === '本月', JSON.stringify(seasonRowStyle));
+check('本月行视觉：行首 3px 金线 + 仅适宜月份格暖金底 + 纸色印章「本月」', seasonRowStyle.shadow.includes('3px') && seasonRowStyle.monthsBg.includes('linear-gradient') && seasonRowStyle.rowBg === 'rgba(0, 0, 0, 0)|none' && seasonRowStyle.flagText === '本月' && seasonRowStyle.flagBorder === 'solid' && seasonRowStyle.flagRadius <= 4 && seasonRowStyle.flagBg === 'none' && seasonRowStyle.flagWeight >= 800, JSON.stringify(seasonRowStyle));
 
 await page.fill('#benefit-search', '滑雪'); await settle();
 check('搜索「滑雪」→ 2 项', (await countRows()) === 2, `实际 ${await countRows()}`);
@@ -2390,6 +2436,14 @@ const mCard = await mp.evaluate(() => {
   return { display: getComputedStyle(first).display, h: Math.round(r.height), sw: first.scrollWidth, cw: first.clientWidth, visible, tableSW: document.querySelector('.ledger-table').scrollWidth, wrapCW: document.querySelector('.ledger-table-wrap').clientWidth, cellHeights: ['lt-name', 'lt-price', 'lt-times', 'lt-months', 'lt-distance', 'lt-place', 'lt-grade-cat', 'lt-bookable', 'lt-rule-note'].map(c => cellOf('.' + c)) };
 });
 check('移动端明细为 6 层紧凑卡片：12 个单元格都可见、不横向溢出、高度受控', mCard.display === 'grid' && mCard.visible && mCard.sw <= mCard.cw + 1 && mCard.h <= 260 && mCard.tableSW <= mCard.wrapCW + 1, JSON.stringify(mCard));
+const mLedgerCard = await mp.evaluate(() => {
+  const first = document.querySelector('.ledger-row');
+  const cs = getComputedStyle(first);
+  const cells = [...first.querySelectorAll('th,td')];
+  const visible = cells.every(cell => cell.getBoundingClientRect().height > 0 && (cell.textContent.trim().length > 0 || !!cell.querySelector('button[aria-label]')));
+  return { display: cs.display, borderLeft: parseFloat(cs.borderLeftWidth), radius: parseFloat(cs.borderTopLeftRadius), fields: cells.length, visible: visible, h: Math.round(first.getBoundingClientRect().height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+});
+check('移动端权益卡片改为左侧细墨线台账纸条：网格、边框侧线≥1px、小圆角、12 项字段完整且高度≤260', mLedgerCard.display === 'grid' && mLedgerCard.borderLeft >= 1 && mLedgerCard.radius <= 2 && mLedgerCard.fields === 12 && mLedgerCard.visible && mLedgerCard.h <= 260 && mLedgerCard.sw <= mLedgerCard.cw + 1, JSON.stringify(mLedgerCard));
 const mSecondary = await mp.evaluate(() => { const r = document.querySelector('.ledger-row'); const q = s => r.querySelector(s)?.innerText.trim() || ''; return { place: q('.lt-place'), grade: q('.lt-grade-cat'), bookable: q('.lt-bookable'), rule: q('.lt-rule-note'), name: q('.lt-name'), type: q('.lt-type'), price: q('.lt-price'), times: q('.lt-times'), months: q('.lt-months'), dist: q('.lt-distance') }; });
 check('移动端卡片保留 12 列全部信息（无截断）', mSecondary.name.includes('武当山') && mSecondary.type.includes('补贴票') && mSecondary.price.includes('¥240') && mSecondary.price.includes('省') && mSecondary.times.includes('限') && mSecondary.months.includes('月') && mSecondary.dist.length > 0 && mSecondary.place.includes('十堰') && mSecondary.grade.includes('5A') && mSecondary.bookable.length > 0 && mSecondary.rule.includes('法定节假日不可用'), JSON.stringify(mSecondary));
 await mNoOverflow('移动端权益清单');
@@ -2501,9 +2555,10 @@ const xLedger = await xp.evaluate(() => {
   const doc = document.documentElement; const row = document.querySelector('.ledger-row'); const rule = row ? row.querySelector('td[data-label="规则/提示"]') : null; const months = row ? row.querySelector('td[data-label="适宜月份"]') : null; const dist = row ? row.querySelector('td[data-label="距离"]') : null; const thead = document.querySelector('.ledger-table thead');
   const paid = document.querySelector('.ledger-row[data-id="301"]');
   const paidCells = paid ? [...paid.querySelectorAll('th,td')].map(c => { const r = c.getBoundingClientRect(); return { tag: c.className || c.tagName, w: Math.round(r.width), h: Math.round(r.height), sw: c.scrollWidth, cw: c.clientWidth, text: c.textContent.trim() }; }) : [];
-  return { sw: doc.scrollWidth, cw: doc.clientWidth, rowSW: row ? row.scrollWidth : 0, rowCW: row ? row.clientWidth : 0, rowDisplay: row ? getComputedStyle(row).display : '', ruleText: rule ? rule.textContent.trim() : '', ruleSW: rule ? rule.scrollWidth : 0, ruleCW: rule ? rule.clientWidth : 0, monthsText: months ? months.textContent.trim() : '', distText: dist ? dist.textContent.trim() : '', headHidden: !thead || getComputedStyle(thead).display === 'none', tdCount: row ? row.querySelectorAll('td[data-label]').length : 0, paidSW: paid ? paid.scrollWidth : 0, paidCW: paid ? paid.clientWidth : 0, paidH: paid ? Math.round(paid.getBoundingClientRect().height) : 0, paidCells };
+  const rowCS = row ? getComputedStyle(row) : null;
+  return { sw: doc.scrollWidth, cw: doc.clientWidth, rowSW: row ? row.scrollWidth : 0, rowCW: row ? row.clientWidth : 0, rowDisplay: row ? rowCS.display : '', rowBorderLeft: rowCS ? parseFloat(rowCS.borderLeftWidth) : 0, rowRadius: rowCS ? parseFloat(rowCS.borderTopLeftRadius) : 99, ruleText: rule ? rule.textContent.trim() : '', ruleSW: rule ? rule.scrollWidth : 0, ruleCW: rule ? rule.clientWidth : 0, monthsText: months ? months.textContent.trim() : '', distText: dist ? dist.textContent.trim() : '', headHidden: !thead || getComputedStyle(thead).display === 'none', tdCount: row ? row.querySelectorAll('td[data-label]').length : 0, paidSW: paid ? paid.scrollWidth : 0, paidCW: paid ? paid.clientWidth : 0, paidH: paid ? Math.round(paid.getBoundingClientRect().height) : 0, paidCells };
 });
-check('320px 权益清单紧凑卡片无横向溢出且规则/提示、适宜月份完整显示，表头隐藏', xLedger.sw <= xLedger.cw + 1 && xLedger.rowSW <= xLedger.rowCW + 1 && xLedger.rowDisplay === 'grid' && xLedger.ruleSW <= xLedger.ruleCW + 1 && xLedger.ruleText === '法定节假日不可用' && xLedger.monthsText.includes('4–5、9–10 月') && xLedger.distText === '未设家' && xLedger.headHidden && xLedger.tdCount === 11, JSON.stringify(xLedger));
+check('320px 权益清单紧凑卡片无横向溢出且规则/提示、适宜月份完整显示，表头隐藏', xLedger.sw <= xLedger.cw + 1 && xLedger.rowSW <= xLedger.rowCW + 1 && xLedger.rowDisplay === 'grid' && xLedger.rowBorderLeft >= 1 && xLedger.rowRadius <= 2 && xLedger.ruleSW <= xLedger.ruleCW + 1 && xLedger.ruleText === '法定节假日不可用' && xLedger.monthsText.includes('4–5、9–10 月') && xLedger.distText === '未设家' && xLedger.headHidden && xLedger.tdCount === 11, JSON.stringify(xLedger));
 check('320px 付费参考景点长标签卡片完整可见且不溢出', xLedger.paidSW <= xLedger.paidCW + 1 && xLedger.paidCells.length === 12 && xLedger.paidCells.every(c => c.h > 0 && c.sw <= c.cw + 1) && xLedger.paidCells.some(c => c.text.includes('付费景点（参考）')) && xLedger.paidH <= 280, JSON.stringify({ paidSW: xLedger.paidSW, paidCW: xLedger.paidCW, paidH: xLedger.paidH, cells: xLedger.paidCells.map(c => ({ t: c.tag, h: c.h, sw: c.sw, cw: c.cw })) }));
 const xBenefitFilterClosed = await xp.evaluate(() => { const btn = document.querySelector('#benefit-filter-toggle'); const panel = document.querySelector('#benefit-filter-panel'); const r = btn ? btn.getBoundingClientRect() : null; return { visible: !!btn && getComputedStyle(btn).display !== 'none' && r.width > 0 && r.height >= 44, expanded: btn?.getAttribute('aria-expanded'), text: btn?.innerText.trim() || '', panelH: panel ? Math.round(panel.getBoundingClientRect().height) : -1 }; });
 check('320px 权益筛选按钮可见且默认收起', xBenefitFilterClosed.visible && xBenefitFilterClosed.expanded === 'false' && xBenefitFilterClosed.text === '筛选' && xBenefitFilterClosed.panelH === 0, JSON.stringify(xBenefitFilterClosed));

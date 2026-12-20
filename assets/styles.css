@@ -2033,12 +2033,54 @@ input[type='date'] {
   color: var(--ink);
 }
 
-/* ————————————————————————————— 权益清单 ————————————————————————————— */
+/* ————————————————————————————— 权益清单 · 台账页 ————————————————————————————— */
+
+.page.page--ledger {
+  gap: 0;
+}
+
+.page-kicker {
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.18em;
+  color: var(--cinnabar-deep);
+}
+
+.ledger-sheet {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: linear-gradient(180deg, rgba(252, 248, 239, 0.94), rgba(250, 244, 232, 0.86));
+  border-top: 2px solid var(--pine);
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.ledger-sheet .page-head {
+  padding: 22px 26px 18px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.ledger-sheet .page-head::after {
+  left: 26px;
+}
+
+.ledger-sheet .page-lead {
+  margin-top: 8px;
+}
 
 .filters {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+  padding: 18px 26px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .filter-tools {
@@ -2112,14 +2154,15 @@ input[type='date'] {
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
-  margin: 0 0 12px;
-  padding: 10px 12px 10px 14px;
+  margin: 0;
+  padding: 0 26px 12px;
   font-size: 13px;
   color: var(--ink-soft);
-  background: rgba(251, 246, 234, 0.72);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--cinnabar);
-  border-radius: 2px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .filter-summary {
@@ -2174,12 +2217,12 @@ input[type='date'] {
 }
 
 .filter-count {
-  padding: 2px 8px;
+  padding: 0;
   font-size: 11.5px;
   font-weight: 700;
   color: #1D473D;
-  background: var(--teal-soft);
-  border-radius: 2px;
+  background: transparent;
+  border-radius: 0;
 }
 
 .filter-bar-actions {
@@ -2193,10 +2236,12 @@ input[type='date'] {
 .view-switch {
   display: inline-flex;
   align-items: center;
-  padding: 2px;
-  background: rgba(244, 236, 220, 0.7);
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
+  gap: 2px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
 }
 
 .view-switch-btn {
@@ -2204,7 +2249,8 @@ input[type='date'] {
   align-items: center;
   justify-content: center;
   height: 32px;
-  padding: 0 12px;
+  margin-bottom: -1px;
+  padding: 0 10px;
   font: inherit;
   font-size: 12.5px;
   font-weight: 700;
@@ -2213,20 +2259,22 @@ input[type='date'] {
   white-space: nowrap;
   background: transparent;
   border: 0;
-  border-radius: 2px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
   cursor: pointer;
-  transition: background-color 0.16s, color 0.16s;
+  transition: background-color 0.16s, color 0.16s, border-color 0.16s;
 }
 
 .view-switch-btn:hover {
   color: var(--ink);
-  background: rgba(255, 252, 244, 0.72);
+  background: rgba(243, 226, 184, 0.22);
 }
 
 .view-switch-btn.is-active {
-  color: var(--paper-light);
-  background: var(--pine);
-  box-shadow: 0 1px 3px rgba(10, 33, 29, 0.2);
+  color: var(--cinnabar-deep);
+  background: transparent;
+  border-bottom-color: var(--cinnabar);
+  box-shadow: none;
 }
 
 .view-switch-btn:focus-visible {
@@ -2235,19 +2283,23 @@ input[type='date'] {
 }
 
 .matrix-hint {
-  margin: 12px 0 0;
+  margin: 12px 26px 0;
   font-size: 12px;
   line-height: 1.65;
   color: var(--ink-soft);
 }
 
 .ledger-matrix-wrap {
+  width: auto;
   max-width: 100%;
-  margin-top: 14px;
+  margin: 14px 26px 22px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  background: rgba(251, 246, 234, 0.72);
-  border: 1px solid var(--line-strong);
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--line-strong);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .ledger-matrix {
@@ -2278,7 +2330,7 @@ input[type='date'] {
 }
 
 .mx-col {
-  background: rgba(244, 236, 220, 0.55);
+  background: rgba(244, 236, 220, 0.35);
 }
 
 .mx-col:last-child {
@@ -2354,9 +2406,9 @@ input[type='date'] {
 }
 
 .mx-row.is-season .mx-season {
-  background-color: #F1DBAE;
-  background-image: linear-gradient(180deg, #F7E7C2, #F1DBAE);
-  box-shadow: inset 4px 0 0 var(--gold);
+  background-color: var(--paper-light);
+  background-image: linear-gradient(180deg, rgba(243, 226, 184, 0.62), rgba(243, 226, 184, 0.32));
+  box-shadow: inset 3px 0 0 var(--gold);
 }
 
 .mx-row.is-season .mx-row-count {
@@ -2372,7 +2424,7 @@ input[type='date'] {
 .mx-cell {
   padding: 8px;
   vertical-align: top;
-  background: rgba(255, 252, 244, 0.42);
+  background: transparent;
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
@@ -2496,11 +2548,15 @@ input[type='date'] {
 }
 
 .ledger-table-wrap {
-  width: 100%;
+  width: auto;
   max-width: 100%;
+  margin: 0 26px 22px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  border-bottom: 1px solid var(--line-strong);
+  border: 0;
+  border-left: 1px solid var(--line-strong);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .ledger-table {
@@ -2521,8 +2577,8 @@ input[type='date'] {
   color: var(--ink-faint);
   text-align: left;
   white-space: nowrap;
-  background: var(--paper-light, #FCF8EE);
-  border-bottom: 1px solid var(--line-strong);
+  background: transparent;
+  border-bottom: 2px solid var(--line-strong);
 }
 
 .ledger-table tbody th,
@@ -2555,15 +2611,12 @@ input[type='date'] {
 .ledger-table thead .lt-id {
   z-index: 3;
   color: var(--ink-faint);
+  background-color: var(--paper-light, #FCF8EE);
 }
 
 .ledger-row {
   cursor: pointer;
   transition: background-color 0.16s;
-}
-
-.ledger-table tbody tr.ledger-row:nth-child(even) {
-  background-color: rgba(250, 244, 230, 0.56);
 }
 
 .ledger-row:focus-visible {
@@ -2572,31 +2625,42 @@ input[type='date'] {
 }
 
 .ledger-table tbody tr:hover td {
-  background-color: rgba(251, 246, 234, 0.86);
+  background-color: rgba(243, 226, 184, 0.24);
 }
 
 .ledger-table tbody tr:hover .lt-id {
-  background-color: #FBF4E2;
+  background-color: var(--paper-light, #FCF8EE);
   box-shadow: inset 3px 0 0 var(--cinnabar);
 }
 
-.ledger-row.is-season td {
-  background-image: linear-gradient(90deg, rgba(243, 226, 184, 0.84), rgba(243, 226, 184, 0.4) 54%, rgba(251, 246, 234, 0.24));
+.ledger-table tbody tr.ledger-row.is-season > th.lt-id {
+  background-color: var(--paper-light, #FCF8EE);
+  background-image: none;
+  box-shadow: inset 3px 0 0 var(--gold);
 }
 
-.ledger-row.is-season .lt-id {
-  background-color: #F5E9C8;
-  background-image: linear-gradient(180deg, rgba(248, 232, 190, 0.95), rgba(243, 226, 184, 0.88));
-  box-shadow: inset 4px 0 0 var(--gold), inset 0 0 0 1px rgba(216, 163, 62, 0.22);
+.ledger-table tbody tr.ledger-row.is-season > td {
+  background-color: transparent;
+  background-image: none;
 }
 
-.ledger-row.is-season:hover td {
-  background-color: rgba(243, 226, 184, 0.72);
+.ledger-table tbody tr.ledger-row.is-season > td[data-label="适宜月份"] {
+  background-color: rgba(243, 226, 184, 0.32);
+  background-image: linear-gradient(90deg, rgba(243, 226, 184, 0.9), rgba(243, 226, 184, 0.4));
 }
 
-.ledger-row.is-season:hover .lt-id {
-  background-color: #F3E2AE;
-  box-shadow: inset 4px 0 0 var(--gold), inset 0 0 0 1px rgba(216, 163, 62, 0.32);
+.ledger-table tbody tr.ledger-row.is-season:hover > td {
+  background-color: rgba(243, 226, 184, 0.24);
+}
+
+.ledger-table tbody tr.ledger-row.is-season:hover > td[data-label="适宜月份"] {
+  background-color: rgba(243, 226, 184, 0.46);
+  background-image: linear-gradient(90deg, rgba(243, 226, 184, 0.96), rgba(243, 226, 184, 0.5));
+}
+
+.ledger-table tbody tr.ledger-row.is-season > th.lt-id,
+.ledger-table tbody tr.ledger-row.is-season:hover > th.lt-id {
+  box-shadow: inset 3px 0 0 var(--gold);
 }
 
 .ledger-table td[data-label="名称"] {
@@ -2769,6 +2833,21 @@ input[type='date'] {
   box-shadow: 0 1px 2px rgba(90, 58, 14, 0.24);
 }
 
+/* 台账页里的「本月」用纸色小印章，不再用实心金色胶囊 */
+.ledger-sheet .season-flag {
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.55;
+  letter-spacing: 0.04em;
+  color: var(--cinnabar-deep);
+  background-color: var(--paper-light);
+  background-image: none;
+  border: 1px solid rgba(184, 67, 46, 0.55);
+  border-radius: 2px;
+  box-shadow: none;
+}
+
 .pay-tag {
   display: inline-flex;
   align-items: center;
@@ -2784,26 +2863,26 @@ input[type='date'] {
 
 .pay-tag--free {
   color: #1D473D;
-  background: var(--teal-soft);
-  border: 1px solid rgba(46, 107, 93, 0.24);
+  background: rgba(46, 107, 93, 0.08);
+  border: 1px solid rgba(46, 107, 93, 0.4);
 }
 
 .pay-tag--discount {
   color: var(--gold-ink);
-  background: rgba(216, 163, 62, 0.2);
-  border: 1px solid rgba(122, 83, 18, 0.3);
+  background: rgba(216, 163, 62, 0.12);
+  border: 1px solid rgba(122, 83, 18, 0.45);
 }
 
 .pay-tag--open {
   color: #5A3A0E;
-  background: linear-gradient(180deg, #F6E3B6, #EFD28F);
-  border: 1px solid rgba(122, 83, 18, 0.38);
+  background: rgba(216, 163, 62, 0.14);
+  border: 1px solid rgba(122, 83, 18, 0.45);
 }
 
 .pay-tag--paid {
   color: #233D6B;
-  background: linear-gradient(180deg, #EAF0FA, #D8E3F3);
-  border: 1px solid rgba(47, 79, 140, 0.32);
+  background: rgba(47, 79, 140, 0.08);
+  border: 1px solid rgba(47, 79, 140, 0.4);
 }
 
 .quota-dots {
@@ -2855,7 +2934,26 @@ input[type='date'] {
 }
 
 .empty-state--ledger {
-  margin-top: 18px;
+  margin: 0;
+  padding: 34px 24px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.ledger-sheet .scope-strip {
+  margin-top: 0;
+  padding: 14px 26px 17px;
+  color: #55411B;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.ledger-sheet .scope-strip svg {
+  stroke: var(--gold-ink);
 }
 
 /* ————————————————————————————— 弹层 ————————————————————————————— */
@@ -5635,6 +5733,34 @@ details[open] > .fold-summary .fold-chevron svg {
     line-height: 1.7;
   }
 
+  .ledger-sheet .page-head {
+    padding: 18px 16px 15px;
+  }
+
+  .ledger-sheet .page-head::after {
+    left: 16px;
+  }
+
+  .page-kicker {
+    margin-bottom: 5px;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+  }
+
+  .ledger-sheet .filters {
+    gap: 10px;
+    padding: 14px 16px 10px;
+  }
+
+  .ledger-sheet .scope-strip {
+    margin-top: 0;
+    padding: 12px 16px 15px;
+    font-size: 12px;
+    line-height: 1.7;
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+
   .filter-tools {
     display: flex;
     flex-wrap: wrap;
@@ -5665,6 +5791,8 @@ details[open] > .fold-summary .fold-chevron svg {
   .filter-bar {
     align-items: flex-start;
     flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 0 16px 10px;
   }
 
   .filter-bar-actions {
@@ -5676,6 +5804,14 @@ details[open] > .fold-summary .fold-chevron svg {
     height: 36px;
     padding: 0 10px;
     font-size: 12px;
+  }
+
+  .matrix-hint {
+    margin: 10px 16px 0;
+  }
+
+  .ledger-matrix-wrap {
+    margin: 12px 16px 18px;
   }
 
   .ledger-matrix {
@@ -5721,8 +5857,12 @@ details[open] > .fold-summary .fold-chevron svg {
   }
 
   .ledger-table-wrap {
+    width: auto;
+    margin: 0;
     overflow-x: visible;
-    border-bottom: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
 
   .ledger-table {
@@ -5739,8 +5879,8 @@ details[open] > .fold-summary .fold-chevron svg {
   .ledger-table tbody {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding-top: 2px;
+    gap: 0;
+    padding: 4px 16px 10px;
     border-top: 0;
   }
 
@@ -5753,37 +5893,35 @@ details[open] > .fold-summary .fold-chevron svg {
 
   .ledger-table tbody tr.ledger-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      "id type"
-      "name name"
-      "price price"
-      "times times"
-      "months distance"
-      "place grade"
-      "bookable bookable"
-      "rule rule";
-    gap: 5px 8px;
+      "id type detail"
+      "name name name"
+      "price price price"
+      "times times times"
+      "months months distance"
+      "place place grade"
+      "bookable bookable bookable"
+      "rule rule rule";
+    gap: 5px 6px;
     align-items: center;
     position: relative;
     width: 100%;
     padding: 10px 12px 11px;
-    background-color: var(--paper-light);
-    border: 1px solid var(--line);
-    border-radius: 2px;
-    box-shadow: 0 1px 0 rgba(16, 46, 41, 0.04);
-  }
-
-  .ledger-table tbody tr.ledger-row:nth-child(even) {
-    background-color: var(--paper-light);
+    background-color: transparent;
+    border: 0;
+    border-left: 2px solid var(--line-strong);
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
   }
 
   .ledger-table tbody tr.ledger-row.is-season {
-    background-color: #FBF3DF;
-    background-image: linear-gradient(90deg, rgba(243, 226, 184, 0.9), rgba(243, 226, 184, 0.45) 58%, rgba(251, 246, 234, 0.28));
-    border-color: rgba(216, 163, 62, 0.5);
-    border-left: 3px solid var(--gold);
-    box-shadow: 0 1px 0 rgba(16, 46, 41, 0.04);
+    background-color: transparent;
+    background-image: none;
+    border-left-color: var(--line-strong);
+    border-bottom-color: var(--line);
+    box-shadow: none;
   }
 
   .ledger-table tbody th.lt-id,
@@ -5802,11 +5940,17 @@ details[open] > .fold-summary .fold-chevron svg {
     overflow-wrap: anywhere;
   }
 
+  .ledger-table tbody td[data-label] {
+    min-width: 0;
+    max-width: none;
+  }
+
   .ledger-table tbody th.lt-id {
     grid-area: id;
     display: inline-flex;
     align-items: center;
     min-height: 32px;
+    padding-left: 5px;
     position: static;
     font-size: 10.5px;
     font-weight: 700;
@@ -5827,14 +5971,14 @@ details[open] > .fold-summary .fold-chevron svg {
     align-items: center;
     justify-content: flex-end;
     min-height: 32px;
-    margin-right: 36px;
+    margin-right: 0;
     text-align: right;
   }
 
   .ledger-table tbody td.lt-detail {
-    position: absolute;
-    top: 8px;
-    right: 8px;
+    grid-area: detail;
+    justify-self: end;
+    position: static;
     width: 32px;
     min-width: 0;
     height: 32px;
@@ -5949,9 +6093,20 @@ details[open] > .fold-summary .fold-chevron svg {
     min-width: 0;
   }
 
-  .ledger-table tbody tr.ledger-row.is-season td,
-  .ledger-table tbody tr.ledger-row:hover td {
+  .ledger-table tbody tr.ledger-row.is-season > td,
+  .ledger-table tbody tr.ledger-row:hover > td {
     background-color: transparent;
+    background-image: none;
+  }
+
+  .ledger-table tbody tr.ledger-row.is-season > td[data-label="适宜月份"] {
+    background-color: rgba(243, 226, 184, 0.32);
+    background-image: linear-gradient(90deg, rgba(243, 226, 184, 0.9), rgba(243, 226, 184, 0.4));
+  }
+
+  .ledger-table tbody tr.ledger-row.is-season:hover > td[data-label="适宜月份"] {
+    background-color: rgba(243, 226, 184, 0.46);
+    background-image: linear-gradient(90deg, rgba(243, 226, 184, 0.96), rgba(243, 226, 184, 0.5));
   }
 
   .ledger-table tbody tr.ledger-row:hover .lt-id {
@@ -5959,10 +6114,16 @@ details[open] > .fold-summary .fold-chevron svg {
     box-shadow: none;
   }
 
+  .ledger-table tbody tr.ledger-row.is-season > th.lt-id,
+  .ledger-table tbody tr.ledger-row.is-season:hover > th.lt-id {
+    background-color: transparent;
+    box-shadow: inset 3px 0 0 var(--gold);
+  }
+
   .ledger-matrix .mx-season,
   .ledger-matrix .mx-corner {
     background-color: var(--paper-light);
-    box-shadow: 2px 0 5px rgba(16, 46, 41, 0.08);
+    box-shadow: inset -1px 0 0 var(--line-strong);
   }
 
   .ledger-matrix .mx-corner {
@@ -5970,7 +6131,7 @@ details[open] > .fold-summary .fold-chevron svg {
   }
 
   .ledger-matrix .mx-row.is-season .mx-season {
-    background-color: #F1DBAE;
+    background-color: var(--paper-light);
   }
 
   .detail-intro {
