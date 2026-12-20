@@ -557,12 +557,15 @@ assert.ok(swText.includes('./assets/map-config.js'), '预缓存应包含 map-con
 assert.ok(swText.includes('./assets/coords.js'), '预缓存应包含 coords.js');
 
 // —— 字体子集化（降低首屏体积，仍由 OFL 许可覆盖） ——
+let fontTotalBytes = 0;
 ['ma-shan-zheng-sc.woff2', 'zcool-xiaowei-sc.woff2'].forEach((name) => {
   const fontPath = path.join(__dirname, '..', 'assets', 'fonts', name);
   assert.ok(fs.existsSync(fontPath), `缺少字体文件 ${name}`);
   const size = fs.statSync(fontPath).size;
+  fontTotalBytes += size;
   assert.ok(size > 10000 && size < 1024 * 1024, `${name} 应已子集化且小于 1 MB（实际 ${size} 字节）`);
 });
+assert.ok(fontTotalBytes < 1024 * 1024, `两份字体合计应小于 1 MB（实际 ${fontTotalBytes} 字节）`);
 ['LICENSE-ma-shan-zheng.txt', 'LICENSE-zcool-xiaowei.txt'].forEach((name) => {
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', 'fonts', name)), `缺少字体许可 ${name}`);
 });
