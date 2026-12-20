@@ -1507,6 +1507,7 @@
       '<div class="page">' +
         '<header class="page-head">' +
           '<div class="page-head-copy">' +
+            '<p class="page-kicker">第 02 册 · 行程手帖</p>' +
             '<h1 class="page-title"><span class="title-seal" aria-hidden="true">程</span>行程手帖</h1>' +
             '<p class="page-lead">把想去的周末写下来。本册会按行程日倒推每处景点的最晚预约日，顺手算清卡内补差与预计省下。</p>' +
           '</div>' +
@@ -1653,6 +1654,7 @@
       '<div class="page">' +
         '<header class="page-head">' +
           '<div class="page-head-copy">' +
+            '<p class="page-kicker">第 04 册 · 我的行囊</p>' +
             '<h1 class="page-title"><span class="title-seal" aria-hidden="true">囊</span>我的行囊</h1>' +
             '<p class="page-lead">激活日期、卡价与入园记录都收在这里。数据只留在这台设备的浏览器里，换设备前记得导出备份。</p>' +
           '</div>' +
@@ -3119,7 +3121,7 @@
       opts = opts || {};
       ui.confirm = { resolve: resolve, lastFocused: document.activeElement };
       dialog.innerHTML =
-        '<div class="confirm-inner" role="document">' +
+        '<div class="confirm-inner confirm-inner--folio" role="document">' +
           '<div class="confirm-mark" aria-hidden="true">' + esc(opts.mark || '！') + '</div>' +
           '<h2 class="confirm-title" id="confirm-title">' + esc(opts.title || '请确认') + '</h2>' +
           '<p class="confirm-message" id="confirm-message">' + esc(opts.message || '') + '</p>' +
@@ -3176,7 +3178,7 @@
     opts = opts || {};
     var afterTitleHTML = typeof opts.afterTitleHTML === 'string' ? opts.afterTitleHTML : '';
     return (
-      '<div class="sheet-inner' + (wide ? ' sheet-inner--wide' : '') + '">' +
+      '<div class="sheet-inner sheet-inner--folio' + (wide ? ' sheet-inner--wide' : '') + '">' +
         '<div class="sheet-head">' +
           '<div class="sheet-head-copy">' +
             '<div class="sheet-kicker">' + esc(kicker) + '</div>' +

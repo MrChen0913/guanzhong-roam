@@ -323,6 +323,32 @@ const fonts = await page.evaluate(async () => { await document.fonts.ready; retu
 check('本地字体 Ma Shan Zheng 已加载', fonts.ma, fonts.loaded.join(', '));
 check('本地字体 ZCOOL XiaoWei 已加载', fonts.zcool);
 await noOverflow('桌面首页');
+const homeGrammar = await page.evaluate(() => {
+  const kicker = document.querySelector('.hero-kicker');
+  const title = document.querySelector('.hero-title');
+  const sub = document.querySelector('.hero-sub');
+  const actions = [...document.querySelectorAll('.hero-actions .btn')];
+  const folios = [...document.querySelectorAll('.home-grid > .folio')].map(el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
+  const overlap = folios.length >= 2 ? !(folios[0].right <= folios[1].left + 1 || folios[1].right <= folios[0].left + 1 || folios[0].bottom <= folios[1].top + 1 || folios[1].bottom <= folios[0].top + 1) : false;
+  const ks = kicker ? getComputedStyle(kicker) : null;
+  const cityTabs = [...document.querySelectorAll('.city-tab')];
+  return {
+    kicker: kicker ? kicker.textContent.trim() : '',
+    kickerStyle: { fontSize: ks ? ks.fontSize : '', letterSpacing: ks ? ks.letterSpacing : '' },
+    title: title ? title.textContent.trim() : '',
+    sub: sub ? sub.innerText.trim() : '',
+    actions: actions.map(b => ({ text: b.innerText.trim(), h: Math.round(b.getBoundingClientRect().height) })),
+    homeGrid: !!document.querySelector('.home-grid'),
+    cityShelf: !!document.querySelector('.city-shelf'),
+    folios: folios.length,
+    overlap: overlap,
+    cityTabsOk: cityTabs.length === 10 && cityTabs.every(b => b.getBoundingClientRect().height >= 44),
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth
+  };
+});
+check('首页 hero-kicker 保留原文，标题/导语/主动作齐全且按钮 ≥44px、无横向溢出', homeGrammar.kicker === '西安旅游集团 · 2027 版关中平原主题卡' && homeGrammar.title === '关中漫游册' && homeGrammar.sub.length > 10 && homeGrammar.actions.length === 2 && homeGrammar.actions.every(a => a.h >= 44) && homeGrammar.cityTabsOk && homeGrammar.sw <= homeGrammar.cw + 1, JSON.stringify(homeGrammar));
+check('首页保留 .home-grid / .city-shelf 布局且卡片无异常重叠', homeGrammar.homeGrid && homeGrammar.cityShelf && homeGrammar.folios === 2 && !homeGrammar.overlap, JSON.stringify(homeGrammar));
 await shot('desktop-home.png');
 
 // —— 漫游地图：导航、权益地图、筛选、预览卡、原地同步、XSS ——
@@ -753,6 +779,21 @@ const ledgerSurface = await page.evaluate(() => {
   };
 });
 check('权益页为连续台账纸面：ledger-sheet 包含页头、筛选、结果与口径页脚，册号为第 03 册 · 权益台账', ledgerSurface.pageLedger && ledgerSurface.hasHead && ledgerSurface.hasFilters && ledgerSurface.hasResults && ledgerSurface.hasScope && ledgerSurface.direct && ledgerSurface.kicker === '第 03 册 · 权益台账', JSON.stringify(ledgerSurface));
+const benefitsHead = await page.evaluate(() => {
+  const head = document.querySelector('.ledger-sheet .page-head');
+  const kicker = head ? head.querySelector('.page-kicker') : null;
+  const title = head ? head.querySelector('.page-title') : null;
+  const lead = head ? head.querySelector('.page-lead') : null;
+  const action = head ? head.querySelector('.page-head-aside .btn') : null;
+  const ks = kicker ? getComputedStyle(kicker) : null;
+  return {
+    kickerStyle: { fontSize: ks ? ks.fontSize : '', letterSpacing: ks ? ks.letterSpacing : '' },
+    title: title ? title.textContent.trim() : '',
+    lead: lead ? lead.innerText.trim() : '',
+    action: action ? { text: action.innerText.trim(), h: Math.round(action.getBoundingClientRect().height) } : null
+  };
+});
+check('权益页页头保留标题/导语/主动作，册号字体字距与首页 hero-kicker 统一', benefitsHead.title.includes('权益清单') && benefitsHead.lead.length > 10 && !!benefitsHead.action && benefitsHead.action.h >= 44 && benefitsHead.kickerStyle.fontSize === homeGrammar.kickerStyle.fontSize && benefitsHead.kickerStyle.letterSpacing === homeGrammar.kickerStyle.letterSpacing, JSON.stringify(benefitsHead));
 check('权益筛选条与结果区不再套卡片外框（无卡片边框/阴影/圆角）', ledgerSurface.filtersBorder === '0px|0px|0px|0px' && ledgerSurface.filtersShadow === 'none' && ledgerSurface.filtersBg === 'rgba(0, 0, 0, 0)' && ledgerSurface.barBorder === '0px|0px|0px' && ledgerSurface.barShadow === 'none' && ledgerSurface.barRadius <= 2 && ledgerSurface.wrapBorder === '0px|0px|0px' && ledgerSurface.wrapShadow === 'none' && ledgerSurface.wrapRadius <= 2, JSON.stringify(ledgerSurface));
 const ledgerClasses = await page.evaluate(() => {
   const row = document.querySelector('.ledger-row');
@@ -1199,7 +1240,32 @@ await page.waitForSelector('#confirm[open]');
 check('删除记录弹出确认框', (await page.locator('#confirm-title').textContent()) === '删除这条入园记录？');
 const cgeo = await page.evaluate(() => { const r = document.querySelector('#confirm .confirm-inner').getBoundingClientRect(); return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, vw: innerWidth, vh: innerHeight, w: Math.round(r.width) }; });
 check('桌面确认框水平垂直居中', Math.abs(cgeo.cx - cgeo.vw / 2) <= 2 && Math.abs(cgeo.cy - cgeo.vh / 2) <= 2, JSON.stringify(cgeo));
+const confirmFolio = await page.evaluate(() => {
+  const inner = document.querySelector('#confirm .confirm-inner');
+  const mark = inner ? inner.querySelector('.confirm-mark') : null;
+  const mcs = mark ? getComputedStyle(mark) : null;
+  const mr = mark ? mark.getBoundingClientRect() : null;
+  const dcs = inner ? getComputedStyle(inner) : null;
+  return {
+    folio: !!inner && inner.classList.contains('confirm-inner--folio'),
+    title: document.querySelector('#confirm-title') ? document.querySelector('#confirm-title').textContent : '',
+    markText: mark ? mark.textContent : '',
+    markRadius: mcs ? parseFloat(mcs.borderTopLeftRadius) : 99,
+    markW: mr ? Math.round(mr.width) : 0,
+    markH: mr ? Math.round(mr.height) : 0,
+    markDisplay: mcs ? mcs.display : '',
+    cancelFocus: !!inner && document.activeElement === inner.querySelector('[data-confirm-cancel]'),
+    topBorder: dcs ? parseFloat(dcs.borderTopWidth) : 0
+  };
+});
+check('确认框带 .confirm-inner--folio、印章为小圆角（≤4px）且默认聚焦取消按钮', confirmFolio.folio && confirmFolio.title === '删除这条入园记录？' && confirmFolio.markText === '删' && confirmFolio.markRadius <= 4 && confirmFolio.markW >= 32 && confirmFolio.markH >= 32 && confirmFolio.markDisplay === 'grid' && confirmFolio.cancelFocus && confirmFolio.topBorder >= 1, JSON.stringify(confirmFolio));
 await page.screenshot({ path: path.join(SHOTS, 'desktop-confirm.png'), fullPage: false });
+await page.mouse.click(12, 12);
+await page.waitForSelector('#confirm', { state: 'hidden' });
+await settle(100);
+check('点击确认框外空白可关闭且不改记录', (await page.evaluate(() => RoamApp.state.visits.length === 1 && !document.querySelector('#confirm').open)));
+await page.locator('.visit-history [data-action="delete-visit"]').click();
+await page.waitForSelector('#confirm[open]');
 await page.locator('#confirm [data-confirm-cancel]').click();
 await page.waitForSelector('#confirm', { state: 'hidden' });
 await settle();
@@ -1222,12 +1288,57 @@ check('弹层关闭后解除滚动锁定', !(await page.locator('body').evaluate
 // —— 行程编辑器：校验、按偏好挑 3 处、排序/移除/勾选、转义 ——
 await page.locator('.spine-nav [data-nav="trips"]').click();
 await page.waitForSelector('.routes-section');
+const tripsHead = await page.evaluate(() => {
+  const head = document.querySelector('.page-head');
+  const kicker = head ? head.querySelector('.page-kicker') : null;
+  const title = head ? head.querySelector('.page-title') : null;
+  const lead = head ? head.querySelector('.page-lead') : null;
+  const action = head ? head.querySelector('.page-head-aside [data-action="new-plan"]') : null;
+  const routeBtns = [...document.querySelectorAll('.route-card .btn')];
+  const routeCards = [...document.querySelectorAll('.route-card')].map(el => { const r = el.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) }; });
+  const overlap = routeCards.some((a, i) => routeCards.some((b, j) => j > i && !(a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1)));
+  const ks = kicker ? getComputedStyle(kicker) : null;
+  return {
+    kicker: kicker ? kicker.textContent.trim() : '',
+    title: title ? title.textContent.trim() : '',
+    lead: lead ? lead.innerText.trim() : '',
+    actionH: action ? Math.round(action.getBoundingClientRect().height) : 0,
+    kickerStyle: { fontSize: ks ? ks.fontSize : '', letterSpacing: ks ? ks.letterSpacing : '' },
+    plansSection: !!document.querySelector('.plans-section'),
+    routesSection: !!document.querySelector('.routes-section'),
+    routeBtnsOk: routeBtns.length === 8 && routeBtns.every(b => b.getBoundingClientRect().height >= 44),
+    overlap: overlap,
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth
+  };
+});
+check('行程页页头册号为「第 02 册 · 行程手帖」，标题/导语/主动作齐全且无横向溢出', tripsHead.kicker === '第 02 册 · 行程手帖' && tripsHead.title.includes('行程手帖') && tripsHead.lead.length > 10 && tripsHead.actionH >= 44 && tripsHead.sw <= tripsHead.cw + 1, JSON.stringify(tripsHead));
+check('行程页册号与 hero-kicker 字体字距统一，保留 .plans-section/.routes-section 且按钮 ≥44px、卡片不重叠', tripsHead.kickerStyle.fontSize === homeGrammar.kickerStyle.fontSize && tripsHead.kickerStyle.letterSpacing === homeGrammar.kickerStyle.letterSpacing && tripsHead.plansSection && tripsHead.routesSection && tripsHead.routeBtnsOk && !tripsHead.overlap, JSON.stringify(tripsHead));
 check('行程页空态 + 8 条灵感路线', (await page.locator('.empty-state--plans').count()) === 1 && (await page.locator('.route-card').count()) === 8);
 await noOverflow('桌面行程页（空）');
 await shot('desktop-trips-empty.png');
 
 await page.locator('.page-head [data-action="new-plan"]').click();
 await page.waitForSelector('#sheet[open] #plan-editor-form');
+const editorFolio = await page.evaluate(() => {
+  const inner = document.querySelector('#sheet .sheet-inner');
+  const head = inner ? inner.querySelector('.sheet-head') : null;
+  const cs = head ? getComputedStyle(head) : null;
+  const close = inner ? inner.querySelector('.sheet-close') : null;
+  const title = inner ? inner.querySelector('#sheet-title') : null;
+  const ics = inner ? getComputedStyle(inner) : null;
+  return {
+    folio: !!inner && inner.classList.contains('sheet-inner--folio'),
+    wide: !!inner && inner.classList.contains('sheet-inner--wide'),
+    headLineStyle: cs ? cs.borderBottomStyle : '',
+    headLineWidth: cs ? parseFloat(cs.borderBottomWidth) : 0,
+    title: title ? title.textContent : '',
+    closeFocus: !!close && document.activeElement === close,
+    closeH: close ? Math.round(close.getBoundingClientRect().height) : 0,
+    radius: ics ? parseFloat(ics.borderTopLeftRadius) : 99
+  };
+});
+check('新建行程弹层带 .sheet-inner--folio、.sheet-head 实线（≥1px），标题/关闭焦点与圆角保留', editorFolio.folio && editorFolio.wide && editorFolio.headLineStyle === 'solid' && editorFolio.headLineWidth >= 1 && editorFolio.title === '写一条新行程' && editorFolio.closeFocus && editorFolio.closeH >= 44 && editorFolio.radius <= 4, JSON.stringify(editorFolio));
 check('新建行程弹层默认日期为下周六', (await page.locator('#editor-date').inputValue()) === nextSat, `实际 ${await page.locator('#editor-date').inputValue()}`);
 check('新建行程候选为西安全部 48 处（含 10 处免费 + 6 处付费参考景点）', (await page.locator('#editor-picker-count').textContent()) === '共 48 处', await page.locator('#editor-picker-count').textContent());
 // 校验：名称为空
@@ -1299,6 +1410,20 @@ check('高亮 3.2 秒后自动移除', (await page.locator('.plan-card.is-highli
 // —— 编辑行程：改到今天 → 预约已过 ——
 await page.locator('.plan-card [data-action="edit-plan"]').click();
 await page.waitForSelector('#sheet[open] #plan-editor-form');
+const editFolio = await page.evaluate(() => {
+  const inner = document.querySelector('#sheet .sheet-inner');
+  const head = inner ? inner.querySelector('.sheet-head') : null;
+  const cs = head ? getComputedStyle(head) : null;
+  const close = inner ? inner.querySelector('.sheet-close') : null;
+  return {
+    folio: !!inner && inner.classList.contains('sheet-inner--folio'),
+    headLineStyle: cs ? cs.borderBottomStyle : '',
+    headLineWidth: cs ? parseFloat(cs.borderBottomWidth) : 0,
+    title: document.querySelector('#sheet-title') ? document.querySelector('#sheet-title').textContent : '',
+    closeFocus: !!close && document.activeElement === close
+  };
+});
+check('编辑行程弹层同样使用 .sheet-inner--folio、实线页眉与关闭焦点', editFolio.folio && editFolio.headLineStyle === 'solid' && editFolio.headLineWidth >= 1 && editFolio.title === `编辑「${XSS_TITLE}」` && editFolio.closeFocus, JSON.stringify(editFolio));
 check('编辑弹层回填名称与 3 处景点', (await page.locator('#editor-title').inputValue()) === XSS_TITLE && (await page.locator('#editor-selected-list .selected-item').count()) === 3);
 check('编辑弹层标题为「编辑…」', (await page.locator('#sheet-title').textContent()) === `编辑「${XSS_TITLE}」`);
 await page.fill('#editor-date', today);
@@ -1350,6 +1475,22 @@ await page.waitForSelector('.route-card');
 const beforeAdopt = await page.evaluate(() => RoamApp.state.plans.length);
 await page.locator('.route-card [data-action="adopt-route"][data-route-id="yuncheng-two-days"]').click();
 await page.waitForSelector('#sheet[open] #route-adopt-form');
+const routeFolio = await page.evaluate(() => {
+  const inner = document.querySelector('#sheet .sheet-inner');
+  const head = inner ? inner.querySelector('.sheet-head') : null;
+  const cs = head ? getComputedStyle(head) : null;
+  const close = inner ? inner.querySelector('.sheet-close') : null;
+  const title = inner ? inner.querySelector('#sheet-title') : null;
+  return {
+    folio: !!inner && inner.classList.contains('sheet-inner--folio'),
+    headLineStyle: cs ? cs.borderBottomStyle : '',
+    headLineWidth: cs ? parseFloat(cs.borderBottomWidth) : 0,
+    title: title ? title.textContent : '',
+    closeFocus: !!close && document.activeElement === close,
+    closeH: close ? Math.round(close.getBoundingClientRect().height) : 0
+  };
+});
+check('路线采用弹层带 .sheet-inner--folio、.sheet-head 实线（≥1px），标题/关闭焦点保留', routeFolio.folio && routeFolio.headLineStyle === 'solid' && routeFolio.headLineWidth >= 1 && routeFolio.title === '运城黄河古建两日' && routeFolio.closeFocus && routeFolio.closeH >= 44, JSON.stringify(routeFolio));
 check('路线采用弹层展示两日预览', (await page.locator('.preview-day').count()) === 2);
 check('采用弹层默认日期为下周六', (await page.locator('#route-date').inputValue()) === nextSat);
 await page.fill('#route-title', '');
@@ -1385,6 +1526,30 @@ check('取消路线采用不新增行程', (await page.evaluate(() => RoamApp.st
 // —— 我的行囊：设置、校验、XSS 转义、统计 ——
 await page.locator('.spine-nav [data-nav="me"]').click();
 await page.waitForSelector('#settings-form');
+const meHead = await page.evaluate(() => {
+  const head = document.querySelector('.page-head');
+  const kicker = head ? head.querySelector('.page-kicker') : null;
+  const title = head ? head.querySelector('.page-title') : null;
+  const lead = head ? head.querySelector('.page-lead') : null;
+  const ks = kicker ? getComputedStyle(kicker) : null;
+  const cols = [...document.querySelectorAll('.me-columns > .paper-panel')].map(el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
+  const overlap = cols.length >= 2 ? !(cols[0].right <= cols[1].left + 1 || cols[1].right <= cols[0].left + 1 || cols[0].bottom <= cols[1].top + 1 || cols[1].bottom <= cols[0].top + 1) : false;
+  const backupBtns = [...document.querySelectorAll('.backup-actions .btn')];
+  return {
+    kicker: kicker ? kicker.textContent.trim() : '',
+    title: title ? title.textContent.trim() : '',
+    lead: lead ? lead.innerText.trim() : '',
+    kickerStyle: { fontSize: ks ? ks.fontSize : '', letterSpacing: ks ? ks.letterSpacing : '' },
+    meColumns: !!document.querySelector('.me-columns'),
+    scopePanel: !!document.querySelector('.scope-panel'),
+    overlap: overlap,
+    buttonsOk: backupBtns.length === 3 && backupBtns.every(b => b.getBoundingClientRect().height >= 44),
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth
+  };
+});
+check('行囊页页头册号为「第 04 册 · 我的行囊」，标题/导语齐全且无横向溢出', meHead.kicker === '第 04 册 · 我的行囊' && meHead.title.includes('我的行囊') && meHead.lead.length > 10 && meHead.sw <= meHead.cw + 1, JSON.stringify(meHead));
+check('行囊页册号与 hero-kicker 字体字距统一，保留 .me-columns/.scope-panel 且按钮 ≥44px、卡片不重叠', meHead.kickerStyle.fontSize === homeGrammar.kickerStyle.fontSize && meHead.kickerStyle.letterSpacing === homeGrammar.kickerStyle.letterSpacing && meHead.meColumns && meHead.scopePanel && !meHead.overlap && meHead.buttonsOk, JSON.stringify(meHead));
 check('我的行囊页到达', (await page.evaluate(() => location.hash)) === '#/me');
 check('行囊备份说明提示备份可能包含家的位置与我的位置', (await page.locator('.backup-notes').innerText()).includes('家的位置与我的位置') && (await page.locator('.backup-notes').innerText()).includes('分享备份前请留意'));
 check('我的行囊时间线含刚才的入园记录与转义备注', (await page.locator('.timeline-item').count()) === 1 && (await page.locator('.timeline-item .tl-note').innerText()) === XSS_NOTE && (await page.locator('.timeline-item .tl-note img').count()) === 0);
@@ -1426,6 +1591,17 @@ check('票根显示有效期与新回本率 34%', (await page.locator('.id-statu
 const meText = await page.locator('#main').innerText();
 check('行囊总账按卡价 238 计算', meText.includes('¥80') && meText.includes('34%') && meText.includes('−¥158'), '');
 check('设置保存提示 toast', (await page.locator('#toast-region').innerText()).includes('设置已保存'));
+const toastInfo = await page.evaluate(() => {
+  const region = document.querySelector('#toast-region');
+  const t = region ? region.querySelector('.toast') : null;
+  return {
+    role: region ? region.getAttribute('role') : '',
+    live: region ? region.getAttribute('aria-live') : '',
+    text: t ? t.textContent : '',
+    radius: t ? parseFloat(getComputedStyle(t).borderTopLeftRadius) : 99
+  };
+});
+check('toast 保留 role=status 与文本，呈现为小圆角册页纸签', toastInfo.role === 'status' && toastInfo.live === 'polite' && toastInfo.text.includes('设置已保存') && toastInfo.radius <= 2, JSON.stringify(toastInfo));
 // 设置校验：非法卡价
 await page.fill('#settings-card-price', '0.5');
 await page.locator('#settings-form button[type="submit"]').click();
@@ -2567,6 +2743,22 @@ await mp.waitForSelector('#sheet', { state: 'hidden' });
 await mp.locator('.tabbar [data-nav="trips"]').click();
 await mp.waitForSelector('.routes-section');
 await mp.waitForTimeout(250);
+const mTripsHead = await mp.evaluate(() => {
+  const head = document.querySelector('.page-head');
+  const kicker = head ? head.querySelector('.page-kicker') : null;
+  const title = head ? head.querySelector('.page-title') : null;
+  const lead = head ? head.querySelector('.page-lead') : null;
+  const action = head ? head.querySelector('.page-head-aside .btn') : null;
+  return {
+    kicker: kicker ? kicker.textContent.trim() : '',
+    title: title ? title.textContent.trim() : '',
+    lead: lead ? lead.innerText.trim() : '',
+    actionH: action ? Math.round(action.getBoundingClientRect().height) : 0,
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth
+  };
+});
+check('移动端行程页保留册号「第 02 册 · 行程手帖」、标题/导语/主动作 ≥44px 且无横向溢出', mTripsHead.kicker === '第 02 册 · 行程手帖' && mTripsHead.title.includes('行程手帖') && mTripsHead.lead.length > 10 && mTripsHead.actionH >= 44 && mTripsHead.sw <= mTripsHead.cw + 1, JSON.stringify(mTripsHead));
 check('移动端行程页到达', (await mp.evaluate(() => location.hash)) === '#/trips');
 await mNoOverflow('移动端行程页');
 await mShot('mobile-trips.png');
@@ -2579,6 +2771,22 @@ const editorBox = await mp.evaluate(() => {
   return { dialogW: Math.round(r.width), dialogH: Math.round(r.height), vw: window.innerWidth, vh: window.innerHeight, scrollW: body.scrollWidth, clientW: body.clientWidth + 1, pickW: Math.round(pickBtn.width), pickH: Math.round(pickBtn.height) };
 });
 check('移动端行程编辑器弹层不横向溢出', editorBox.dialogW <= 390 && editorBox.scrollW <= editorBox.clientW, JSON.stringify(editorBox));
+const mEditorFolio = await mp.evaluate(() => {
+  const inner = document.querySelector('#sheet .sheet-inner');
+  const head = inner ? inner.querySelector('.sheet-head') : null;
+  const cs = head ? getComputedStyle(head) : null;
+  const close = inner ? inner.querySelector('.sheet-close') : null;
+  const cr = close ? close.getBoundingClientRect() : null;
+  return {
+    folio: !!inner && inner.classList.contains('sheet-inner--folio'),
+    lineStyle: cs ? cs.borderBottomStyle : '',
+    lineWidth: cs ? parseFloat(cs.borderBottomWidth) : 0,
+    title: document.querySelector('#sheet-title') ? document.querySelector('#sheet-title').textContent : '',
+    closeH: cr ? Math.round(cr.height) : 0,
+    radius: inner ? parseFloat(getComputedStyle(inner).borderTopLeftRadius) : 99
+  };
+});
+check('移动端编辑器弹层带 .sheet-inner--folio、.sheet-head 实线、小圆角与 ≥44px 关闭按钮', mEditorFolio.folio && mEditorFolio.lineStyle === 'solid' && mEditorFolio.lineWidth >= 1 && mEditorFolio.title === '写一条新行程' && mEditorFolio.closeH >= 44 && mEditorFolio.radius <= 4, JSON.stringify(mEditorFolio));
 await mShot('mobile-editor.png', false);
 await mp.locator('[data-action="pick-for-me"]').click();
 await mp.waitForTimeout(200);
@@ -2590,6 +2798,19 @@ await mp.waitForSelector('#sheet', { state: 'hidden' });
 await mp.locator('.tabbar [data-nav="me"]').click();
 await mp.waitForSelector('#settings-form');
 await mp.waitForTimeout(250);
+const mMeHead = await mp.evaluate(() => {
+  const kicker = document.querySelector('.page-head .page-kicker');
+  const title = document.querySelector('.page-head .page-title');
+  const lead = document.querySelector('.page-head .page-lead');
+  return {
+    kicker: kicker ? kicker.textContent.trim() : '',
+    title: title ? title.textContent.trim() : '',
+    lead: lead ? lead.innerText.trim() : '',
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth
+  };
+});
+check('移动端行囊页保留册号「第 04 册 · 我的行囊」、标题/导语且无横向溢出', mMeHead.kicker === '第 04 册 · 我的行囊' && mMeHead.title.includes('我的行囊') && mMeHead.lead.length > 10 && mMeHead.sw <= mMeHead.cw + 1, JSON.stringify(mMeHead));
 await mNoOverflow('移动端我的行囊');
 await mShot('mobile-me.png');
 // 移动端底部页签不被内容遮挡（固定定位贴在视口底部）

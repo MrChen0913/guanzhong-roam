@@ -544,11 +544,12 @@ ol, ul {
   width: 100%;
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: 18px var(--pad-x) 26px;
+  padding: 18px var(--pad-x) 28px;
   color: var(--ink-faint);
-  font-size: 12px;
-  line-height: 1.6;
-  border-top: 1px solid var(--line);
+  font-size: 11.5px;
+  line-height: 1.65;
+  letter-spacing: 0.02em;
+  border-top: 1px solid var(--line-strong);
 }
 
 /* ————————————————————————————— 按钮与表单 ————————————————————————————— */
@@ -1039,6 +1040,15 @@ input[type='date'] {
   min-width: 0;
 }
 
+.page-kicker {
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.18em;
+  color: var(--cinnabar-deep);
+}
+
 .page-title {
   display: flex;
   align-items: center;
@@ -1120,11 +1130,12 @@ input[type='date'] {
 
 .paper-panel {
   min-width: 0;
-  padding: 24px 26px;
-  background: rgba(251, 246, 234, 0.66);
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--pine);
-  border-radius: 1px;
+  padding: 22px 26px 20px;
+  background: rgba(251, 246, 234, 0.42);
+  border: 0;
+  border-top: 2px solid var(--pine);
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
 }
 
 .empty-state {
@@ -1191,7 +1202,7 @@ input[type='date'] {
     radial-gradient(circle at 82% 22%, rgba(216, 163, 62, 0.2), transparent 19rem),
     linear-gradient(135deg, #163C35 0%, #0F2E29 46%, #081E1A 100%);
   border: 1px solid rgba(216, 163, 62, 0.32);
-  box-shadow: var(--shadow-paper);
+  box-shadow: 0 8px 20px rgba(16, 46, 41, 0.07);
   overflow: hidden;
 }
 
@@ -1257,9 +1268,10 @@ input[type='date'] {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.2em;
+  line-height: 1.5;
+  letter-spacing: 0.18em;
   color: var(--gold-soft);
 }
 
@@ -1284,8 +1296,8 @@ input[type='date'] {
 .hero-sub {
   max-width: 31em;
   margin-top: 18px;
-  font-size: 15px;
-  line-height: 1.9;
+  font-size: 14.5px;
+  line-height: 1.8;
   color: rgba(244, 236, 220, 0.82);
 }
 
@@ -1357,7 +1369,7 @@ input[type='date'] {
   margin: -52px clamp(0px, 2vw, 28px) 0;
   background: var(--paper-light);
   border: 1px solid rgba(16, 46, 41, 0.32);
-  box-shadow: var(--shadow-ticket);
+  box-shadow: 0 18px 38px rgba(16, 46, 41, 0.14);
 }
 
 .ticket-main {
@@ -1680,9 +1692,10 @@ input[type='date'] {
 .home-grid > .folio {
   min-width: 0;
   padding: 22px 24px 18px;
-  background: rgba(251, 246, 234, 0.6);
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--pine);
+  background: rgba(251, 246, 234, 0.42);
+  border: 0;
+  border-top: 2px solid var(--pine);
+  border-bottom: 1px solid var(--line-strong);
 }
 
 .home-grid > .picks {
@@ -2037,15 +2050,6 @@ input[type='date'] {
 
 .page.page--ledger {
   gap: 0;
-}
-
-.page-kicker {
-  margin-bottom: 6px;
-  font-size: 11.5px;
-  font-weight: 700;
-  line-height: 1.5;
-  letter-spacing: 0.18em;
-  color: var(--cinnabar-deep);
 }
 
 .ledger-sheet {
@@ -3011,6 +3015,12 @@ input[type='date'] {
   overflow: hidden;
 }
 
+.sheet-inner--folio {
+  background:
+    linear-gradient(180deg, rgba(251, 246, 234, 0.98), rgba(247, 239, 224, 0.98));
+  box-shadow: 0 22px 64px rgba(7, 22, 19, 0.42);
+}
+
 .sheet-inner--wide {
   width: min(960px, calc(100vw - 32px));
 }
@@ -3024,9 +3034,9 @@ input[type='date'] {
   flex: 0 0 auto;
   padding: 20px 24px 15px 26px;
   background:
-    linear-gradient(90deg, rgba(216, 163, 62, 0.12), transparent 46%),
-    var(--paper-light);
-  border-bottom: 1px solid var(--line);
+    linear-gradient(90deg, rgba(216, 163, 62, 0.1), transparent 42%),
+    transparent;
+  border-bottom: 1px solid var(--line-strong);
 }
 
 .sheet-head::after {
@@ -3086,7 +3096,7 @@ input[type='date'] {
   gap: 10px;
   margin-top: 20px;
   padding-top: 16px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--line-strong);
 }
 
 .sheet-actions .btn {
@@ -3101,22 +3111,30 @@ input[type='date'] {
   border: 1px solid rgba(16, 46, 41, 0.38);
   border-top: 4px solid var(--cinnabar);
   border-radius: 2px;
-  box-shadow: var(--shadow-sheet);
+  box-shadow: 0 22px 64px rgba(7, 22, 19, 0.42);
+}
+
+.confirm-inner--folio {
+  background:
+    linear-gradient(180deg, rgba(216, 163, 62, 0.08), transparent 96px),
+    var(--paper-light);
 }
 
 .confirm-mark {
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 40px;
+  height: 40px;
   margin-bottom: 12px;
   font-family: var(--font-display);
-  font-size: 25px;
+  font-size: 24px;
   line-height: 1;
   color: var(--cinnabar);
+  background: rgba(184, 67, 46, 0.06);
   border: 2px solid rgba(184, 67, 46, 0.6);
-  border-radius: 3px;
-  transform: rotate(-3deg);
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(184, 67, 46, 0.16);
+  transform: rotate(-2deg);
 }
 
 .confirm-title {
@@ -3167,12 +3185,13 @@ input[type='date'] {
   line-height: 1.55;
   color: var(--paper-light);
   background: var(--pine);
+  border-top: 1px solid rgba(235, 201, 127, 0.24);
   border-left: 3px solid var(--gold);
   border-radius: 2px;
-  box-shadow: 0 12px 28px rgba(7, 22, 19, 0.34);
+  box-shadow: 0 6px 16px rgba(7, 22, 19, 0.28);
   opacity: 0;
   transform: translateY(8px);
-  transition: opacity 0.22s, transform 0.22s var(--ease);
+  transition: opacity 0.18s, transform 0.18s var(--ease);
 }
 
 .toast.is-in {
@@ -3933,8 +3952,11 @@ details[open] > .fold-summary .fold-chevron svg {
 .editor-picker {
   min-width: 0;
   padding: 13px 14px 12px;
-  background: rgba(244, 236, 220, 0.42);
-  border: 1px solid var(--line);
+  background: rgba(244, 236, 220, 0.28);
+  border: 1px solid transparent;
+  border-top-color: var(--line-strong);
+  border-bottom-color: var(--line);
+  border-radius: 0;
 }
 
 .mini-title {
@@ -4158,8 +4180,10 @@ details[open] > .fold-summary .fold-chevron svg {
 /* 路线采用预览 */
 .route-preview {
   padding: 15px 16px 14px;
-  background: rgba(244, 236, 220, 0.55);
-  border: 1px solid var(--line);
+  background: rgba(244, 236, 220, 0.38);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   border-left: 3px solid var(--cinnabar);
 }
 
@@ -4227,11 +4251,13 @@ details[open] > .fold-summary .fold-chevron svg {
   position: relative;
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);
-  background: rgba(251, 246, 234, 0.8);
-  border: 1px solid var(--line-strong);
+  background: rgba(251, 246, 234, 0.42);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-strong);
   border-left: 4px solid var(--cinnabar);
-  border-radius: 1px;
-  box-shadow: 0 8px 22px rgba(16, 46, 41, 0.06);
+  border-radius: 0;
+  box-shadow: 0 4px 12px rgba(16, 46, 41, 0.045);
   scroll-margin-top: 24px;
   transition: box-shadow 0.28s, border-color 0.28s, transform 0.28s;
 }
@@ -4557,16 +4583,17 @@ details[open] > .fold-summary .fold-chevron svg {
   flex-direction: column;
   min-width: 0;
   padding: 20px 20px 16px;
-  background: rgba(251, 246, 234, 0.62);
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--teal);
+  background: rgba(251, 246, 234, 0.42);
+  border: 0;
+  border-top: 2px solid var(--teal);
+  border-bottom: 1px solid var(--line-strong);
   transition: box-shadow 0.2s, border-color 0.2s, transform 0.2s;
 }
 
 .route-card:hover {
-  border-color: var(--line-strong);
   border-top-color: var(--cinnabar);
-  box-shadow: 0 12px 26px rgba(16, 46, 41, 0.09);
+  border-bottom-color: var(--line-strong);
+  box-shadow: 0 6px 16px rgba(16, 46, 41, 0.06);
   transform: translateY(-2px);
 }
 
@@ -4762,7 +4789,7 @@ details[open] > .fold-summary .fold-chevron svg {
     linear-gradient(150deg, #173F37 0%, #0B2621 62%, #081D19 100%);
   border: 1px solid rgba(216, 163, 62, 0.35);
   border-bottom: 4px solid var(--gold);
-  box-shadow: var(--shadow-paper);
+  box-shadow: 0 8px 20px rgba(16, 46, 41, 0.07);
 }
 
 .id-card-head {
@@ -5526,8 +5553,8 @@ details[open] > .fold-summary .fold-chevron svg {
   }
 
   .hero-kicker {
-    font-size: 11.5px;
-    letter-spacing: 0.15em;
+    font-size: 11px;
+    letter-spacing: 0.14em;
   }
 
   .hero-title {
@@ -6382,7 +6409,7 @@ details[open] > .fold-summary .fold-chevron svg {
     border-right: 0;
     border-bottom: 0;
     border-left: 0;
-    border-radius: 12px 12px 0 0;
+    border-radius: 4px 4px 0 0;
   }
 
   .sheet-head {
