@@ -7464,7 +7464,7 @@ body.is-map-route .site-foot {
   height: 13px;
   background: var(--cinnabar);
   border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--gold), 0 0 0 4px rgba(216, 163, 62, 0.25);
+  box-shadow: 0 0 0 1.5px #FFF7EA, 0 0 0 3px var(--cinnabar), 0 0 0 4.5px var(--gold), 0 0 0 6px rgba(216, 163, 62, 0.24);
 }
 
 .map-legend-type {
@@ -7505,15 +7505,6 @@ body.is-map-route .site-foot {
 .map-pin--region-shaanxi { --pin-color: var(--teal); }
 .map-pin--region-outside { --pin-color: var(--indigo); }
 
-.map-pin--free .map-pin-body {
-  border-style: dashed;
-}
-
-.map-pin--paid .map-pin-body {
-  border-style: double;
-  border-width: 3px;
-}
-
 .map-pin--grade-5a { --pin-size: 44px; }
 .map-pin--grade-4a { --pin-size: 36px; }
 .map-pin--grade-3a { --pin-size: 30px; }
@@ -7533,7 +7524,7 @@ body.is-map-route .site-foot {
   border: 2px solid #FBF6EA;
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.66), inset 0 0 0 1.5px rgba(30, 42, 36, 0.4), 1px 1px 2px rgba(16, 46, 41, 0.22);
-  transition: box-shadow 0.18s, opacity 0.18s, filter 0.18s;
+  transition: box-shadow 0.18s, opacity 0.18s, filter 0.18s, transform 0.18s;
 }
 
 .map-pin-grade {
@@ -7572,7 +7563,12 @@ body.is-map-route .site-foot {
   transform: translateX(-50%);
 }
 
-.map-pin--exhausted .map-pin-body {
+.map-pin:not(.is-season):not(.is-selected):not(:hover) .map-pin-body {
+  opacity: 0.78;
+  filter: saturate(0.82);
+}
+
+.map-pin--exhausted:not(.is-season):not(.is-selected):not(:hover) .map-pin-body {
   opacity: 0.62;
   filter: saturate(0.55);
 }
@@ -7598,22 +7594,75 @@ body.is-map-route .site-foot {
 }
 
 .map-pin.is-season .map-pin-body {
-  box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.6), 0 0 0 3px #FFD36A, 0 0 0 7px rgba(216, 163, 62, 0.38), 0 0 0 11px rgba(216, 163, 62, 0.14), 1px 1px 2px rgba(16, 46, 41, 0.22);
+  transform: scale(1.18);
+  transform-origin: 50% 100%;
+  box-shadow:
+    0 0 0 1px rgba(30, 42, 36, 0.62),
+    0 0 0 3px #FFF7EA,
+    0 0 0 6px var(--cinnabar),
+    0 0 0 9px var(--gold),
+    0 0 0 14px rgba(216, 163, 62, 0.24),
+    1px 2px 4px rgba(16, 46, 41, 0.26);
   animation: map-season-breathe 2.4s ease-in-out infinite;
+}
+
+.map-pin.is-season .map-pin-body::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border: 2px solid rgba(216, 163, 62, 0.55);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: map-season-ripple 2.4s ease-out infinite;
 }
 
 .map-pin.is-season.is-selected .map-pin-body,
 .map-pin.is-season:hover .map-pin-body {
-  box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.66), 0 0 0 3px #FFF7EA, 0 0 0 7px var(--gold), 0 0 0 12px rgba(216, 163, 62, 0.32), 2px 2px 4px rgba(16, 46, 41, 0.28);
+  box-shadow:
+    0 0 0 1px rgba(30, 42, 36, 0.66),
+    0 0 0 3px #FFF7EA,
+    0 0 0 7px var(--cinnabar),
+    0 0 0 11px var(--gold),
+    0 0 0 16px rgba(216, 163, 62, 0.3),
+    2px 2px 5px rgba(16, 46, 41, 0.3);
   animation: none;
+}
+
+.map-pin.is-season.is-selected .map-pin-body::before,
+.map-pin.is-season:hover .map-pin-body::before {
+  animation: none;
+  opacity: 0;
 }
 
 @keyframes map-season-breathe {
   0%, 100% {
-    box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.6), 0 0 0 3px #FFD36A, 0 0 0 7px rgba(216, 163, 62, 0.38), 0 0 0 11px rgba(216, 163, 62, 0.14), 1px 1px 2px rgba(16, 46, 41, 0.22);
+    box-shadow:
+      0 0 0 1px rgba(30, 42, 36, 0.62),
+      0 0 0 3px #FFF7EA,
+      0 0 0 6px var(--cinnabar),
+      0 0 0 9px var(--gold),
+      0 0 0 14px rgba(216, 163, 62, 0.24),
+      1px 2px 4px rgba(16, 46, 41, 0.26);
   }
   50% {
-    box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.6), 0 0 0 3px #FFD36A, 0 0 0 7px rgba(216, 163, 62, 0.48), 0 0 0 15px rgba(216, 163, 62, 0.05), 1px 1px 2px rgba(16, 46, 41, 0.22);
+    box-shadow:
+      0 0 0 1px rgba(30, 42, 36, 0.62),
+      0 0 0 3px #FFF7EA,
+      0 0 0 6px var(--cinnabar),
+      0 0 0 9px var(--gold),
+      0 0 0 18px rgba(216, 163, 62, 0.08),
+      1px 2px 4px rgba(16, 46, 41, 0.26);
+  }
+}
+
+@keyframes map-season-ripple {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
   }
 }
 
@@ -7697,6 +7746,37 @@ body.is-map-route .site-foot {
   color: #FFF7EA;
   background: var(--pine);
   border: 1.5px solid #FFF7EA;
+}
+
+.map-pin-season-flag {
+  position: absolute;
+  right: calc(100% - 8px);
+  bottom: 2px;
+  z-index: 5;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 24px;
+  height: 16px;
+  padding: 0 4px;
+  font-family: var(--font-body);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #FFF7EA;
+  white-space: nowrap;
+  pointer-events: none;
+  background: linear-gradient(145deg, var(--cinnabar), #9E3524);
+  border: 1.5px solid #FFD36A;
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgba(7, 22, 19, 0.34), 0 0 0 1px rgba(184, 67, 46, 0.22);
+  transform: rotate(-3deg);
+}
+
+.map-pin--grade-5a .map-pin-season-flag,
+.map-pin--grade-4a .map-pin-season-flag {
+  right: calc(100% - 10px);
 }
 
 .map-pin-label {
@@ -8030,6 +8110,48 @@ body.is-map-route .site-foot {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.map-card-hours {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.map-card-hours svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  fill: none;
+  stroke: var(--cinnabar-deep);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.map-card-hours-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.map-card-hours-text > span {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.map-card-hours small {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
 }
 
 .map-card-approx {
@@ -8484,6 +8606,14 @@ body.is-map-route .site-foot {
     font-size: 21px;
   }
 
+  .map-card-hours {
+    font-size: 12px;
+  }
+
+  .map-card-hours small {
+    font-size: 10.5px;
+  }
+
   .map-home-menu {
     width: 196px;
   }
@@ -8555,7 +8685,16 @@ body.is-map-route .site-foot {
     animation: none;
   }
 
+  .map-pin-body {
+    transition: none;
+  }
+
   .map-pin.is-season .map-pin-body {
     animation: none;
+  }
+
+  .map-pin.is-season .map-pin-body::before {
+    animation: none;
+    opacity: 0;
   }
 }

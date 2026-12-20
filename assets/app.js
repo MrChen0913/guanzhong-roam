@@ -1906,7 +1906,7 @@
                 '<label class="map-select-wrap"><span class="visually-hidden">按城市筛选</span><select id="map-city" data-map-filter="city" aria-label="按城市筛选">' + cityOpts + '</select></label>' +
                 '<div class="map-search-wrap">' +
                   icon('search') +
-                  '<input id="map-search" type="search" autocomplete="off" placeholder="搜景点 / 城市 / 标签" aria-label="搜索景点" value="' + esc(mv.query) + '">' +
+                  '<input id="map-search" type="search" autocomplete="off" placeholder="搜地点 / 城市 / 标签" aria-label="搜索地点" value="' + esc(mv.query) + '">' +
                 '</div>' +
               '</div>' +
               '<button type="button" class="map-filter-toggle" data-action="map-filter-toggle" aria-expanded="' + (filterOpen ? 'true' : 'false') + '" aria-controls="map-filter-panel" aria-label="' + esc('筛选条件' + (filterCount ? '，已启用 ' + filterCount + ' 项' : '')) + '"><span class="map-filter-toggle-label">' + esc(mapFilterToggleText(filterOpen, filterCount)) + '</span></button>' +
@@ -1921,7 +1921,7 @@
             '<div class="map-trip-tools" id="map-trip-tools"' + (mv.mode === 'trips' ? '' : ' hidden') + '>' +
               '<label class="map-select-wrap"><span class="visually-hidden">选择行程</span><select id="map-plan-select" aria-label="选择行程"></select></label>' +
             '</div>' +
-            '<div class="map-count" id="map-count" aria-live="polite">' + (mv.mode === 'benefits' ? '显示 ' + ALL_SPOTS.length + ' / ' + ALL_SPOTS.length + ' 处权益' : '行程地图') + '</div>' +
+            '<div class="map-count" id="map-count" aria-live="polite">' + (mv.mode === 'benefits' ? '显示 ' + ALL_SPOTS.length + ' / ' + ALL_SPOTS.length + ' 处地点' : '行程地图') + '</div>' +
           '</div>' +
           '<div class="map-stage" id="map-stage">' +
             '<div class="map-canvas" id="map-canvas" role="region" aria-label="' + (mv.mode === 'trips' ? '高德地图 · 行程示意' : '高德地图 · 权益分布') + '"></div>' +
@@ -1968,10 +1968,16 @@
     return status === 'exhausted' ? 118 : 120;
   }
 
+  function spotHoursText(a) {
+    if (!a || !a.openTime || !a.closeTime) return '以官方公告为准';
+    if (a.openTime === '00:00' && a.closeTime === '24:00') return '全天开放';
+    return a.openTime + '–' + a.closeTime;
+  }
+
   function mapTypeBadge(a) {
     var type = spotTypeOf(a);
-    if (type === 'paid') return { text: '付', cls: 'map-pin-type--paid', label: '付费景点（参考）' };
-    if (type === 'freeOpen') return { text: '免', cls: 'map-pin-type--free', label: '免费开放' };
+    if (type === 'paid') return { text: '付', cls: 'map-pin-type--paid', label: '付费参考地点' };
+    if (type === 'freeOpen') return { text: '免', cls: 'map-pin-type--free', label: '免费开放地点' };
     if (type === 'discount') return { text: '折', cls: 'map-pin-type--discount', label: '补贴票' };
     return null;
   }
@@ -2002,6 +2008,7 @@
     return '<button type="button" class="' + cls + '" data-attraction-id="' + a.id + '" style="--pin-size:' + size + 'px" title="' + esc(title) + '" aria-label="' + esc(title) + '">' +
       '<span class="map-pin-label">' + esc(short) + '</span>' +
       '<span class="map-pin-body"><span class="map-pin-grade">' + esc(gradeText) + '</span></span>' +
+      (seasonInfo.highlight ? '<span class="map-pin-season-flag" aria-hidden="true">本月</span>' : '') +
       (badge ? '<span class="map-pin-type ' + badge.cls + '" aria-hidden="true">' + badge.text + '</span>' : '') +
       (status === 'visited' ? '<span class="map-pin-flag map-pin-flag--visited" aria-hidden="true">✓</span>' : '') +
       (status === 'exhausted' ? '<span class="map-pin-flag map-pin-flag--exhausted" aria-hidden="true">×</span>' : '') +
@@ -2030,13 +2037,13 @@
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">本月</span>' +
-        '<span class="map-legend-item"><i class="map-legend-ring" aria-hidden="true"></i>金色光环 = 本月可游且还有次数</span>' +
+        '<span class="map-legend-item"><i class="map-legend-ring" aria-hidden="true"></i>朱砂金环 + 本月角标 = 本月推荐</span>' +
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">类型</span>' +
         '<span class="map-legend-item"><i class="map-legend-type map-pin-type--discount" aria-hidden="true">折</i>补贴票</span>' +
-        '<span class="map-legend-item"><i class="map-legend-type map-pin-type--free" aria-hidden="true">免</i>免费开放景点</span>' +
-        '<span class="map-legend-item"><i class="map-legend-type map-pin-type--paid" aria-hidden="true">付</i>付费景点（参考）</span>' +
+        '<span class="map-legend-item"><i class="map-legend-type map-pin-type--free" aria-hidden="true">免</i>免费开放地点</span>' +
+        '<span class="map-legend-item"><i class="map-legend-type map-pin-type--paid" aria-hidden="true">付</i>付费参考地点</span>' +
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">距家</span>' +
@@ -2301,13 +2308,13 @@
     var u = Core.usageOf(a, state.visits);
     var free = !referenceOpen && a.cardPrice === 0;
     var short = a.shortName || a.name;
-    var kicker = a.city + ' · ' + a.area + (a.grade && a.grade !== '—' ? ' · ' + a.grade : '') + ' · ' + a.category + (freeOpen ? ' · 免费开放' : (paidOpen ? ' · 付费景点（参考）' : ''));
+    var kicker = a.city + ' · ' + a.area + (a.grade && a.grade !== '—' ? ' · ' + a.grade : '') + ' · ' + a.category + (freeOpen ? ' · 免费开放地点' : (paidOpen ? ' · 付费参考地点' : ''));
     var statusText = referenceOpen ? (u.used > 0 ? '已到访' : '未到访') : mapStatusLabel(st);
     var benefitLine;
     if (freeOpen) {
-      benefitLine = '免费开放 · 非年卡 · ' + (u.used > 0 ? '已到访 ' + u.used + ' 次' : '未到访') + ' · 不限次数';
+      benefitLine = '免费开放地点 · 非年卡 · ' + (u.used > 0 ? '已到访 ' + u.used + ' 次' : '未到访') + ' · 不限次数';
     } else if (paidOpen) {
-      benefitLine = '付费景点（参考） · 非年卡 · ' + (u.used > 0 ? '已到访 ' + u.used + ' 次' : '未到访') + ' · 不限次数';
+      benefitLine = '付费参考地点 · 非年卡 · ' + (u.used > 0 ? '已到访 ' + u.used + ' 次' : '未到访') + ' · 不限次数';
     } else if (free) {
       benefitLine = u.exhausted
         ? ('免费权益 · 限 ' + a.limit + ' 次 · 已用尽')
@@ -2334,6 +2341,10 @@
     var distanceHTML = distKm != null
       ? '<p class="map-card-distance">' + icon('pin') + '<span>距家约 ' + esc(Core.formatDistance(distKm, false)) + '（直线）</span></p>'
       : '';
+    var hoursHTML =
+      '<p class="map-card-hours">' + icon('clock') +
+        '<span class="map-card-hours-text"><span>开放时间：' + esc(spotHoursText(a)) + '</span><small>' + esc(a.hoursNote || '') + '</small></span>' +
+      '</p>';
     var benefitBadgeCls = referenceOpen ? (u.used > 0 ? 'map-status-badge--visited' : 'map-status-badge--unvisited') : st;
     var ruleLine = freeOpen ? ('开放提示：' + a.freeNote) : (paidOpen ? ('参考提示：' + a.paidNote) : ('使用规则：' + a.rule));
     var priceHTML = freeOpen
@@ -2353,6 +2364,7 @@
       '<p class="map-card-benefit"><span class="map-status-badge map-status-badge--' + benefitBadgeCls + '">' + esc(statusText) + '</span><span>' + esc(benefitLine) + '</span></p>' +
       seasonHTML +
       distanceHTML +
+      hoursHTML +
       '<p class="map-card-rule">' + esc(ruleLine) + '</p>' +
       priceHTML +
       (coord && coord.precision === 'approx' ? '<p class="map-card-approx">位置为近似参考</p>' : '') +
@@ -2923,7 +2935,7 @@
           '<div class="map-empty-card">' +
             '<span class="empty-seal" aria-hidden="true">程</span>' +
             '<h2>还没有行程可以画在地图上</h2>' +
-            '<p>先在行程手帖里新建一条行程、加入想去的景点，再回到这里看站序与示意连线。</p>' +
+            '<p>先在行程手帖里新建一条行程、加入想去的地点，再回到这里看站序与示意连线。</p>' +
             '<button class="btn btn--primary" type="button" data-action="go-trips">去行程手帖新建</button>' +
           '</div>';
         emptyEl.hidden = false;
@@ -3013,14 +3025,14 @@
       if (mv.selectedId != null && !ids[Number(mv.selectedId)]) mv.selectedId = null;
       renderBenefitOverlays(res.items);
       var countEl = $('#map-count', page);
-      if (countEl) countEl.textContent = '显示 ' + res.items.length + ' / ' + ALL_SPOTS.length + ' 处权益';
+      if (countEl) countEl.textContent = '显示 ' + res.items.length + ' / ' + ALL_SPOTS.length + ' 处地点';
       if (!res.items.length) {
         if (emptyEl) {
           emptyEl.innerHTML =
             '<div class="map-empty-card">' +
               '<span class="empty-seal" aria-hidden="true">寻</span>' +
-              '<h2>没有符合条件的权益</h2>' +
-              '<p>换个城市、等级、类别、权益类型、状态、预约要求或关键词试试；也可以清除筛选，重新看全部 ' + ALL_SPOTS.length + ' 处权益。</p>' +
+              '<h2>没有符合条件的地点</h2>' +
+              '<p>换个城市、等级、类别、权益类型、状态、预约要求或关键词试试；也可以清除筛选，重新看全部 ' + ALL_SPOTS.length + ' 处地点。</p>' +
               '<button class="btn btn--primary" type="button" data-action="map-clear-filters">清除筛选</button>' +
             '</div>';
           emptyEl.hidden = false;
