@@ -408,10 +408,6 @@
     });
   }
 
-  function reservedText(attraction) {
-    return attraction.reservationDays > 0 ? '需提前 ' + attraction.reservationDays + ' 天预约' : '当天可约';
-  }
-
   function limitShort(attraction) {
     if (isReferenceOpen(attraction)) return '不限';
     return attraction.cardPrice > 0 ? '补贴票 · 限 ' + attraction.limit + ' 次' : '限 ' + attraction.limit + ' 次';
@@ -529,13 +525,10 @@
     ui.currentRoute = name;
     document.body.classList.toggle('is-map-route', name === 'map');
     opts = opts || {};
-    if (opts.city) {
+    if (opts.city || opts.month) {
       ui.filters = defaultFilters();
-      ui.filters.city = opts.city;
-    }
-    if (opts.month) {
-      ui.filters = defaultFilters();
-      ui.filters.month = String(opts.month);
+      if (opts.city) ui.filters.city = opts.city;
+      if (opts.month) ui.filters.month = String(opts.month);
     }
     if (opts.planId) ui.highlightPlan = opts.planId;
     updateNav();
@@ -980,7 +973,10 @@
   }
 
   function monthPickList(limit) {
-    var max = typeof limit === 'number' && isFinite(limit) && limit > 0 ? Math.floor(limit) : 5;
+    var max;
+    if (limit === undefined || limit === null) max = 5;
+    else if (typeof limit !== 'number' || !isFinite(limit)) max = 5;
+    else max = Math.max(0, Math.floor(limit));
     var month = currentMonth();
     var cards = ALL_SPOTS.filter(function (a) {
       return !isReferenceOpen(a) && spotSuitableInMonth(a, month) && canQuickLogSpot(a);
