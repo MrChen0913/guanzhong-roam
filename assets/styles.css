@@ -2164,6 +2164,13 @@ input[type='date'] {
 }
 
 .filter-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-tools .filter-toggle {
   display: none;
 }
 
@@ -6153,6 +6160,10 @@ details[open] > .fold-summary .fold-chevron svg {
     flex: 0 0 auto;
     padding: 0 12px;
     font-size: 12.5px;
+  }
+
+  .filter-tools .filter-toggle {
+    display: inline-flex;
   }
 
   .filter-chips:empty {

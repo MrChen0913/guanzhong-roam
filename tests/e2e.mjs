@@ -5810,6 +5810,118 @@ check('只看本月 320px：开关高度 ≥44px，开关/筛选工具条/月份
 check('本月可去与只看本月 320px 流程无 console.error / pageerror', mthSErrors.length === 0, mthSErrors.join(' || '));
 await mthSctx.close();
 
+// —— 1280px 桌面：只看本月开关与月份 chip 可见可用 ——
+const mthDctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+await mthDctx.addInitScript(freezeNowScript);
+const mthDp = await mthDctx.newPage();
+const mthDErrors = [];
+mthDp.on('console', m => { if (m.type() === 'error') mthDErrors.push(`[console.error] ${m.text()}`); });
+mthDp.on('pageerror', e => mthDErrors.push(`[pageerror] ${e.message}`));
+await mthDp.goto(BASE, { waitUntil: 'networkidle' });
+await mthDp.waitForSelector('.month-block');
+await mthDp.waitForTimeout(120);
+await mthDp.locator('.month-block [data-action="go-month-benefits"]').click();
+await mthDp.waitForSelector('.page--ledger');
+await mthDp.waitForTimeout(150);
+const mthDesktopActive = await mthDp.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const month = R.monthOfISO(R.todayISO());
+  const expectedCount = all.filter(a => Array.isArray(a.bestMonths) && a.bestMonths.indexOf(month) !== -1).length;
+  const doc = document.documentElement;
+  const toggle = document.querySelector('[data-action="benefit-month-toggle"]');
+  const chip = document.querySelector('#benefit-filter-chips [data-filter-key="month"]');
+  const tools = document.querySelector('.filter-tools');
+  const panel = document.querySelector('#benefit-filter-panel');
+  const filterToggle = document.querySelector('#benefit-filter-toggle');
+  const visible = el => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  const tr = toggle ? toggle.getBoundingClientRect() : null;
+  const cr = chip ? chip.getBoundingClientRect() : null;
+  const hitAt = el => { if (!el) return false; const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (hit === el || el.contains(hit)); };
+  return {
+    month,
+    total: all.length,
+    expectedCount,
+    count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count')),
+    rows: document.querySelectorAll('#benefit-results .ledger-row').length,
+    toggleVisible: visible(toggle),
+    toggleInView: !!tr && tr.left >= -0.5 && tr.right <= innerWidth + 0.5 && tr.top >= -0.5 && tr.bottom <= innerHeight + 0.5,
+    toggleHit: hitAt(toggle),
+    toggleH: tr ? Math.round(tr.height) : 0,
+    togglePressed: toggle ? toggle.getAttribute('aria-pressed') : '',
+    toggleText: toggle ? toggle.innerText.trim() : '',
+    toggleActive: toggle ? toggle.classList.contains('is-active') : false,
+    chipVisible: visible(chip),
+    chipInView: !!cr && cr.left >= -0.5 && cr.right <= innerWidth + 0.5 && cr.top >= -0.5 && cr.bottom <= innerHeight + 0.5,
+    chipHit: hitAt(chip),
+    chipText: chip ? chip.innerText.replace(/\s+/g, ' ').trim() : '',
+    toolsVisible: visible(tools),
+    panelVisible: visible(panel),
+    filterToggleHidden: !visible(filterToggle),
+    sw: doc.scrollWidth,
+    cw: doc.clientWidth
+  };
+});
+check('只看本月 1280px：首页「看全部」后开关与月份 chip 在桌面可见、在视口内且可点，筛选面板常驻', mthDesktopActive.month === 12 && mthDesktopActive.toggleVisible && mthDesktopActive.toggleInView && mthDesktopActive.toggleHit && mthDesktopActive.toggleH >= 44 && mthDesktopActive.togglePressed === 'true' && mthDesktopActive.toggleActive && mthDesktopActive.toggleText.includes('12 月') && mthDesktopActive.chipVisible && mthDesktopActive.chipInView && mthDesktopActive.chipHit && mthDesktopActive.chipText.includes('适宜月份 12 月') && mthDesktopActive.toolsVisible && mthDesktopActive.panelVisible && mthDesktopActive.filterToggleHidden && mthDesktopActive.count === mthDesktopActive.expectedCount && mthDesktopActive.rows === mthDesktopActive.expectedCount && mthDesktopActive.sw <= mthDesktopActive.cw + 1, JSON.stringify(mthDesktopActive));
+if (mthDesktopActive.toggleVisible) await mthDp.locator('[data-action="benefit-month-toggle"]').click();
+else await mthDp.evaluate(() => document.querySelector('[data-action="benefit-month-toggle"]').click());
+await mthDp.waitForTimeout(120);
+const mthDesktopOff = await mthDp.evaluate(() => {
+  const toggle = document.querySelector('[data-action="benefit-month-toggle"]');
+  const chip = document.querySelector('#benefit-filter-chips [data-filter-key="month"]');
+  const r = toggle ? toggle.getBoundingClientRect() : null;
+  const s = toggle ? getComputedStyle(toggle) : null;
+  return {
+    toggleVisible: !!toggle && !!s && s.display !== 'none' && !!r && r.width > 0 && r.height > 0,
+    pressed: toggle ? toggle.getAttribute('aria-pressed') : '',
+    text: toggle ? toggle.innerText.trim() : '',
+    active: toggle ? toggle.classList.contains('is-active') : false,
+    monthChip: document.querySelectorAll('#benefit-filter-chips [data-filter-key="month"]').length,
+    chipVisible: !!chip && getComputedStyle(chip).display !== 'none' && chip.getBoundingClientRect().width > 0,
+    count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count')),
+    rows: document.querySelectorAll('#benefit-results .ledger-row').length
+  };
+});
+check('只看本月 1280px：点击开关关闭后 aria-pressed=false、月份 chip 消失、结果恢复全量', mthDesktopOff.toggleVisible && mthDesktopOff.pressed === 'false' && mthDesktopOff.text === '只看本月' && !mthDesktopOff.active && mthDesktopOff.monthChip === 0 && !mthDesktopOff.chipVisible && mthDesktopOff.count === mthDesktopActive.total && mthDesktopOff.rows === mthDesktopActive.total, JSON.stringify(mthDesktopOff));
+if (mthDesktopOff.toggleVisible) await mthDp.locator('[data-action="benefit-month-toggle"]').click();
+else await mthDp.evaluate(() => document.querySelector('[data-action="benefit-month-toggle"]').click());
+await mthDp.waitForTimeout(120);
+const mthDesktopOn = await mthDp.evaluate(() => {
+  const toggle = document.querySelector('[data-action="benefit-month-toggle"]');
+  const chip = document.querySelector('#benefit-filter-chips [data-filter-key="month"]');
+  const visible = el => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  const cr = chip ? chip.getBoundingClientRect() : null;
+  return {
+    pressed: toggle ? toggle.getAttribute('aria-pressed') : '',
+    text: toggle ? toggle.innerText.trim() : '',
+    active: toggle ? toggle.classList.contains('is-active') : false,
+    chipVisible: visible(chip),
+    chipInView: !!cr && cr.left >= -0.5 && cr.right <= innerWidth + 0.5,
+    chipText: chip ? chip.innerText.replace(/\s+/g, ' ').trim() : '',
+    count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count'))
+  };
+});
+check('只看本月 1280px：再次开启恢复 12 月结果与可见月份 chip', mthDesktopOn.pressed === 'true' && mthDesktopOn.active && mthDesktopOn.text.includes('12 月') && mthDesktopOn.chipVisible && mthDesktopOn.chipInView && mthDesktopOn.chipText.includes('适宜月份 12 月') && mthDesktopOn.count === mthDesktopActive.expectedCount, JSON.stringify(mthDesktopOn));
+if (mthDesktopOn.chipVisible) await mthDp.locator('#benefit-filter-chips [data-filter-key="month"]').click();
+else await mthDp.evaluate(() => document.querySelector('#benefit-filter-chips [data-filter-key="month"]').click());
+await mthDp.waitForTimeout(120);
+const mthDesktopRemoved = await mthDp.evaluate(() => {
+  const toggle = document.querySelector('[data-action="benefit-month-toggle"]');
+  return {
+    pressed: toggle ? toggle.getAttribute('aria-pressed') : '',
+    text: toggle ? toggle.innerText.trim() : '',
+    active: toggle ? toggle.classList.contains('is-active') : false,
+    monthChip: document.querySelectorAll('#benefit-filter-chips [data-filter-key="month"]').length,
+    chips: document.querySelectorAll('#benefit-filter-chips .filter-chip').length,
+    count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count')),
+    rows: document.querySelectorAll('#benefit-results .ledger-row').length
+  };
+});
+check('只看本月 1280px：点击月份 chip 移除后恢复全量且开关关闭', mthDesktopRemoved.pressed === 'false' && mthDesktopRemoved.text === '只看本月' && !mthDesktopRemoved.active && mthDesktopRemoved.monthChip === 0 && mthDesktopRemoved.chips === 0 && mthDesktopRemoved.count === mthDesktopActive.total && mthDesktopRemoved.rows === mthDesktopActive.total, JSON.stringify(mthDesktopRemoved));
+check('本月可去与只看本月 1280px 流程无 console.error / pageerror', mthDErrors.length === 0, mthDErrors.join(' || '));
+await mthDctx.close();
+
 // ———————————————————————— file:// 直接打开 ————————————————————————
 const fctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 const fp = await fctx.newPage();
