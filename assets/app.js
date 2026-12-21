@@ -305,6 +305,7 @@
     currentRoute: 'home',
     pendingRouteOpts: null,
     pendingMapAttractionId: null,
+    pendingHomeMenu: false,
     benefitView: 'list',
     benefitFiltersOpen: false,
     mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false }
@@ -1056,7 +1057,7 @@
 
     var html = home
       ? ''
-      : '<p class="matrix-hint">尚未设家，距离仅按「未设家」一列显示；到地图页右下角点「家」图标设家后，可按 7 个距离档查看分布。</p>';
+      : '<p class="matrix-hint">尚未设家，距离仅按「未设家」一列显示；点上方「去设家」后可按 7 个距离档查看分布。</p>';
     html +=
       '<div class="ledger-matrix-wrap">' +
         '<table class="ledger-matrix">' +
@@ -1225,6 +1226,9 @@
       '</div>';
 
     var html =
+      (!Core.normalizePlacePoint(state.home)
+        ? '<div class="home-hint" role="note"><p>还没设家：设家后可按距离看分布，也能用「离我最近」找附近地点。</p><button class="btn btn--ghost home-hint-btn" type="button" data-action="go-set-home">去设家</button></div>'
+        : '') +
       '<div class="filter-bar" data-result-count="' + filtered.length + '">' +
         '<div class="filter-summary">' +
           '<div class="filter-summary-main">' +
@@ -2540,6 +2544,22 @@
     selectMapAttraction(id, { pan: true });
   }
 
+  function consumePendingHomeMenu(page) {
+    if (!ui.pendingHomeMenu) return;
+    if (!page || mapCtl.status !== 'ready' || !mapCtl.map) return;
+    var menu = $('#map-home-menu', page);
+    if (!menu) return;
+    ui.pendingHomeMenu = false;
+    ui.mapView.mode = 'benefits';
+    ui.mapView.homeMenuOpen = true;
+    ui.mapView.pickMode = null;
+    syncMapPage({ fit: false });
+    var first = $('.map-home-menu-item', menu);
+    if (first && first.focus) {
+      try { first.focus({ preventScroll: true }); } catch (e) { try { first.focus(); } catch (e2) { /* ignore */ } }
+    }
+  }
+
   function renderMapFallback(code) {
     var el = document.getElementById('map-fallback');
     if (!el) return;
@@ -2913,9 +2933,11 @@
         bindMapInstance(map);
         var pendingBefore = ui.pendingMapAttractionId;
         var pendingJump = pendingBefore != null && ui.mapView.mode === 'benefits';
+        var pendingHomeBefore = ui.pendingHomeMenu;
         syncMapPage({ fit: true });
         var pendingConsumed = pendingJump && ui.pendingMapAttractionId === null && ui.mapView.selectedId === Number(pendingBefore);
-        if (!pendingConsumed) {
+        var homeMenuConsumed = pendingHomeBefore && !ui.pendingHomeMenu;
+        if (!pendingConsumed && !homeMenuConsumed) {
           if (Core.normalizePlacePoint(state.myLocation)) centerOnMyLocation();
           locateMe({ auto: true });
         }
@@ -2947,6 +2969,7 @@
     mapCtl.token += 1;
     mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
     ui.pendingMapAttractionId = null;
+    ui.pendingHomeMenu = false;
     ui.mapView.pickMode = null;
     ui.mapView.locating = false;
     ui.mapView.homeMenuOpen = false;
@@ -3138,6 +3161,7 @@
       syncTripMap(page, opts);
     }
     syncMapControls();
+    consumePendingHomeMenu(page);
   }
 
   // ————————————————————— 轻提示与确认框 ——————————————————————————
@@ -4951,6 +4975,10 @@
           if (ui.sheet) closeSheet({ restoreFocus: false });
           navigate('benefits');
           break;
+        case 'go-set-home':
+          ui.pendingHomeMenu = true;
+          navigate('map');
+          break;
         case 'go-trips':
           if (ui.sheet) closeSheet({ restoreFocus: false });
           navigate('trips');
@@ -5413,11 +5441,13 @@
       Object.defineProperty(api, 'route', { get: function () { return ui.currentRoute; }, enumerable: true });
       Object.defineProperty(api, 'mapView', { get: function () { return ui.mapView; }, enumerable: true });
       Object.defineProperty(api, 'pendingMapAttractionId', { get: function () { return ui.pendingMapAttractionId; }, enumerable: true });
+      Object.defineProperty(api, 'pendingHomeMenu', { get: function () { return ui.pendingHomeMenu; }, enumerable: true });
     } catch (e) {
       api.state = state;
       api.route = ui.currentRoute;
       api.mapView = ui.mapView;
       api.pendingMapAttractionId = ui.pendingMapAttractionId;
+      api.pendingHomeMenu = ui.pendingHomeMenu;
     }
     window.RoamApp = api;
   }

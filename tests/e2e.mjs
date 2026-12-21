@@ -4956,6 +4956,335 @@ await uxp.waitForSelector('#sheet', { state: 'hidden' });
 check('第三轮记一笔：无 console.error / pageerror', uxErrors.length === 0, uxErrors.join(' || '));
 await uxctx.close();
 
+// ———————————————————————— 第三轮 UX 补全：设家引导与地图家菜单 pending（独立上下文） ————————————————————————
+const homeDctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+await homeDctx.addInitScript(freezeNowScript);
+await homeDctx.addInitScript(geoMockScript);
+await homeDctx.addInitScript(mapStubScript);
+const homeDp = await homeDctx.newPage();
+const homeDErrors = [];
+homeDp.on('console', m => { if (m.type() === 'error') homeDErrors.push(`[console.error] ${m.text()}`); });
+homeDp.on('pageerror', e => homeDErrors.push(`[pageerror] ${e.message}`));
+await homeDp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
+await homeDp.waitForSelector('.ledger-row');
+await homeDp.waitForTimeout(120);
+const homeDList = await homeDp.evaluate(() => {
+  const hint = document.querySelector('#benefit-results .home-hint');
+  const btn = hint ? hint.querySelector('[data-action="go-set-home"]') : null;
+  const visible = el => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  const btns = [...document.querySelectorAll('[data-action="go-set-home"]')];
+  return {
+    exists: !!hint,
+    visible: visible(hint),
+    top: document.querySelector('#benefit-results')?.firstElementChild === hint,
+    role: hint ? hint.getAttribute('role') : '',
+    text: hint ? hint.innerText.replace(/\s+/g, ' ').trim() : '',
+    btnText: btn ? btn.innerText.trim() : '',
+    btnCount: btns.length,
+    visibleBtnCount: btns.filter(visible).length,
+    hintSW: hint ? hint.scrollWidth : -1,
+    hintCW: hint ? hint.clientWidth : -1
+  };
+});
+check('设家引导：未设家进入权益页，顶部显示 .home-hint 与唯一的「去设家」按钮', homeDList.exists && homeDList.visible && homeDList.top && homeDList.role === 'note' && homeDList.text.includes('还没设家：设家后可按距离看分布，也能用「离我最近」找附近地点。') && homeDList.btnText === '去设家' && homeDList.btnCount === 1 && homeDList.visibleBtnCount === 1 && homeDList.hintSW <= homeDList.hintCW + 1, JSON.stringify(homeDList));
+
+await homeDp.locator('[data-action="benefit-view"][data-view="matrix"]').click();
+await homeDp.waitForTimeout(120);
+const homeDMatrix = await homeDp.evaluate(() => {
+  const hint = document.querySelector('#benefit-results .home-hint');
+  const mh = document.querySelector('.matrix-hint');
+  const visible = el => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  const btns = [...document.querySelectorAll('[data-action="go-set-home"]')];
+  return {
+    hintVisible: visible(hint),
+    hintTop: document.querySelector('#benefit-results')?.firstElementChild === hint,
+    btnCount: btns.length,
+    visibleBtnCount: btns.filter(visible).length,
+    matrixVisible: !!document.querySelector('.ledger-matrix'),
+    matrixHint: mh ? mh.innerText.replace(/\s+/g, ' ').trim() : '',
+    matrixHintButtons: mh ? mh.querySelectorAll('button, [data-action]').length : -1
+  };
+});
+check('设家引导：月份 × 距离视图保留提示条且仍只有一个「去设家」按钮，矩阵提示为纯说明', homeDMatrix.hintVisible && homeDMatrix.hintTop && homeDMatrix.btnCount === 1 && homeDMatrix.visibleBtnCount === 1 && homeDMatrix.matrixVisible && homeDMatrix.matrixHint.includes('尚未设家，距离仅按「未设家」一列显示；点上方「去设家」后可按 7 个距离档查看分布。') && homeDMatrix.matrixHintButtons === 0, JSON.stringify(homeDMatrix));
+
+await homeDp.fill('#benefit-search', '不存在的关键词xyz');
+await homeDp.waitForTimeout(150);
+const homeDEmpty = await homeDp.evaluate(() => {
+  const hint = document.querySelector('#benefit-results .home-hint');
+  const empty = document.querySelector('#benefit-results .empty-state');
+  const visible = el => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
+  const btns = [...document.querySelectorAll('[data-action="go-set-home"]')];
+  return {
+    emptyVisible: visible(empty),
+    hintVisible: visible(hint),
+    top: document.querySelector('#benefit-results')?.firstElementChild === hint,
+    btnCount: btns.length,
+    visibleBtnCount: btns.filter(visible).length
+  };
+});
+check('设家引导：筛选为空时提示条仍在结果顶部且仅一个「去设家」按钮', homeDEmpty.emptyVisible && homeDEmpty.hintVisible && homeDEmpty.top && homeDEmpty.btnCount === 1 && homeDEmpty.visibleBtnCount === 1, JSON.stringify(homeDEmpty));
+await homeDp.locator('#benefit-results .empty-state [data-action="clear-filters"]').click();
+await homeDp.waitForSelector('.ledger-matrix');
+await homeDp.waitForTimeout(100);
+
+await homeDp.locator('[data-action="go-set-home"]').click();
+await homeDp.waitForFunction(() => {
+  const l = document.querySelector('#map-loading');
+  const menu = document.querySelector('#map-home-menu');
+  return location.hash === '#/map' && l && l.hidden && window.__mapStub && window.__mapStub.maps.length === 1 &&
+    document.querySelector('#map-count')?.textContent === '显示 142 / 142 处地点' &&
+    RoamApp.mapView.homeMenuOpen === true && menu && menu.hidden === false &&
+    document.activeElement && menu.contains(document.activeElement);
+});
+await homeDp.waitForTimeout(150);
+const homeDMap = await homeDp.evaluate(() => {
+  const menu = document.querySelector('#map-home-menu');
+  const menuRect = menu ? menu.getBoundingClientRect() : null;
+  const active = document.activeElement;
+  return {
+    hash: location.hash,
+    menuHidden: menu ? menu.hidden : null,
+    menuVisible: !!menu && !menu.hidden && !!menuRect && menuRect.width > 0 && menuRect.height > 0,
+    mode: RoamApp.mapView.mode,
+    homeMenuOpen: RoamApp.mapView.homeMenuOpen,
+    pickMode: RoamApp.mapView.pickMode,
+    pending: RoamApp.pendingHomeMenu,
+    focusInMenu: !!(menu && active && menu.contains(active)),
+    focusAction: active ? active.getAttribute('data-action') : '',
+    menuText: menu ? menu.innerText : '',
+    homeBtnExpanded: document.querySelector('[data-action="map-home-menu"]')?.getAttribute('aria-expanded'),
+    maps: window.__mapStub.maps.length
+  };
+});
+check('设家引导：点「去设家」进入地图并自动打开家菜单、聚焦首项且不进入点选', homeDMap.hash === '#/map' && homeDMap.menuHidden === false && homeDMap.menuVisible && homeDMap.mode === 'benefits' && homeDMap.homeMenuOpen === true && homeDMap.pickMode === null && homeDMap.pending === false && homeDMap.focusInMenu && homeDMap.focusAction === 'map-home-pick' && homeDMap.menuText.includes('在地图上选点') && homeDMap.menuText.includes('用当前位置设为家') && homeDMap.homeBtnExpanded === 'true' && homeDMap.maps === 1, JSON.stringify(homeDMap));
+
+await homeDp.locator('#map-count').click();
+await homeDp.waitForTimeout(120);
+const homeDClosed = await homeDp.evaluate(() => ({
+  open: RoamApp.mapView.homeMenuOpen,
+  hidden: document.querySelector('#map-home-menu').hidden,
+  expanded: document.querySelector('[data-action="map-home-menu"]')?.getAttribute('aria-expanded')
+}));
+check('设家引导：点菜单外关闭家菜单', !homeDClosed.open && homeDClosed.hidden === true && homeDClosed.expanded === 'false', JSON.stringify(homeDClosed));
+
+await homeDp.locator('.spine-nav [data-nav="benefits"]').click();
+await homeDp.waitForSelector('.page--ledger');
+await homeDp.locator('.spine-nav [data-nav="map"]').click();
+await homeDp.waitForFunction(() => {
+  const l = document.querySelector('#map-loading');
+  return l && l.hidden && window.__mapStub.maps.length === 2 && document.querySelector('#map-count')?.textContent === '显示 142 / 142 处地点';
+});
+await homeDp.waitForTimeout(150);
+const homeDReenter = await homeDp.evaluate(() => ({
+  mode: RoamApp.mapView.mode,
+  open: RoamApp.mapView.homeMenuOpen,
+  hidden: document.querySelector('#map-home-menu').hidden,
+  pending: RoamApp.pendingHomeMenu,
+  maps: window.__mapStub.maps.length,
+  focusInMenu: !!document.querySelector('#map-home-menu')?.contains(document.activeElement)
+}));
+check('设家引导：正常离开并重新进入地图不自动打开家菜单', homeDReenter.maps === 2 && homeDReenter.open === false && homeDReenter.hidden === true && homeDReenter.pending === false && !homeDReenter.focusInMenu, JSON.stringify(homeDReenter));
+check('设家引导桌面流程无 console.error / pageerror', homeDErrors.length === 0, homeDErrors.join(' || '));
+await homeDctx.close();
+
+// —— 设家 pending：地图未就绪时保留，离开 teardown 清空 ——
+const homePctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await homePctx.addInitScript(freezeNowScript);
+await homePctx.addInitScript(geoMockScript);
+await homePctx.addInitScript(mapStubScript);
+await homePctx.addInitScript(() => { window.__mapStub.removeAMap(); });
+const homePp = await homePctx.newPage();
+const homePErrors = [];
+homePp.on('console', m => { if (m.type() === 'error') homePErrors.push(`[console.error] ${m.text()}`); });
+homePp.on('pageerror', e => homePErrors.push(`[pageerror] ${e.message}`));
+await homePp.route('https://webapi.amap.com/**', async route => {
+  await new Promise(resolve => setTimeout(resolve, 700));
+  await route.fulfill({ status: 200, contentType: 'application/javascript; charset=utf-8', body: 'window.__mapStub.installAMap();' });
+});
+await homePp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
+await homePp.waitForSelector('.ledger-row');
+await homePp.locator('[data-action="go-set-home"]').click();
+await homePp.waitForFunction(() => location.hash === '#/map' && RoamApp.pendingHomeMenu === true && !!document.querySelector('#map-loading') && !document.querySelector('#map-loading').hidden);
+const homePLoading = await homePp.evaluate(() => ({
+  hash: location.hash,
+  pending: RoamApp.pendingHomeMenu,
+  loading: !!document.querySelector('#map-loading') && !document.querySelector('#map-loading').hidden,
+  menuHidden: document.querySelector('#map-home-menu')?.hidden,
+  open: RoamApp.mapView.homeMenuOpen,
+  maps: window.__mapStub.maps.length
+}));
+check('设家引导：地图未就绪时保留 pending 且家菜单保持隐藏', homePLoading.hash === '#/map' && homePLoading.pending === true && homePLoading.loading && homePLoading.menuHidden === true && homePLoading.open === false && homePLoading.maps === 0, JSON.stringify(homePLoading));
+await homePp.evaluate(() => RoamApp.setRoute('benefits'));
+await homePp.waitForSelector('.page--ledger');
+await homePp.waitForTimeout(850);
+const homePLeft = await homePp.evaluate(() => ({
+  route: RoamApp.route,
+  hash: location.hash,
+  pending: RoamApp.pendingHomeMenu,
+  maps: window.__mapStub.maps.length
+}));
+check('设家引导：未就绪时离开地图 teardown 清空 pending 且旧回调不建图', homePLeft.route === 'benefits' && homePLeft.hash === '#/benefits' && homePLeft.pending === false && homePLeft.maps === 0, JSON.stringify(homePLeft));
+await homePp.locator('.spine-nav [data-nav="map"]').click();
+await homePp.waitForFunction(() => {
+  const l = document.querySelector('#map-loading');
+  return l && l.hidden && window.__mapStub.maps.length === 1 && document.querySelector('#map-count')?.textContent === '显示 142 / 142 处地点';
+});
+await homePp.waitForTimeout(150);
+const homePReenter = await homePp.evaluate(() => ({
+  mode: RoamApp.mapView.mode,
+  open: RoamApp.mapView.homeMenuOpen,
+  hidden: document.querySelector('#map-home-menu').hidden,
+  pending: RoamApp.pendingHomeMenu
+}));
+check('设家引导：pending 清理后重新进图不自动打开家菜单', homePReenter.open === false && homePReenter.hidden === true && homePReenter.pending === false, JSON.stringify(homePReenter));
+check('设家引导 pending 清理流程无 console.error / pageerror', homePErrors.length === 0, homePErrors.join(' || '));
+await homePctx.close();
+
+// —— 设家 pending：首次进图失败保留，重试就绪后消费 ——
+const homeFctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await homeFctx.addInitScript(freezeNowScript);
+await homeFctx.addInitScript(geoMockScript);
+const homeFp = await homeFctx.newPage();
+const homeFErrors = [];
+homeFp.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) homeFErrors.push(`[console.error] ${m.text()}`); });
+homeFp.on('pageerror', e => homeFErrors.push(`[pageerror] ${e.message}`));
+await homeFp.route('https://webapi.amap.com/**', route => route.abort());
+await homeFp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
+await homeFp.waitForSelector('.ledger-row');
+await homeFp.locator('[data-action="go-set-home"]').click();
+await homeFp.waitForSelector('#map-fallback:not([hidden])');
+const homeFFailed = await homeFp.evaluate(() => ({
+  hash: location.hash,
+  pending: RoamApp.pendingHomeMenu,
+  menuHidden: document.querySelector('#map-home-menu')?.hidden,
+  open: RoamApp.mapView.homeMenuOpen,
+  error: document.querySelector('#map-fallback')?.getAttribute('data-error') || '',
+  fallbackText: document.querySelector('#map-fallback')?.innerText || ''
+}));
+check('设家引导：首次进图失败时保留 pending 且家菜单隐藏', homeFFailed.hash === '#/map' && homeFFailed.pending === true && homeFFailed.menuHidden === true && homeFFailed.open === false && homeFFailed.error === 'network' && homeFFailed.fallbackText.includes('重试加载'), JSON.stringify(homeFFailed));
+await homeFp.evaluate(mapStubScript);
+await homeFp.locator('#map-fallback [data-action="map-retry"]').click();
+await homeFp.waitForFunction(() => {
+  const l = document.querySelector('#map-loading');
+  const menu = document.querySelector('#map-home-menu');
+  return l && l.hidden && window.__mapStub.maps.length === 1 &&
+    document.querySelector('#map-count')?.textContent === '显示 142 / 142 处地点' &&
+    RoamApp.pendingHomeMenu === false && RoamApp.mapView.homeMenuOpen === true &&
+    menu && menu.hidden === false && document.activeElement && menu.contains(document.activeElement);
+});
+await homeFp.waitForTimeout(150);
+const homeFRetried = await homeFp.evaluate(() => {
+  const menu = document.querySelector('#map-home-menu');
+  const active = document.activeElement;
+  return {
+    maps: window.__mapStub.maps.length,
+    pending: RoamApp.pendingHomeMenu,
+    mode: RoamApp.mapView.mode,
+    open: RoamApp.mapView.homeMenuOpen,
+    pickMode: RoamApp.mapView.pickMode,
+    menuHidden: menu.hidden,
+    menuVisible: !!menu && !menu.hidden && menu.getBoundingClientRect().height > 0,
+    focusInMenu: !!(menu && active && menu.contains(active)),
+    focusAction: active ? active.getAttribute('data-action') : '',
+    menuText: menu.innerText,
+    fallbackHidden: document.querySelector('#map-fallback')?.hidden === true
+  };
+});
+check('设家引导：失败后重试就绪自动打开家菜单并清零 pending，聚焦菜单首项', homeFRetried.maps === 1 && homeFRetried.pending === false && homeFRetried.mode === 'benefits' && homeFRetried.open === true && homeFRetried.pickMode === null && homeFRetried.menuHidden === false && homeFRetried.menuVisible && homeFRetried.focusInMenu && homeFRetried.focusAction === 'map-home-pick' && homeFRetried.menuText.includes('在地图上选点') && homeFRetried.menuText.includes('用当前位置设为家') && homeFRetried.fallbackHidden, JSON.stringify(homeFRetried));
+check('设家引导失败重试流程无 pageerror 与非预期 console.error', homeFErrors.length === 0, homeFErrors.join(' || '));
+await homeFctx.close();
+
+// —— 已设家：权益页无提示条与「去设家」 ——
+const homeActx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await homeActx.addInitScript(freezeNowScript);
+const homeAp = await homeActx.newPage();
+const homeAErrors = [];
+homeAp.on('console', m => { if (m.type() === 'error') homeAErrors.push(`[console.error] ${m.text()}`); });
+homeAp.on('pageerror', e => homeAErrors.push(`[pageerror] ${e.message}`));
+await homeAp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
+await homeAp.waitForSelector('.ledger-row');
+await homeAp.evaluate(() => {
+  localStorage.setItem('guanzhong-roam-v1', JSON.stringify({
+    activationDate: null, nickname: '已设家', cardPrice: 238, catalogVersion: '2027.3',
+    visits: [], plans: [], home: { lng: 108.94, lat: 34.26 }, myLocation: null
+  }));
+});
+await homeAp.reload({ waitUntil: 'networkidle' });
+await homeAp.waitForSelector('.ledger-row');
+await homeAp.waitForTimeout(120);
+const homeAInfo = await homeAp.evaluate(() => ({
+  home: RoamApp.state.home,
+  hint: document.querySelectorAll('.home-hint').length,
+  buttons: document.querySelectorAll('[data-action="go-set-home"]').length
+}));
+check('设家引导：已设家用户权益页不显示提示条与「去设家」按钮', !!homeAInfo.home && homeAInfo.hint === 0 && homeAInfo.buttons === 0, JSON.stringify(homeAInfo));
+await homeAp.locator('[data-action="benefit-view"][data-view="matrix"]').click();
+await homeAp.waitForTimeout(120);
+const homeAMatrix = await homeAp.evaluate(() => ({
+  hint: document.querySelectorAll('.home-hint').length,
+  buttons: document.querySelectorAll('[data-action="go-set-home"]').length,
+  matrixHint: document.querySelectorAll('.matrix-hint').length,
+  matrixVisible: !!document.querySelector('.ledger-matrix')
+}));
+check('设家引导：已设家用户矩阵视图无未设家提示', homeAMatrix.matrixVisible && homeAMatrix.hint === 0 && homeAMatrix.buttons === 0 && homeAMatrix.matrixHint === 0, JSON.stringify(homeAMatrix));
+check('设家引导已设家流程无 console.error / pageerror', homeAErrors.length === 0, homeAErrors.join(' || '));
+await homeActx.close();
+
+// —— 设家引导：390px 与 320px 提示条不溢出且按钮可点 ——
+for (const [vw, vh] of [[390, 844], [320, 640]]) {
+  const homeRctx = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await homeRctx.addInitScript(freezeNowScript);
+  await homeRctx.addInitScript(geoMockScript);
+  await homeRctx.addInitScript(mapStubScript);
+  const homeRp = await homeRctx.newPage();
+  const homeRErrors = [];
+  homeRp.on('console', m => { if (m.type() === 'error') homeRErrors.push(`[console.error] ${m.text()}`); });
+  homeRp.on('pageerror', e => homeRErrors.push(`[pageerror] ${e.message}`));
+  await homeRp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
+  await homeRp.waitForSelector('.ledger-row');
+  await homeRp.waitForTimeout(150);
+  await homeRp.evaluate(() => {
+    const btn = document.querySelector('#benefit-results .home-hint [data-action="go-set-home"]');
+    if (btn && btn.scrollIntoView) {
+      try { btn.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch (e) { /* ignore */ }
+    }
+  });
+  await homeRp.waitForTimeout(80);
+  const homeRInfo = await homeRp.evaluate(() => {
+    const hint = document.querySelector('#benefit-results .home-hint');
+    const btn = hint ? hint.querySelector('[data-action="go-set-home"]') : null;
+    const sheet = document.querySelector('.ledger-sheet');
+    const hr = hint ? hint.getBoundingClientRect() : null;
+    const sr = sheet ? sheet.getBoundingClientRect() : null;
+    const br = btn ? btn.getBoundingClientRect() : null;
+    const bs = btn ? getComputedStyle(btn) : null;
+    const hit = br ? document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2) : null;
+    return {
+      sw: document.documentElement.scrollWidth,
+      cw: document.documentElement.clientWidth,
+      hintVisible: !!hint && !!hr && hr.width > 0 && hr.height > 0,
+      hintLeft: hr ? Math.round(hr.left) : null,
+      hintRight: hr ? Math.round(hr.right) : null,
+      sheetLeft: sr ? Math.round(sr.left) : null,
+      sheetRight: sr ? Math.round(sr.right) : null,
+      insideSheet: !!hr && !!sr && hr.left >= sr.left - 0.5 && hr.right <= sr.right + 0.5,
+      inViewport: !!hr && hr.left >= -0.5 && hr.right <= innerWidth + 0.5,
+      btnH: br ? Math.round(br.height) : 0,
+      btnW: br ? Math.round(br.width) : 0,
+      btnMinH: bs ? bs.minHeight : '',
+      btnHit: !!btn && !!hit && (hit === btn || btn.contains(hit)),
+      hintSW: hint ? hint.scrollWidth : -1,
+      hintCW: hint ? hint.clientWidth : -1
+    };
+  });
+  check(`设家引导 ${vw}px：权益页提示条在容器内且无横向溢出，按钮高度 ≥44px 且可点`, homeRInfo.sw <= homeRInfo.cw + 1 && homeRInfo.hintVisible && homeRInfo.insideSheet && homeRInfo.inViewport && homeRInfo.btnH >= 44 && homeRInfo.btnW > 0 && homeRInfo.btnHit && homeRInfo.hintSW <= homeRInfo.hintCW + 1, JSON.stringify(homeRInfo));
+  await homeRp.locator('#benefit-results .home-hint [data-action="go-set-home"]').click();
+  await homeRp.waitForFunction(() => location.hash === '#/map' && !!document.querySelector('.map-page'));
+  check(`设家引导 ${vw}px：点击提示条「去设家」跳转地图`, (await homeRp.evaluate(() => location.hash)) === '#/map');
+  check(`设家引导 ${vw}px：无 console.error / pageerror`, homeRErrors.length === 0, homeRErrors.join(' || '));
+  await homeRctx.close();
+}
+
 // ———————————————————————— file:// 直接打开 ————————————————————————
 const fctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 const fp = await fctx.newPage();
