@@ -2636,7 +2636,7 @@
     ui.mapView.mode = 'benefits';
     ui.mapView.homeMenuOpen = true;
     ui.mapView.pickMode = null;
-    syncMapPage({ fit: false });
+    syncMapPage({ fit: true });
     var first = $('.map-home-menu-item', menu);
     if (first && first.focus) {
       try { first.focus({ preventScroll: true }); } catch (e) { try { first.focus(); } catch (e2) { /* ignore */ } }
@@ -4115,7 +4115,10 @@
 
   function quickLogNearbyStatusText(sheet) {
     if (sheet.notice) return sheet.notice;
-    return quickLogGeoSupported() ? '' : '当前浏览器不支持定位，请用搜索或本月可去。';
+    if (!quickLogGeoSupported()) return '当前浏览器不支持定位，请用搜索或本月可去。';
+    if (sheet.locating) return '正在定位…';
+    if (sheet.nearby && sheet.nearby.items) return '已按当前位置列出 ' + sheet.nearby.items.length + ' 处';
+    return '';
   }
 
   function quickLogNearbyItemsHTML(sheet) {
@@ -4225,12 +4228,12 @@
     // 只更新定位按钮、状态区文本与附近结果，不重建按钮与 aria-live 状态节点。
     var sheet = ui.sheet;
     if (!sheet || sheet.type !== 'quick-log') return;
-    syncQuickLogNearbyButton();
     var status = $('#quick-log-nearby-status');
     if (status) {
       status.textContent = quickLogNearbyStatusText(sheet);
       status.classList.toggle('is-error', !!sheet.notice);
     }
+    syncQuickLogNearbyButton();
     var box = $('#quick-log-nearby-results');
     if (box) box.innerHTML = quickLogNearbyItemsHTML(sheet);
   }

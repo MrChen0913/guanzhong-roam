@@ -4693,7 +4693,7 @@ const uxNearby = await uxp.evaluate(() => {
 const uxNearbyTextOk = uxNearby.parsed.length === uxNearby.expected.length && uxNearby.parsed.every((p, i) => p.text.includes('约 ') && p.text.includes('km') && p.text.includes(uxNearby.expected[i].label));
 const uxNearbyOrderOk = uxNearby.parsed.map(p => p.id).join(',') === uxNearby.expected.map(e => e.id).join(',');
 const uxNearbyAsc = uxNearby.parsed.every((p, i) => i === 0 || (p.km != null && uxNearby.parsed[i - 1].km != null && p.km >= uxNearby.parsed[i - 1].km - 1e-9));
-check('记一笔：定位成功后附近最多 5 项、均含「约 X km」、距离升序且与坐标计算一致', uxNearby.count > 0 && uxNearby.count <= 5 && uxNearby.count === uxNearby.expected.length && uxNearbyTextOk && uxNearbyOrderOk && uxNearbyAsc && !!uxNearby.lastOptions && uxNearby.lastOptions.timeout === 10000 && uxNearby.lastOptions.maximumAge === 0 && uxNearby.lastOptions.enableHighAccuracy === false && uxNearby.btnDisabled === false, JSON.stringify(uxNearby));
+check('记一笔：定位成功后附近最多 5 项、均含「约 X km」、距离升序且与坐标计算一致，状态区播报数量', uxNearby.count > 0 && uxNearby.count <= 5 && uxNearby.count === uxNearby.expected.length && uxNearbyTextOk && uxNearbyOrderOk && uxNearbyAsc && uxNearby.status === '已按当前位置列出 ' + uxNearby.count + ' 处' && !!uxNearby.lastOptions && uxNearby.lastOptions.timeout === 10000 && uxNearby.lastOptions.maximumAge === 0 && uxNearby.lastOptions.enableHighAccuracy === false && uxNearby.btnDisabled === false, JSON.stringify(uxNearby));
 
 await uxp.keyboard.press('Escape');
 await uxp.waitForSelector('#sheet', { state: 'hidden' });
@@ -4753,9 +4753,11 @@ const uxLocating = await uxp.evaluate(() => ({
   disabled: document.querySelector('#quick-log-nearby-btn')?.disabled,
   text: document.querySelector('#quick-log-nearby-btn')?.innerText.trim() || '',
   pending: !!window.__geoMock.pending,
+  statusText: (document.querySelector('#quick-log-nearby-status')?.textContent || '').trim(),
+  focusedStatus: document.activeElement === document.querySelector('#quick-log-nearby-status'),
   nearbyItems: document.querySelectorAll('#quick-log-nearby-results .quick-log-item').length
 }));
-check('记一笔：定位中按钮禁用并显示「正在定位…」', uxLocating.disabled === true && uxLocating.text.includes('正在定位') && uxLocating.pending && uxLocating.nearbyItems === 0, JSON.stringify(uxLocating));
+check('记一笔：定位中按钮禁用并显示「正在定位…」，焦点状态节点有非空可访问文本', uxLocating.disabled === true && uxLocating.text.includes('正在定位') && uxLocating.pending && uxLocating.statusText === '正在定位…' && uxLocating.focusedStatus && uxLocating.nearbyItems === 0, JSON.stringify(uxLocating));
 
 await uxp.keyboard.press('Escape');
 await uxp.waitForSelector('#sheet', { state: 'hidden' });
@@ -4795,6 +4797,7 @@ const uxFocusLocating = await uxp.evaluate(() => {
   const active = document.activeElement;
   const btn = document.querySelector('#quick-log-nearby-btn');
   const status = document.querySelector('#quick-log-nearby-status');
+  const cs = status ? getComputedStyle(status) : null;
   return {
     pending: !!window.__geoMock.pending,
     disabled: btn ? btn.disabled : null,
@@ -4805,10 +4808,12 @@ const uxFocusLocating = await uxp.evaluate(() => {
     activeIsBody: active === document.body,
     activeTag: active ? active.tagName : '',
     statusText: (status && status.textContent || '').trim(),
+    outlineStyle: cs ? cs.outlineStyle : '',
+    outlineWidth: cs ? parseFloat(cs.outlineWidth) : 0,
     monthItems: document.querySelectorAll('#quick-log-month-list .quick-log-item').length
   };
 });
-check('记一笔回归：定位中不重建按钮与状态节点，焦点从按钮停在稳定状态节点而非 body', uxFocusLocating.pending && uxFocusLocating.disabled === true && uxFocusLocating.btnSame && uxFocusLocating.statusSame && uxFocusLocating.activeIsStatus && !uxFocusLocating.activeIsBtn && !uxFocusLocating.activeIsBody && uxFocusLocating.monthItems === 5, JSON.stringify(uxFocusLocating));
+check('记一笔回归：定位中不重建按钮与状态节点，焦点从按钮停在有文本且有可见焦点环的状态节点而非 body', uxFocusLocating.pending && uxFocusLocating.disabled === true && uxFocusLocating.btnSame && uxFocusLocating.statusSame && uxFocusLocating.activeIsStatus && !uxFocusLocating.activeIsBtn && !uxFocusLocating.activeIsBody && uxFocusLocating.statusText === '正在定位…' && uxFocusLocating.outlineStyle !== 'none' && uxFocusLocating.outlineWidth >= 1 && uxFocusLocating.monthItems === 5, JSON.stringify(uxFocusLocating));
 
 await uxp.evaluate(() => {
   const p = window.__geoMock.pending;
@@ -4833,7 +4838,7 @@ const uxFocusSuccess = await uxp.evaluate(() => {
     nearbyItems: document.querySelectorAll('#quick-log-nearby-results .quick-log-item').length
   };
 });
-check('记一笔回归：定位成功后按钮/状态节点仍是同一元素，焦点回到原按钮', uxFocusSuccess.btnSame && uxFocusSuccess.statusSame && uxFocusSuccess.activeIsBtn && !uxFocusSuccess.activeIsBody && uxFocusSuccess.btnDisabled === false && uxFocusSuccess.btnText.includes('用当前位置找最近') && uxFocusSuccess.statusText === '' && uxFocusSuccess.nearbyItems > 0, JSON.stringify(uxFocusSuccess));
+check('记一笔回归：定位成功后按钮/状态节点仍是同一元素，状态区播报数量且焦点回到原按钮', uxFocusSuccess.btnSame && uxFocusSuccess.statusSame && uxFocusSuccess.activeIsBtn && !uxFocusSuccess.activeIsBody && uxFocusSuccess.btnDisabled === false && uxFocusSuccess.btnText.includes('用当前位置找最近') && uxFocusSuccess.statusText === '已按当前位置列出 ' + uxFocusSuccess.nearbyItems + ' 处' && uxFocusSuccess.nearbyItems > 0, JSON.stringify(uxFocusSuccess));
 
 await uxp.evaluate(() => { window.__geoMock.mode = 'pending'; window.__geoMock.pending = null; });
 await uxp.keyboard.press('Enter');
@@ -4959,6 +4964,131 @@ await uxp.waitForSelector('#sheet', { state: 'hidden' });
 check('第三轮记一笔：无 console.error / pageerror', uxErrors.length === 0, uxErrors.join(' || '));
 await uxctx.close();
 
+// —— 可记录性：未激活年卡（未来激活日）不出现在默认 / 搜索 / 附近，参考地点仍保留 ——
+const uactx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+await uactx.addInitScript(freezeNowScript);
+await uactx.addInitScript(geoMockScript);
+const uap = await uactx.newPage();
+const uaErrors = [];
+uap.on('console', m => { if (m.type() === 'error') uaErrors.push(`[console.error] ${m.text()}`); });
+uap.on('pageerror', e => uaErrors.push(`[pageerror] ${e.message}`));
+await uap.goto(BASE, { waitUntil: 'networkidle' });
+await uap.waitForSelector('.home-page');
+await uap.evaluate(() => {
+  localStorage.setItem('guanzhong-roam-v1', JSON.stringify({
+    activationDate: '2027-01-01', nickname: '', cardPrice: 200, visits: [], plans: [], home: null, myLocation: null,
+    catalogVersion: window.CARD_DATA.meta.catalogVersion
+  }));
+});
+await uap.reload({ waitUntil: 'networkidle' });
+await uap.waitForSelector('.home-page');
+await uap.waitForTimeout(150);
+await uap.locator('.hero-actions [data-action="open-quick-log"]').click();
+await uap.waitForSelector('#sheet[open] #quick-log-search');
+await uap.waitForTimeout(100);
+const uaDefault = await uap.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const month = R.monthOfISO(R.todayISO());
+  const status = R.cardStatus(RoamApp.state.activationDate, R.todayISO());
+  const refs = (data.freeSpots || []).concat(data.paidSpots || []).filter(a => Array.isArray(a.bestMonths) && a.bestMonths.indexOf(month) !== -1).sort((a, b) => a.id - b.id);
+  const expectedIds = refs.slice(0, 5).map(a => a.id);
+  const annual = new Set(data.attractions.map(a => a.id));
+  const items = [...document.querySelectorAll('#quick-log-month-list .quick-log-item')];
+  const ids = items.map(el => Number(el.getAttribute('data-id')));
+  return {
+    activationDate: RoamApp.state.activationDate,
+    status,
+    month,
+    count: ids.length,
+    ids,
+    expectedIds,
+    annualIds: ids.filter(id => annual.has(id)),
+    has201: ids.indexOf(201) !== -1,
+    expectedHas201: expectedIds.indexOf(201) !== -1
+  };
+});
+check('可记录性：未来激活日未激活年卡不出现在默认「本月可去」，仅保留参考地点', uaDefault.activationDate === '2027-01-01' && uaDefault.status === 'unactivated' && uaDefault.month === 12 && uaDefault.count === uaDefault.expectedIds.length && uaDefault.count === 5 && JSON.stringify(uaDefault.ids) === JSON.stringify(uaDefault.expectedIds) && uaDefault.annualIds.length === 0 && uaDefault.has201 === uaDefault.expectedHas201, JSON.stringify(uaDefault));
+
+const uaCard = await uap.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const month = R.monthOfISO(R.todayISO());
+  const cands = data.attractions.filter(a => a.cardPrice === 0 && Array.isArray(a.bestMonths) && a.bestMonths.indexOf(month) !== -1 && a.limit >= 1);
+  for (let i = 0; i < cands.length; i += 1) {
+    const a = cands[i];
+    const hits = R.filterAttractions(all, { query: a.name }, []).filter(x => R.isFreeSpot(x) || R.isPaidSpot(x) || !R.usageOf(x, []).exhausted);
+    if (hits.length === 1 && hits[0].id === a.id) return { id: a.id, name: a.name, month };
+  }
+  return null;
+});
+await uap.fill('#quick-log-search', uaCard ? uaCard.name : '未找到');
+await uap.waitForTimeout(100);
+const uaSearchCard = await uap.evaluate(() => {
+  const ids = [...document.querySelectorAll('#quick-log-results .quick-log-item')].map(el => Number(el.getAttribute('data-id')));
+  return {
+    count: ids.length,
+    ids,
+    empty: !!document.querySelector('#quick-log-results .empty-state'),
+    clearBtn: !!document.querySelector('#quick-log-results [data-action="quick-log-clear"]')
+  };
+});
+check('可记录性：未来激活日未激活年卡搜索无结果并显示空态与「清空搜索」', !!uaCard && uaCard.month === 12 && uaSearchCard.count === 0 && uaSearchCard.ids.indexOf(uaCard.id) === -1 && uaSearchCard.empty && uaSearchCard.clearBtn, JSON.stringify({ card: uaCard, search: uaSearchCard }));
+
+const uaRef201 = await uap.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const a = all.find(x => x.id === 201);
+  return a ? { id: a.id, name: a.name, type: R.isFreeSpot(a) ? 'freeOpen' : (R.isPaidSpot(a) ? 'paid' : 'card') } : null;
+});
+await uap.fill('#quick-log-search', uaRef201 ? uaRef201.name : '201');
+await uap.waitForTimeout(100);
+const uaSearch201 = await uap.evaluate(() => {
+  const ids = [...document.querySelectorAll('#quick-log-results .quick-log-item')].map(el => Number(el.getAttribute('data-id')));
+  return { count: ids.length, ids };
+});
+check('可记录性：未来激活日未激活年卡场景下免费开放地点 201 仍可搜索到', !!uaRef201 && uaRef201.type === 'freeOpen' && uaSearch201.ids.indexOf(201) !== -1, JSON.stringify({ ref: uaRef201, search: uaSearch201 }));
+
+await uap.fill('#quick-log-search', '');
+await uap.waitForTimeout(100);
+await uap.evaluate(() => { window.__geoMock.mode = 'success'; window.__geoMock.calls = 0; });
+await uap.locator('#quick-log-nearby-btn').click();
+await uap.waitForSelector('#quick-log-nearby-results .quick-log-item');
+await uap.waitForTimeout(120);
+const uaNearby = await uap.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const today = R.todayISO();
+  const status = R.cardStatus(RoamApp.state.activationDate, today);
+  const recordable = all.filter(a => R.isFreeSpot(a) || R.isPaidSpot(a) || (status !== 'unactivated' && !R.usageOf(a, RoamApp.state.visits).exhausted));
+  const point = R.wgs84ToGcj02({ lng: window.__geoMock.lng, lat: window.__geoMock.lat });
+  const coords = window.ROAM_COORDS || {};
+  const expected = recordable.map(a => {
+    const c = coords[String(a.id)];
+    if (!c || typeof c.lng !== 'number' || typeof c.lat !== 'number') return null;
+    const km = R.distanceKm(point, { lng: c.lng, lat: c.lat });
+    if (km == null || !isFinite(km)) return null;
+    return { id: a.id, km };
+  }).filter(Boolean).sort((x, y) => (x.km - y.km) || (x.id - y.id)).slice(0, 5).map(x => x.id);
+  const annual = new Set(data.attractions.map(a => a.id));
+  const items = [...document.querySelectorAll('#quick-log-nearby-results .quick-log-item')];
+  const ids = items.map(el => Number(el.getAttribute('data-id')));
+  return {
+    status,
+    count: ids.length,
+    ids,
+    expected,
+    annualIds: ids.filter(id => annual.has(id)),
+    statusText: (document.querySelector('#quick-log-nearby-status')?.textContent || '').trim()
+  };
+});
+check('可记录性：未来激活日未激活年卡不出现在「离我最近」，结果与参考地点距离排序一致', uaNearby.status === 'unactivated' && uaNearby.count === uaNearby.expected.length && uaNearby.count > 0 && JSON.stringify(uaNearby.ids) === JSON.stringify(uaNearby.expected) && uaNearby.annualIds.length === 0 && uaNearby.statusText === '已按当前位置列出 ' + uaNearby.count + ' 处', JSON.stringify(uaNearby));
+check('可记录性：未激活年卡排除流程无 console.error / pageerror', uaErrors.length === 0, uaErrors.join(' || '));
+await uactx.close();
+
 // ———————————————————————— 第三轮 UX 补全：设家引导与地图家菜单 pending（独立上下文） ————————————————————————
 const homeDctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
 await homeDctx.addInitScript(freezeNowScript);
@@ -4974,6 +5104,9 @@ await homeDp.waitForTimeout(120);
 const homeDList = await homeDp.evaluate(() => {
   const hint = document.querySelector('#benefit-results .home-hint');
   const btn = hint ? hint.querySelector('[data-action="go-set-home"]') : null;
+  const bar = hint ? hint.nextElementSibling : null;
+  const hr = hint ? hint.getBoundingClientRect() : null;
+  const br = bar ? bar.getBoundingClientRect() : null;
   const visible = el => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0; };
   const btns = [...document.querySelectorAll('[data-action="go-set-home"]')];
   return {
@@ -4986,10 +5119,12 @@ const homeDList = await homeDp.evaluate(() => {
     btnCount: btns.length,
     visibleBtnCount: btns.filter(visible).length,
     hintSW: hint ? hint.scrollWidth : -1,
-    hintCW: hint ? hint.clientWidth : -1
+    hintCW: hint ? hint.clientWidth : -1,
+    nextIsFilterBar: !!(bar && bar.classList.contains('filter-bar')),
+    hintFilterGap: hr && br ? Math.round(br.top - hr.bottom) : -1
   };
 });
-check('设家引导：未设家进入权益页，顶部显示 .home-hint 与唯一的「去设家」按钮', homeDList.exists && homeDList.visible && homeDList.top && homeDList.role === 'note' && homeDList.text.includes('还没设家：设家后可按距离看分布，也能用「离我最近」找附近地点。') && homeDList.btnText === '去设家' && homeDList.btnCount === 1 && homeDList.visibleBtnCount === 1 && homeDList.hintSW <= homeDList.hintCW + 1, JSON.stringify(homeDList));
+check('设家引导：未设家进入权益页，顶部显示 .home-hint 与唯一的「去设家」按钮，与筛选条留有间距', homeDList.exists && homeDList.visible && homeDList.top && homeDList.role === 'note' && homeDList.text.includes('还没设家：设家后可按距离看分布，也能用「离我最近」找附近地点。') && homeDList.btnText === '去设家' && homeDList.btnCount === 1 && homeDList.visibleBtnCount === 1 && homeDList.hintSW <= homeDList.hintCW + 1 && homeDList.nextIsFilterBar && homeDList.hintFilterGap >= 6, JSON.stringify(homeDList));
 
 await homeDp.locator('[data-action="benefit-view"][data-view="matrix"]').click();
 await homeDp.waitForTimeout(120);
@@ -5141,6 +5276,71 @@ const homeDReenter = await homeDp.evaluate(() => ({
 check('设家引导：正常离开并重新进入地图不自动打开家菜单', homeDReenter.maps === 2 && homeDReenter.open === false && homeDReenter.hidden === true && homeDReenter.pending === false && !homeDReenter.focusInMenu, JSON.stringify(homeDReenter));
 check('设家引导桌面流程无 console.error / pageerror', homeDErrors.length === 0, homeDErrors.join(' || '));
 await homeDctx.close();
+
+// —— 设家 pending：此前停留在行程地图模式下消费 pending，最终权益地图按权益标记重新 fit ——
+const homeTctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await homeTctx.addInitScript(freezeNowScript);
+await homeTctx.addInitScript(geoMockScript);
+await homeTctx.addInitScript(mapStubScript);
+const homeTp = await homeTctx.newPage();
+const homeTErrors = [];
+homeTp.on('console', m => { if (m.type() === 'error') homeTErrors.push(`[console.error] ${m.text()}`); });
+homeTp.on('pageerror', e => homeTErrors.push(`[pageerror] ${e.message}`));
+await homeTp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
+await homeTp.waitForSelector('.page--ledger');
+await homeTp.evaluate(() => {
+  localStorage.setItem('guanzhong-roam-v1', JSON.stringify({
+    activationDate: null, nickname: '', cardPrice: 200, visits: [], home: null, myLocation: null,
+    catalogVersion: window.CARD_DATA.meta.catalogVersion,
+    plans: [{ id: 'home-trip-plan', title: '行程模式保留测试', date: '2026-12-26', note: '', stops: [6, 5], createdAt: '' }]
+  }));
+});
+await homeTp.evaluate(() => { location.hash = '#/map'; });
+await homeTp.reload({ waitUntil: 'networkidle' });
+await homeTp.waitForFunction(() => {
+  const l = document.querySelector('#map-loading');
+  return l && l.hidden && window.__mapStub && window.__mapStub.maps.length === 1 &&
+    document.querySelector('#map-count')?.textContent === '显示 142 / 142 处地点';
+});
+await homeTp.waitForTimeout(150);
+await homeTp.evaluate(() => { window.__geoMock.mode = 'error'; window.__geoMock.code = 1; });
+await homeTp.locator('[data-action="map-mode"][data-mode="trips"]').click();
+await homeTp.waitForFunction(() => RoamApp.mapView.mode === 'trips' && document.querySelector('#map-count')?.textContent.includes('行程地图 · 2 站'));
+await homeTp.waitForTimeout(120);
+await homeTp.locator('.spine-nav [data-nav="benefits"]').click();
+await homeTp.waitForSelector('.page--ledger');
+await homeTp.waitForTimeout(120);
+await homeTp.locator('#benefit-results .home-hint [data-action="go-set-home"]').click();
+await homeTp.waitForFunction(() => {
+  const l = document.querySelector('#map-loading');
+  const menu = document.querySelector('#map-home-menu');
+  return location.hash === '#/map' && l && l.hidden && window.__mapStub.maps.length === 2 &&
+    RoamApp.pendingHomeMenu === false && RoamApp.mapView.mode === 'benefits' &&
+    RoamApp.mapView.homeMenuOpen === true && !!menu && menu.hidden === false &&
+    !RoamApp.mapView.locating;
+});
+await homeTp.waitForTimeout(150);
+const homeTMap = await homeTp.evaluate(() => {
+  const st = window.__mapStub;
+  const last = st.fitViewCalls.slice(-1)[0] || null;
+  return {
+    mode: RoamApp.mapView.mode,
+    pending: RoamApp.pendingHomeMenu,
+    open: RoamApp.mapView.homeMenuOpen,
+    menuHidden: document.querySelector('#map-home-menu')?.hidden,
+    count: document.querySelector('#map-count')?.textContent || '',
+    maps: st.maps.length,
+    fitCount: st.fitViewCalls.length,
+    tripFits: st.fitViewCalls.filter(f => f.maxZoom === 12).length,
+    benefitFits: st.fitViewCalls.filter(f => f.count === 142 && f.maxZoom === 11).length,
+    lastCount: last ? last.count : null,
+    lastMaxZoom: last ? last.maxZoom : null,
+    lastIsBenefits: !!(last && Array.isArray(last.overlays) && last.overlays.length === 142 && last.overlays.every(m => m && m.extData && m.extData.attractionId != null))
+  };
+});
+check('设家引导：此前停留在行程地图模式下点「去设家」，就绪后落在权益地图并按权益标记重新 fit', homeTMap.mode === 'benefits' && homeTMap.pending === false && homeTMap.open === true && homeTMap.menuHidden === false && homeTMap.count === '显示 142 / 142 处地点' && homeTMap.maps === 2 && homeTMap.tripFits >= 1 && homeTMap.benefitFits >= 2 && homeTMap.lastCount === 142 && homeTMap.lastMaxZoom === 11 && homeTMap.lastIsBenefits, JSON.stringify(homeTMap));
+check('设家引导行程模式保留流程无 console.error / pageerror', homeTErrors.length === 0, homeTErrors.join(' || '));
+await homeTctx.close();
 
 // —— 设家引导：新用户自动定位失败时菜单保持打开且流程可用 ——
 const homeGfctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -5369,8 +5569,10 @@ for (const [vw, vh] of [[390, 844], [320, 640]]) {
   const homeRInfo = await homeRp.evaluate(() => {
     const hint = document.querySelector('#benefit-results .home-hint');
     const btn = hint ? hint.querySelector('[data-action="go-set-home"]') : null;
+    const bar = hint ? hint.nextElementSibling : null;
     const sheet = document.querySelector('.ledger-sheet');
     const hr = hint ? hint.getBoundingClientRect() : null;
+    const fr = bar ? bar.getBoundingClientRect() : null;
     const sr = sheet ? sheet.getBoundingClientRect() : null;
     const br = btn ? btn.getBoundingClientRect() : null;
     const bs = btn ? getComputedStyle(btn) : null;
@@ -5390,10 +5592,12 @@ for (const [vw, vh] of [[390, 844], [320, 640]]) {
       btnMinH: bs ? bs.minHeight : '',
       btnHit: !!btn && !!hit && (hit === btn || btn.contains(hit)),
       hintSW: hint ? hint.scrollWidth : -1,
-      hintCW: hint ? hint.clientWidth : -1
+      hintCW: hint ? hint.clientWidth : -1,
+      nextIsFilterBar: !!(bar && bar.classList.contains('filter-bar')),
+      hintFilterGap: hr && fr ? Math.round(fr.top - hr.bottom) : -1
     };
   });
-  check(`设家引导 ${vw}px：权益页提示条在容器内且无横向溢出，按钮高度 ≥44px 且可点`, homeRInfo.sw <= homeRInfo.cw + 1 && homeRInfo.hintVisible && homeRInfo.insideSheet && homeRInfo.inViewport && homeRInfo.btnH >= 44 && homeRInfo.btnW > 0 && homeRInfo.btnHit && homeRInfo.hintSW <= homeRInfo.hintCW + 1, JSON.stringify(homeRInfo));
+  check(`设家引导 ${vw}px：权益页提示条在容器内、与筛选条留有间距且无横向溢出，按钮高度 ≥44px 且可点`, homeRInfo.sw <= homeRInfo.cw + 1 && homeRInfo.hintVisible && homeRInfo.insideSheet && homeRInfo.inViewport && homeRInfo.btnH >= 44 && homeRInfo.btnW > 0 && homeRInfo.btnHit && homeRInfo.hintSW <= homeRInfo.hintCW + 1 && homeRInfo.nextIsFilterBar && homeRInfo.hintFilterGap >= 6, JSON.stringify(homeRInfo));
   await homeRp.locator('#benefit-results .home-hint [data-action="go-set-home"]').click();
   await homeRp.waitForFunction(() => location.hash === '#/map' && !!document.querySelector('.map-page'));
   check(`设家引导 ${vw}px：点击提示条「去设家」跳转地图`, (await homeRp.evaluate(() => location.hash)) === '#/map');

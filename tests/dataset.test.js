@@ -556,6 +556,10 @@ assert.ok(!swText.includes('guanzhong-roam-2027-v15'), 'Service Worker 不应残
 assert.ok(!swText.includes('guanzhong-roam-2027-v14'), 'Service Worker 不应残留 v14');
 assert.ok(swText.includes('./assets/map-config.js'), '预缓存应包含 map-config.js');
 assert.ok(swText.includes('./assets/coords.js'), '预缓存应包含 coords.js');
+const precacheMatch = swText.match(/var PRECACHE\s*=\s*\[([\s\S]*?)\];/);
+assert.ok(precacheMatch, 'Service Worker 应定义 PRECACHE 数组');
+const precacheEntries = precacheMatch[1].match(/'(?:[^'\\]|\\.)*'/g) || [];
+assert.strictEqual(precacheEntries.length, 14, `Service Worker PRECACHE 应恰为 14 条目（实际 ${precacheEntries.length}）`);
 
 // —— 字体子集化（降低首屏体积，仍由 OFL 许可覆盖） ——
 let fontTotalBytes = 0;
