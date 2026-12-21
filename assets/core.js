@@ -56,7 +56,12 @@
 
   function money(n) {
     var v = round2(Number(n) || 0);
-    return (Math.abs(v - Math.round(v)) < 0.005) ? String(Math.round(v)) : v.toFixed(2).replace(/0$/, '');
+    var negative = v < 0;
+    var abs = Math.abs(v);
+    var s = (Math.abs(v - Math.round(v)) < 0.005) ? String(Math.round(abs)) : abs.toFixed(2).replace(/0$/, '');
+    var parts = s.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (negative ? '-' : '') + parts.join('.');
   }
 
   function escapeHTML(value) {

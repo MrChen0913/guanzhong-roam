@@ -30,6 +30,15 @@ function expectedHoursText(a) {
   return a.openTime + '–' + a.closeTime;
 }
 
+// 独立于 Core.money 的金额显示期望：整数部分千分位、最多 2 位小数、去尾零、负数保留 -。
+function expectedMoneyText(n) {
+  const v = Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  const s = Math.abs(v - Math.round(v)) < 0.005 ? String(Math.round(Math.abs(v))) : Math.abs(v).toFixed(2).replace(/0$/, '');
+  const parts = s.split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return (v < 0 ? '-' : '') + parts.join('.');
+}
+
 // 固定测试日期为 2026-12-19（12 月属冬季），保证推荐季节相关断言稳定。
 function freezeNowScript() {
   (function () {
@@ -1051,7 +1060,7 @@ const toolbarTier = await page.evaluate(() => {
   const bar = document.querySelector('.filter-bar');
   return { summaryMain: bar.querySelector('.filter-summary-main')?.innerText || '', summarySub: bar.querySelector('.filter-summary-sub')?.innerText || '' };
 });
-check('结果工具条摘要分主/次两层：年卡 + 免费地点/付费地点计数与待用免费价值/已记录次数保持', toolbarTier.summaryMain.includes('筛出 142 项') && toolbarTier.summaryMain.includes('年卡 100') && toolbarTier.summaryMain.includes('免费地点 24 · 付费地点 18') && !toolbarTier.summaryMain.includes('景点') && toolbarTier.summarySub.includes('待用免费价值') && toolbarTier.summarySub.includes('年卡已记录 0 次'), JSON.stringify(toolbarTier));
+check('结果工具条摘要分主/次两层：年卡 + 免费地点/付费地点计数与待用免费价值/已记录次数保持', toolbarTier.summaryMain.includes('筛出 142 项') && toolbarTier.summaryMain.includes('年卡 100') && toolbarTier.summaryMain.includes('免费地点 24 · 付费地点 18') && !toolbarTier.summaryMain.includes('景点') && toolbarTier.summarySub.includes('待用免费价值') && toolbarTier.summarySub.includes('待用免费价值 ¥10,104.1') && !toolbarTier.summarySub.includes('¥10104.1') && toolbarTier.summarySub.includes('年卡已记录 0 次'), JSON.stringify(toolbarTier));
 const liveAudit = await page.evaluate(() => ({
   resultsLive: document.querySelector('#benefit-results').getAttribute('aria-live'),
   announcerRole: document.querySelector('#benefit-announcer')?.getAttribute('role') || '',
@@ -5801,7 +5810,6 @@ const mthBenefit = await mthp.evaluate((seedId) => {
     expFree,
     expPaid,
     expWaiting,
-    expWaitingText: R.money(expWaiting),
     fullWaiting,
     seedUsed: visits.some(v => v && v.attractionId === seedId),
     visits: visits.length,
@@ -5833,7 +5841,7 @@ const mthBenefit = await mthp.evaluate((seedId) => {
 }, mthSeed.id);
 check('只看本月：首页点「看全部」路由到 #/benefits，开关为按下态并含 12 月，chip 为「适宜月份 12 月」', mthBenefit.hash === '#/benefits' && mthBenefit.month === 12 && mthBenefit.seedUsed && mthBenefit.toggleExists && mthBenefit.togglePressed === 'true' && mthBenefit.toggleActive && mthBenefit.toggleText.includes('12 月') && mthBenefit.monthChip.includes('适宜月份 12 月') && mthBenefit.hintPresent, JSON.stringify({ hash: mthBenefit.hash, pressed: mthBenefit.togglePressed, text: mthBenefit.toggleText, active: mthBenefit.toggleActive, chip: mthBenefit.monthChip, seedUsed: mthBenefit.seedUsed, hint: mthBenefit.hintPresent }));
 check('只看本月：结果数等于 CARD_DATA 中适宜 12 月的项数，摘要分项之和与结果数一致', mthBenefit.count === mthBenefit.expectedCount && mthBenefit.rows === mthBenefit.expectedCount && mthBenefit.breakdownSum === mthBenefit.expectedCount && mthBenefit.summaryMain.includes('筛出 ' + mthBenefit.expectedCount + ' 项') && mthBenefit.summaryMain.includes('年卡 ' + mthBenefit.expCard) && mthBenefit.summaryMain.includes('免费地点 ' + mthBenefit.expFree) && mthBenefit.summaryMain.includes('付费地点 ' + mthBenefit.expPaid) && mthBenefit.announcer === '筛出 ' + mthBenefit.expectedCount + ' 项', JSON.stringify({ count: mthBenefit.count, rows: mthBenefit.rows, expected: mthBenefit.expectedCount, breakdown: mthBenefit.breakdown, breakdownSum: mthBenefit.breakdownSum, summary: mthBenefit.summaryMain, announcer: mthBenefit.announcer }));
-check('只看本月：待用免费价值按筛选后的年卡免费项与已用记录重算比对', mthBenefit.visits === 1 && mthBenefit.expWaiting < mthBenefit.fullWaiting && mthBenefit.summarySub.includes('待用免费价值 ¥' + mthBenefit.expWaitingText), JSON.stringify({ visits: mthBenefit.visits, expWaiting: mthBenefit.expWaiting, fullWaiting: mthBenefit.fullWaiting, sub: mthBenefit.summarySub }));
+check('只看本月：待用免费价值按筛选后的年卡免费项与已用记录重算比对', mthBenefit.visits === 1 && mthBenefit.expWaiting < mthBenefit.fullWaiting && mthBenefit.summarySub.includes('待用免费价值 ¥' + expectedMoneyText(mthBenefit.expWaiting)) && mthBenefit.summarySub.includes('待用免费价值 ¥3,038.7'), JSON.stringify({ visits: mthBenefit.visits, expWaiting: mthBenefit.expWaiting, fullWaiting: mthBenefit.fullWaiting, sub: mthBenefit.summarySub }));
 check('只看本月 390px：开关/筛选工具条/chips 无横向溢出且开关高度 ≥44px', mthBenefit.sw <= mthBenefit.cw + 1 && mthBenefit.toggleInView && mthBenefit.toolsInView && mthBenefit.toolsSW <= mthBenefit.toolsCW + 1 && mthBenefit.chipsInside && mthBenefit.chipsSW <= mthBenefit.chipsCW + 1 && mthBenefit.toggleH >= 44, JSON.stringify({ sw: mthBenefit.sw, cw: mthBenefit.cw, toggleInView: mthBenefit.toggleInView, toggleH: mthBenefit.toggleH, toolsSW: mthBenefit.toolsSW, toolsCW: mthBenefit.toolsCW, toolsInView: mthBenefit.toolsInView, chipsSW: mthBenefit.chipsSW, chipsCW: mthBenefit.chipsCW, chipsInside: mthBenefit.chipsInside }));
 
 await mthp.locator('[data-action="benefit-month-toggle"]').click();

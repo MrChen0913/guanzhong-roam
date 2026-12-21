@@ -51,6 +51,26 @@ test('日期格式化与星期', () => {
   assert.throws(() => core.toDate('not-a-date'));
 });
 
+// ——————————————— 金额显示 ———————————————
+test('金额显示：整数部分千分位，保留整数无小数、最多 2 位去尾零与负数', () => {
+  assert.strictEqual(core.money(200), '200');
+  assert.strictEqual(core.money(0), '0');
+  assert.strictEqual(core.money(0.5), '0.5');
+  assert.strictEqual(core.money(999.99), '999.99');
+  assert.strictEqual(core.money(1234.5), '1,234.5');
+  assert.strictEqual(core.money(10104.1), '10,104.1');
+  assert.strictEqual(core.money(3038.7), '3,038.7');
+  assert.strictEqual(core.money(1000000), '1,000,000');
+  assert.strictEqual(core.money(1234.567), '1,234.57');
+  assert.strictEqual(core.money(1234.004), '1,234');
+  assert.strictEqual(core.money(-1234.5), '-1,234.5');
+  assert.strictEqual(core.money(-1000), '-1,000');
+  assert.strictEqual(core.money(-0.5), '-0.5');
+  assert.strictEqual(core.money(-1234.567), '-1,234.57');
+  assert.strictEqual(core.money('1234.5'), '1,234.5');
+  assert.strictEqual(core.money(NaN), '0');
+});
+
 // ——————————————— 次数与记录 ———————————————
 test('次数：免费项与补贴票统一按数字 limit 计次', () => {
   const visits = [
