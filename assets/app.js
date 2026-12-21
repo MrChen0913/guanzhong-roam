@@ -319,7 +319,7 @@
     pendingHomeMenu: false,
     benefitView: 'list',
     benefitFiltersOpen: false,
-    mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', month: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false }
+    mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', month: 'all', query: '', planId: null, selectedId: null, activePinId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false }
   };
 
   // ————————————————————— 查询辅助 —————————————————————
@@ -2132,7 +2132,7 @@
     if (status === 'visited') cls += ' map-pin--visited';
     if (status === 'exhausted') cls += ' map-pin--exhausted';
     if (seasonInfo.highlight) cls += ' is-season';
-    return '<button type="button" class="' + cls + '" data-attraction-id="' + a.id + '" style="--pin-size:' + size + 'px" title="' + esc(title) + '" aria-label="' + esc(title) + '">' +
+    return '<button type="button" class="' + cls + '" data-attraction-id="' + a.id + '" tabindex="-1" style="--pin-size:' + size + 'px" title="' + esc(title) + '" aria-label="' + esc(title) + '">' +
       '<span class="map-pin-label">' + esc(short) + '</span>' +
       '<span class="map-pin-body"><span class="map-pin-grade">' + esc(gradeText) + '</span></span>' +
       (seasonInfo.highlight ? '<span class="map-pin-season-flag" aria-hidden="true">本月</span>' : '') +
@@ -2417,6 +2417,112 @@
     }
   }
 
+  function visibleMapPins() {
+    var canvas = document.getElementById('map-canvas');
+    if (!canvas) return [];
+    return $all('.map-pin[data-attraction-id]', canvas);
+  }
+
+  function findMapPinById(pins, id) {
+    if (id == null) return null;
+    for (var i = 0; i < pins.length; i += 1) {
+      if (Number(pins[i].getAttribute('data-attraction-id')) === Number(id)) return pins[i];
+    }
+    return null;
+  }
+
+  function setMapPinTabStop(id) {
+    var pins = visibleMapPins();
+    pins.forEach(function (el) {
+      el.setAttribute('tabindex', id != null && Number(el.getAttribute('data-attraction-id')) === Number(id) ? '0' : '-1');
+    });
+    if (id != null) ui.mapView.activePinId = Number(id);
+  }
+
+  function syncMapPinTabStops() {
+    if (ui.mapView.mode !== 'benefits') return;
+    var pins = visibleMapPins();
+    var activeId = null;
+    if (findMapPinById(pins, ui.mapView.selectedId)) activeId = Number(ui.mapView.selectedId);
+    else if (findMapPinById(pins, ui.mapView.activePinId)) activeId = Number(ui.mapView.activePinId);
+    else if (pins.length) activeId = Number(pins[0].getAttribute('data-attraction-id'));
+    pins.forEach(function (el) {
+      el.setAttribute('tabindex', activeId != null && Number(el.getAttribute('data-attraction-id')) === activeId ? '0' : '-1');
+    });
+    ui.mapView.activePinId = activeId;
+  }
+
+  function mapPinArrowTarget(curId, key, pins) {
+    var cur = COORDS[String(curId)];
+    if (!cur) return null;
+    var bestId = null;
+    var bestScore = Infinity;
+    pins.forEach(function (el) {
+      var cid = Number(el.getAttribute('data-attraction-id'));
+      if (cid === Number(curId)) return;
+      var c = COORDS[String(cid)];
+      if (!c || typeof c.lng !== 'number' || typeof c.lat !== 'number') return;
+      var dx = (c.lng - cur.lng) * Math.cos(cur.lat * Math.PI / 180);
+      var dy = c.lat - cur.lat;
+      var primary;
+      var perp;
+      if (key === 'ArrowRight') {
+        if (!(dx > 0)) return;
+        primary = Math.abs(dx);
+        perp = dy;
+      } else if (key === 'ArrowLeft') {
+        if (!(dx < 0)) return;
+        primary = Math.abs(dx);
+        perp = dy;
+      } else if (key === 'ArrowUp') {
+        if (!(dy > 0)) return;
+        primary = Math.abs(dy);
+        perp = dx;
+      } else {
+        if (!(dy < 0)) return;
+        primary = Math.abs(dy);
+        perp = dx;
+      }
+      var score = primary + 2 * Math.abs(perp);
+      if (score < bestScore || (score === bestScore && (bestId === null || cid < bestId))) {
+        bestScore = score;
+        bestId = cid;
+      }
+    });
+    return bestId;
+  }
+
+  function focusMapPinElement(el) {
+    if (!el || typeof el.focus !== 'function') return;
+    try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) { /* ignore */ } }
+  }
+
+  function handleMapPinKeydown(e) {
+    if (ui.currentRoute !== 'map' || !mapCtl.mounted || !e || !e.target) return false;
+    if (ui.mapView.mode !== 'benefits') return false;
+    var pin = e.target.closest ? e.target.closest('.map-pin[data-attraction-id]') : null;
+    if (!pin) return false;
+    var canvas = document.getElementById('map-canvas');
+    if (!canvas || !canvas.contains(pin)) return false;
+    var key = e.key;
+    if (key !== 'ArrowRight' && key !== 'ArrowLeft' && key !== 'ArrowUp' && key !== 'ArrowDown' && key !== 'Home' && key !== 'End') return false;
+    if (e.altKey || e.ctrlKey || e.metaKey) return false;
+    var pins = visibleMapPins();
+    if (!pins.length) return false;
+    e.preventDefault();
+    var curId = Number(pin.getAttribute('data-attraction-id'));
+    var targetId = null;
+    if (key === 'Home') targetId = Number(pins[0].getAttribute('data-attraction-id'));
+    else if (key === 'End') targetId = Number(pins[pins.length - 1].getAttribute('data-attraction-id'));
+    else targetId = mapPinArrowTarget(curId, key, pins);
+    if (targetId == null) return true;
+    var target = findMapPinById(pins, targetId);
+    if (!target) return true;
+    setMapPinTabStop(targetId);
+    focusMapPinElement(target);
+    return true;
+  }
+
   function updateMapSelection() {
     var canvas = document.getElementById('map-canvas');
     if (!canvas) return;
@@ -2425,6 +2531,7 @@
       var on = id != null && Number(el.getAttribute('data-attraction-id')) === Number(id);
       el.classList.toggle('is-selected', on);
     });
+    syncMapPinTabStops();
   }
 
   function mapPreviewInnerHTML(a, tripInfo) {
@@ -2578,6 +2685,7 @@
       if (plan.stops.map(Number).indexOf(n) === -1) return;
     }
     mv.selectedId = n;
+    if (mv.mode === 'benefits') mv.activePinId = n;
     renderMapCard();
     updateMapSelection();
     if (opts.pan) focusMapAttraction(n);
@@ -3070,6 +3178,7 @@
     ui.mapView.homeMenuOpen = false;
     ui.mapView.legendOpen = false;
     ui.mapView.filtersOpen = false;
+    ui.mapView.activePinId = null;
     var map = mapCtl.map;
     clearMapOverlays();
     if (map) {
@@ -3224,6 +3333,8 @@
       var ids = {};
       res.items.forEach(function (a) { ids[a.id] = true; });
       if (mv.selectedId != null && !ids[Number(mv.selectedId)]) mv.selectedId = null;
+      var focusedPinBefore = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.map-pin[data-attraction-id]') : null;
+      var focusedPinBeforeId = focusedPinBefore ? Number(focusedPinBefore.getAttribute('data-attraction-id')) : null;
       renderBenefitOverlays(res.items);
       var countEl = $('#map-count', page);
       if (countEl) countEl.textContent = '显示 ' + res.items.length + ' / ' + ALL_SPOTS.length + ' 处地点';
@@ -3252,6 +3363,20 @@
       consumePendingMapFocus(res.items);
       renderMapCard();
       updateMapSelection();
+      if (focusedPinBeforeId != null) {
+        var pinsAfter = $all('.map-pin[data-attraction-id]', page);
+        var restoreFocusEl = findMapPinById(pinsAfter, focusedPinBeforeId);
+        if (!restoreFocusEl && mv.activePinId != null) restoreFocusEl = findMapPinById(pinsAfter, mv.activePinId);
+        if (!restoreFocusEl) {
+          var searchFocusEl = $('#map-search', page);
+          if (searchFocusEl && !searchFocusEl.closest('[hidden]') && searchFocusEl.getClientRects().length > 0) {
+            restoreFocusEl = searchFocusEl;
+          } else {
+            restoreFocusEl = $('[data-action="map-filter-toggle"]', page);
+          }
+        }
+        focusMapPinElement(restoreFocusEl);
+      }
     } else {
       syncTripMap(page, opts);
     }
@@ -5467,6 +5592,7 @@
         if (e.key === 'Tab') trapTab(e, sheetDialog);
         return;
       }
+      if (handleMapPinKeydown(e)) return;
       var ledgerRow = e.target && e.target.closest ? e.target.closest('.ledger-row') : null;
       if (ledgerRow && e.target === ledgerRow && (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar')) {
         e.preventDefault();

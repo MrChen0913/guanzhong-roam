@@ -106,7 +106,18 @@ function mapStubScript() {
     var map = marker.map;
     if (!map || !map.el || !marker.content) return;
     var holder = document.createElement('div');
-    holder.style.display = 'none';
+    if (window.__mapStubFocusablePins) {
+      // Opt-in（Task 3 键盘测试用）：保持布局零影响但让图钉按钮可聚焦
+      holder.style.position = 'absolute';
+      holder.style.left = '0';
+      holder.style.top = '0';
+      holder.style.width = '0';
+      holder.style.height = '0';
+      holder.style.overflow = 'hidden';
+      holder.style.pointerEvents = 'none';
+    } else {
+      holder.style.display = 'none';
+    }
     holder.innerHTML = String(marker.content);
     map.el.appendChild(holder);
     marker._dom = holder;
@@ -6657,6 +6668,443 @@ for (const size of [{ w: 390, h: 844 }, { w: 320, h: 640 }]) {
   }
   check(w + 'px 最长 amapHours 换行流程无 console.error / pageerror', nErrors.length === 0, nErrors.join(' || '));
   await nctx.close();
+}
+
+// ———————————————————————— 第四轮：地图图钉键盘 roving tabindex（独立上下文） ————————————————————————
+const kbPinState = async (pg) => pg.evaluate(() => {
+  const pins = [...document.querySelectorAll('#map-canvas .map-pin[data-attraction-id]')];
+  const ids = pins.map(el => Number(el.getAttribute('data-attraction-id')));
+  const tabbable = pins.filter(el => el.getAttribute('tabindex') === '0').map(el => Number(el.getAttribute('data-attraction-id')));
+  const minusOne = pins.filter(el => el.getAttribute('tabindex') === '-1').length;
+  const active = document.activeElement;
+  const activePin = active && active.closest ? active.closest('.map-pin[data-attraction-id]') : null;
+  const card = document.querySelector('#map-card');
+  const empty = document.querySelector('#map-empty');
+  const search = document.querySelector('#map-search');
+  const toggle = document.querySelector('[data-action="map-filter-toggle"]');
+  const vis = (el) => !!el && !el.closest('[hidden]') && el.getClientRects().length > 0;
+  return {
+    count: pins.length,
+    ids: ids,
+    tabbableIds: tabbable,
+    minusOneCount: minusOne,
+    focusedPinId: activePin ? Number(activePin.getAttribute('data-attraction-id')) : null,
+    activeIsBody: active === document.body,
+    activeId: active && active.id ? active.id : '',
+    activeAction: active && active.getAttribute ? (active.getAttribute('data-action') || '') : '',
+    stateActivePinId: RoamApp.mapView.activePinId,
+    selectedId: RoamApp.mapView.selectedId,
+    selectedPinIds: pins.filter(el => el.classList.contains('is-selected')).map(el => Number(el.getAttribute('data-attraction-id'))),
+    cardHidden: !!card && card.hidden,
+    cardTitle: card && card.querySelector('.map-card-title') ? card.querySelector('.map-card-title').textContent : '',
+    emptyVisible: !!empty && !empty.hidden,
+    clusters: window.__mapStub.clusters.length,
+    clusterCount: window.__mapStub.activeCounts().clusters,
+    clusterDom: document.querySelectorAll('.map-cluster').length,
+    stubPins: window.__mapStub.activeCounts().benefitPins,
+    searchVisible: vis(search),
+    toggleVisible: vis(toggle)
+  };
+});
+const kbFocusPin = async (pg, id) => pg.evaluate((targetId) => {
+  const el = document.querySelector('#map-canvas .map-pin[data-attraction-id="' + targetId + '"]');
+  if (!el) return false;
+  try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+  return document.activeElement === el;
+}, id);
+const kbExpectedArrow = async (pg, curId, dir) => pg.evaluate(({ curId, dir }) => {
+  const coords = window.ROAM_COORDS || {};
+  const pins = [...document.querySelectorAll('#map-canvas .map-pin[data-attraction-id]')];
+  const ids = pins.map(el => Number(el.getAttribute('data-attraction-id')));
+  if (dir === 'Home') return ids.length ? ids[0] : null;
+  if (dir === 'End') return ids.length ? ids[ids.length - 1] : null;
+  const cur = coords[String(curId)];
+  if (!cur) return null;
+  let best = null;
+  let bestScore = Infinity;
+  for (const cid of ids) {
+    if (cid === curId) continue;
+    const c = coords[String(cid)];
+    if (!c) continue;
+    const dx = (c.lng - cur.lng) * Math.cos(cur.lat * Math.PI / 180);
+    const dy = c.lat - cur.lat;
+    let ok = false;
+    let primary = 0;
+    let perp = 0;
+    if (dir === 'ArrowRight') { ok = dx > 0; primary = Math.abs(dx); perp = dy; }
+    else if (dir === 'ArrowLeft') { ok = dx < 0; primary = Math.abs(dx); perp = dy; }
+    else if (dir === 'ArrowUp') { ok = dy > 0; primary = Math.abs(dy); perp = dx; }
+    else if (dir === 'ArrowDown') { ok = dy < 0; primary = Math.abs(dy); perp = dx; }
+    if (!ok) continue;
+    const score = primary + 2 * Math.abs(perp);
+    if (score < bestScore || (score === bestScore && (best === null || cid < best))) { bestScore = score; best = cid; }
+  }
+  return best;
+}, { curId, dir });
+const kbCityExpectedIds = async (pg, city) => pg.evaluate((c) => {
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  return all.filter(a => a.city === c).map(a => a.id);
+}, city);
+const kbSpotTitle = async (pg, id) => pg.evaluate((spotId) => {
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const a = all.filter(x => x.id === spotId)[0];
+  return a ? (a.shortName || a.name) : '';
+}, id);
+const kbTripState = async (pg) => pg.evaluate(() => {
+  const card = document.querySelector('#map-card');
+  const select = document.querySelector('#map-plan-select');
+  return {
+    hash: location.hash,
+    pins: document.querySelectorAll('#map-canvas .map-pin[data-attraction-id]').length,
+    tabbable: document.querySelectorAll('#map-canvas .map-pin[tabindex="0"]').length,
+    stopDom: document.querySelectorAll('#map-canvas .map-stop-marker[data-attraction-id]').length,
+    stopButtons: card ? card.querySelectorAll('.map-stop-btn').length : 0,
+    activeStopBtns: card ? [...card.querySelectorAll('.map-stop-btn.is-active')].map(el => Number(el.getAttribute('data-id'))) : [],
+    preview: !!card && !!card.querySelector('.map-trip-preview'),
+    cardHidden: !!card && card.hidden,
+    cardText: card ? card.innerText : '',
+    planOptions: select ? select.options.length : 0,
+    planValue: select ? select.value : '',
+    planDisabled: !!select && select.disabled,
+    stub: window.__mapStub.activeCounts(),
+    clusters: window.__mapStub.clusters.length,
+    clusterDom: document.querySelectorAll('.map-cluster').length,
+    selectedId: RoamApp.mapView.selectedId,
+    activePinId: RoamApp.mapView.activePinId
+  };
+});
+
+for (const kbView of [{ w: 1280, h: 900, tag: '1280×900 地图键盘' }, { w: 390, h: 844, tag: '390×844 地图键盘' }]) {
+  const kbCtx = await browser.newContext({ viewport: { width: kbView.w, height: kbView.h }, deviceScaleFactor: 1 });
+  await kbCtx.addInitScript(freezeNowScript);
+  await kbCtx.addInitScript(() => { window.__mapStubFocusablePins = true; });
+  await kbCtx.addInitScript(mapStubScript);
+  await kbCtx.addInitScript(() => {
+    try {
+      localStorage.setItem('guanzhong-roam-v1', JSON.stringify({
+        activationDate: null, nickname: '', cardPrice: 200, catalogVersion: '2027.3',
+        visits: [],
+        plans: [{ id: 'kb-plan-1', title: '键盘测试行程', date: '2026-12-26', note: '', stops: [6, 5], createdAt: '' }],
+        home: null, myLocation: null
+      }));
+    } catch (e) { /* ignore */ }
+  });
+  const kbPg = await kbCtx.newPage();
+  const kbErrors = [];
+  kbPg.on('console', m => { if (m.type() === 'error') kbErrors.push(`[console.error] ${m.text()}`); });
+  kbPg.on('pageerror', e => kbErrors.push(`[pageerror] ${e.message}`));
+  const tag = kbView.tag;
+  await kbPg.goto(BASE + '#/map', { waitUntil: 'networkidle' });
+  await kbPg.waitForFunction(() => {
+    const l = document.querySelector('#map-loading');
+    return l && l.hidden && window.__mapStub && window.__mapStub.maps.length === 1 &&
+      document.querySelector('#map-count')?.textContent === '显示 142 / 142 处地点';
+  });
+  await kbPg.waitForTimeout(200);
+
+  const kbInit = await kbPinState(kbPg);
+  check(`${tag} 初始 roving tabindex：142 个 .map-pin 仅 1 个 tabindex=0 其余 -1，activePinId 同步`,
+    kbInit.count === 142 && kbInit.tabbableIds.length === 1 && kbInit.minusOneCount === 141 &&
+    kbInit.tabbableIds[0] === kbInit.ids[0] && kbInit.stateActivePinId === kbInit.ids[0] &&
+    kbInit.selectedId === null && kbInit.cardHidden && kbInit.selectedPinIds.length === 0,
+    JSON.stringify({ count: kbInit.count, tab: kbInit.tabbableIds, minusOne: kbInit.minusOneCount, active: kbInit.stateActivePinId }));
+  check(`${tag} 地图不聚合：142 个独立图钉、无 MarkerCluster 实例或聚合标记`,
+    kbInit.count === 142 && kbInit.stubPins === 142 && kbInit.clusters === 0 && kbInit.clusterCount === 0 && kbInit.clusterDom === 0,
+    JSON.stringify({ pins: kbInit.count, stubPins: kbInit.stubPins, clusters: kbInit.clusters, clusterCount: kbInit.clusterCount }));
+
+  // Home / End：可见 DOM 顺序首尾
+  const kbHomeExp = await kbExpectedArrow(kbPg, kbInit.stateActivePinId, 'Home');
+  const kbFocusInitOk = await kbFocusPin(kbPg, kbInit.stateActivePinId);
+  await kbPg.keyboard.press('Home');
+  await kbPg.waitForTimeout(60);
+  const kbHome = await kbPinState(kbPg);
+  check(`${tag} Home 聚焦可见 DOM 首个图钉并同步 tabindex 与 activePinId`,
+    kbFocusInitOk && kbHome.focusedPinId === kbHomeExp && kbHome.tabbableIds.length === 1 && kbHome.tabbableIds[0] === kbHomeExp &&
+    kbHome.stateActivePinId === kbHomeExp && kbHome.selectedId === null && kbHome.cardHidden && kbHome.selectedPinIds.length === 0,
+    JSON.stringify({ exp: kbHomeExp, focus: kbHome.focusedPinId, tab: kbHome.tabbableIds, active: kbHome.stateActivePinId }));
+  const kbEndExp = await kbExpectedArrow(kbPg, kbHome.focusedPinId, 'End');
+  await kbPg.keyboard.press('End');
+  await kbPg.waitForTimeout(60);
+  const kbEnd = await kbPinState(kbPg);
+  check(`${tag} End 聚焦可见 DOM 最后一个图钉并同步 tabindex 与 activePinId`,
+    kbEnd.focusedPinId === kbEndExp && kbEnd.tabbableIds.length === 1 && kbEnd.tabbableIds[0] === kbEndExp &&
+    kbEnd.stateActivePinId === kbEndExp && kbEnd.selectedId === null && kbEnd.cardHidden && kbEnd.selectedPinIds.length === 0,
+    JSON.stringify({ exp: kbEndExp, focus: kbEnd.focusedPinId, tab: kbEnd.tabbableIds, active: kbEnd.stateActivePinId }));
+  await kbPg.keyboard.press('Home');
+  await kbPg.waitForTimeout(60);
+  const kbHome2 = await kbPinState(kbPg);
+  check(`${tag} 从尾端按 Home 回到可见 DOM 首个图钉`,
+    kbHome2.focusedPinId === kbHomeExp && kbHome2.tabbableIds.length === 1 && kbHome2.tabbableIds[0] === kbHomeExp && kbHome2.stateActivePinId === kbHomeExp,
+    JSON.stringify({ exp: kbHomeExp, focus: kbHome2.focusedPinId, tab: kbHome2.tabbableIds }));
+
+  // 方向键：按半平面评分规则，从四个方向都有候选的图钉出发
+  const kbArrowPin = await kbPg.evaluate(() => {
+    const coords = window.ROAM_COORDS || {};
+    const pins = [...document.querySelectorAll('#map-canvas .map-pin[data-attraction-id]')];
+    const ids = pins.map(el => Number(el.getAttribute('data-attraction-id')));
+    const target = (curId, dir) => {
+      const cur = coords[String(curId)];
+      if (!cur) return null;
+      let best = null;
+      let bestScore = Infinity;
+      for (const cid of ids) {
+        if (cid === curId) continue;
+        const c = coords[String(cid)];
+        if (!c) continue;
+        const dx = (c.lng - cur.lng) * Math.cos(cur.lat * Math.PI / 180);
+        const dy = c.lat - cur.lat;
+        let ok = false;
+        let primary = 0;
+        let perp = 0;
+        if (dir === 'ArrowRight') { ok = dx > 0; primary = Math.abs(dx); perp = dy; }
+        else if (dir === 'ArrowLeft') { ok = dx < 0; primary = Math.abs(dx); perp = dy; }
+        else if (dir === 'ArrowUp') { ok = dy > 0; primary = Math.abs(dy); perp = dx; }
+        else if (dir === 'ArrowDown') { ok = dy < 0; primary = Math.abs(dy); perp = dx; }
+        if (!ok) continue;
+        const score = primary + 2 * Math.abs(perp);
+        if (score < bestScore || (score === bestScore && (best === null || cid < best))) { bestScore = score; best = cid; }
+      }
+      return best;
+    };
+    for (const id of ids) {
+      const r = target(id, 'ArrowRight');
+      const l = target(id, 'ArrowLeft');
+      const u = target(id, 'ArrowUp');
+      const d = target(id, 'ArrowDown');
+      if (r != null && l != null && u != null && d != null) return { id: id, all: true };
+    }
+    return { id: ids[0], all: false };
+  });
+  for (const kbDir of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown']) {
+    const kbExp = await kbExpectedArrow(kbPg, kbArrowPin.id, kbDir);
+    const kbFocusOk = await kbFocusPin(kbPg, kbArrowPin.id);
+    const kbBefore = await kbPinState(kbPg);
+    await kbPg.keyboard.press(kbDir);
+    await kbPg.waitForTimeout(60);
+    const kbAfter = await kbPinState(kbPg);
+    const kbMoveOk = kbExp == null
+      ? kbAfter.focusedPinId === kbArrowPin.id && kbAfter.stateActivePinId === kbBefore.stateActivePinId && JSON.stringify(kbAfter.tabbableIds) === JSON.stringify(kbBefore.tabbableIds)
+      : kbAfter.focusedPinId === kbExp && kbAfter.tabbableIds.length === 1 && kbAfter.tabbableIds[0] === kbExp && kbAfter.stateActivePinId === kbExp;
+    check(`${tag} 方向键 ${kbDir}：焦点、tabindex 与 activePinId 按半平面评分同步（${kbExp == null ? '无候选不动' : '目标 ' + kbExp}）`,
+      kbFocusOk && kbMoveOk && kbAfter.selectedId === null && kbAfter.cardHidden && kbAfter.selectedPinIds.length === 0,
+      JSON.stringify({ from: kbArrowPin.id, allDirs: kbArrowPin.all, exp: kbExp, focus: kbAfter.focusedPinId, tab: kbAfter.tabbableIds, active: kbAfter.stateActivePinId }));
+  }
+
+  // :focus-visible 轮廓与 prefers-reduced-motion
+  await kbPg.keyboard.press('Home');
+  await kbPg.waitForTimeout(60);
+  const kbFocusStyle = await kbPg.evaluate(() => {
+    const pin = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.map-pin[data-attraction-id]') : null;
+    if (!pin) return null;
+    const cs = getComputedStyle(pin);
+    const body = pin.querySelector('.map-pin-body');
+    return {
+      focusVisible: pin.matches(':focus-visible'),
+      outlineStyle: cs.outlineStyle,
+      outlineWidth: parseFloat(cs.outlineWidth) || 0,
+      outlineColor: cs.outlineColor,
+      animationName: cs.animationName,
+      bodyAnimationName: body ? getComputedStyle(body).animationName : 'none',
+      isSelected: pin.classList.contains('is-selected'),
+      focusId: Number(pin.getAttribute('data-attraction-id'))
+    };
+  });
+  check(`${tag} 图钉 :focus-visible 提供可见焦点轮廓（区别于选中金圈）且不新增动画`,
+    !!kbFocusStyle && kbFocusStyle.focusVisible && kbFocusStyle.outlineStyle === 'solid' && kbFocusStyle.outlineWidth >= 2 &&
+    kbFocusStyle.outlineColor !== 'rgb(216, 163, 62)' && kbFocusStyle.outlineColor !== 'rgba(0, 0, 0, 0)' &&
+    kbFocusStyle.animationName === 'none' && !kbFocusStyle.isSelected,
+    JSON.stringify(kbFocusStyle));
+  await kbPg.emulateMedia({ reducedMotion: 'reduce' });
+  await kbPg.keyboard.press('End');
+  await kbPg.waitForTimeout(60);
+  const kbRmStyle = await kbPg.evaluate(() => {
+    const pin = document.activeElement && document.activeElement.closest ? document.activeElement.closest('.map-pin[data-attraction-id]') : null;
+    if (!pin) return null;
+    const cs = getComputedStyle(pin);
+    return { focusVisible: pin.matches(':focus-visible'), outlineStyle: cs.outlineStyle, outlineWidth: parseFloat(cs.outlineWidth) || 0, outlineColor: cs.outlineColor, animationName: cs.animationName, focusId: Number(pin.getAttribute('data-attraction-id')) };
+  });
+  check(`${tag} prefers-reduced-motion 下焦点轮廓仍可见且不依赖动画`,
+    !!kbRmStyle && kbRmStyle.focusVisible && kbRmStyle.outlineStyle === 'solid' && kbRmStyle.outlineWidth >= 2 && kbRmStyle.animationName === 'none',
+    JSON.stringify(kbRmStyle));
+  await kbPg.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // Enter 打开对应预览卡
+  const kbPreEnter = await kbPinState(kbPg);
+  const kbEnterId = kbPreEnter.focusedPinId;
+  const kbEnterTitle = await kbSpotTitle(kbPg, kbEnterId);
+  await kbPg.keyboard.press('Enter');
+  await kbPg.waitForTimeout(180);
+  const kbAfterEnter = await kbPinState(kbPg);
+  check(`${tag} Enter 原生激活聚焦图钉：打开对应 #map-card 且 selectedId/tabindex 同步`,
+    kbEnterId != null && kbAfterEnter.selectedId === kbEnterId && kbAfterEnter.stateActivePinId === kbEnterId &&
+    kbAfterEnter.focusedPinId === kbEnterId && JSON.stringify(kbAfterEnter.tabbableIds) === JSON.stringify([kbEnterId]) &&
+    JSON.stringify(kbAfterEnter.selectedPinIds) === JSON.stringify([kbEnterId]) &&
+    !kbAfterEnter.cardHidden && kbAfterEnter.cardTitle === kbEnterTitle,
+    JSON.stringify({ id: kbEnterId, expTitle: kbEnterTitle, selected: kbAfterEnter.selectedId, active: kbAfterEnter.stateActivePinId, tab: kbAfterEnter.tabbableIds, title: kbAfterEnter.cardTitle }));
+
+  // 关闭预览卡保持 activePinId；空格原生激活另一个图钉
+  await kbPg.locator('#map-card [data-action="map-close-card"]').click();
+  await kbPg.waitForTimeout(120);
+  const kbAfterClose = await kbPinState(kbPg);
+  check(`${tag} 关闭预览卡后保持 activePinId 与对应 tabindex=0 图钉`,
+    kbAfterClose.selectedId === null && kbAfterClose.cardHidden && kbAfterClose.selectedPinIds.length === 0 &&
+    kbAfterClose.stateActivePinId === kbEnterId && JSON.stringify(kbAfterClose.tabbableIds) === JSON.stringify([kbEnterId]),
+    JSON.stringify({ active: kbAfterClose.stateActivePinId, tab: kbAfterClose.tabbableIds }));
+  const kbSpaceId = kbAfterClose.ids.filter(id => id !== kbEnterId)[0];
+  const kbSpaceTitle = await kbSpotTitle(kbPg, kbSpaceId);
+  await kbFocusPin(kbPg, kbSpaceId);
+  await kbPg.keyboard.press(' ');
+  await kbPg.waitForTimeout(180);
+  const kbAfterSpace = await kbPinState(kbPg);
+  check(`${tag} 空格原生激活聚焦图钉：打开对应 #map-card 且 selectedId/tabindex 同步`,
+    kbAfterSpace.selectedId === kbSpaceId && kbAfterSpace.stateActivePinId === kbSpaceId && kbAfterSpace.focusedPinId === kbSpaceId &&
+    JSON.stringify(kbAfterSpace.tabbableIds) === JSON.stringify([kbSpaceId]) &&
+    JSON.stringify(kbAfterSpace.selectedPinIds) === JSON.stringify([kbSpaceId]) &&
+    !kbAfterSpace.cardHidden && kbAfterSpace.cardTitle === kbSpaceTitle,
+    JSON.stringify({ id: kbSpaceId, expTitle: kbSpaceTitle, selected: kbAfterSpace.selectedId, active: kbAfterSpace.stateActivePinId, tab: kbAfterSpace.tabbableIds, title: kbAfterSpace.cardTitle }));
+  await kbPg.locator('#map-card [data-action="map-close-card"]').click();
+  await kbPg.waitForTimeout(100);
+
+  // 搜索选中目标后该目标 tabindex=0（移动端若搜索被折叠则先展开筛选）
+  const kbSearchShown = await kbPg.evaluate(() => { const el = document.querySelector('#map-search'); return !!el && el.getClientRects().length > 0; });
+  if (!kbSearchShown) {
+    await kbPg.locator('[data-action="map-filter-toggle"]').click();
+    await kbPg.waitForTimeout(160);
+  }
+  const kbTarget = await kbPg.evaluate(() => {
+    const data = window.CARD_DATA;
+    const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+    const hay = (a) => [a.name, a.shortName || '', a.city, a.area, a.grade, a.category, a.rule || '', a.freeNote || '', a.paidNote || '', (a.tags || []).join(' '), (a.aliases || []).join(' '), a.blurb || ''].join(' ').toLowerCase();
+    const pick = (list) => {
+      for (const a of list) {
+        const q = String(a.name || '').trim();
+        if (!q) continue;
+        const ql = q.toLowerCase();
+        const hits = all.filter(o => hay(o).includes(ql));
+        if (hits.length === 1 && hits[0].id === a.id) return { id: a.id, query: q, name: a.name, shortName: a.shortName || a.name, city: a.city };
+      }
+      return null;
+    };
+    return pick(all.filter(a => a.city === '西安')) || pick(all);
+  });
+  await kbPg.locator('#map-search').fill(kbTarget.query);
+  await kbPg.waitForTimeout(140);
+  await kbPg.keyboard.press('Enter');
+  await kbPg.waitForTimeout(200);
+  const kbAfterSearch = await kbPinState(kbPg);
+  check(`${tag} 搜索回车选中目标：该图钉 tabindex=0、activePinId 与卡片同步`,
+    !!kbTarget && kbAfterSearch.selectedId === kbTarget.id && kbAfterSearch.stateActivePinId === kbTarget.id &&
+    kbAfterSearch.tabbableIds.length === 1 && kbAfterSearch.tabbableIds[0] === kbTarget.id &&
+    JSON.stringify(kbAfterSearch.selectedPinIds) === JSON.stringify([kbTarget.id]) &&
+    !kbAfterSearch.cardHidden && kbAfterSearch.cardTitle === kbTarget.shortName,
+    JSON.stringify({ target: kbTarget && kbTarget.id, selected: kbAfterSearch.selectedId, tab: kbAfterSearch.tabbableIds, active: kbAfterSearch.stateActivePinId, title: kbAfterSearch.cardTitle }));
+  await kbPg.locator('#map-search').fill('');
+  await kbPg.waitForTimeout(180);
+
+  // 筛选城市「西安」：可见图钉减少且仍恰 1 个 tabindex=0
+  await kbPg.locator('#map-city').selectOption('西安');
+  await kbPg.waitForTimeout(220);
+  const kbXian = await kbPinState(kbPg);
+  const kbXianExpected = (await kbCityExpectedIds(kbPg, '西安')).sort((a, b) => a - b);
+  const kbXianTabExp = !!kbTarget && kbTarget.city === '西安' ? kbTarget.id : kbXian.ids[0];
+  check(`${tag} 筛选城市「西安」：可见图钉减少、仍恰 1 个 tabindex=0 且 activePinId 符合优先级`,
+    kbXianExpected.length > 0 && kbXianExpected.length < 142 && kbXian.count === kbXianExpected.length &&
+    JSON.stringify(kbXian.ids.map(id => id).sort((a, b) => a - b)) === JSON.stringify(kbXianExpected) &&
+    kbXian.tabbableIds.length === 1 && kbXian.tabbableIds[0] === kbXianTabExp &&
+    kbXian.stateActivePinId === kbXianTabExp && kbXian.minusOneCount === kbXian.count - 1 &&
+    kbXian.selectedId === null && kbXian.cardHidden,
+    JSON.stringify({ n: kbXianExpected.length, count: kbXian.count, tab: kbXian.tabbableIds, expTab: kbXianTabExp, active: kbXian.stateActivePinId }));
+
+  // 聚焦某图钉后该图钉被筛掉：焦点回落到新 active pin，不落到 body
+  const kbOther = await kbPg.evaluate(() => {
+    const data = window.CARD_DATA;
+    const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+    const cities = {};
+    all.forEach(a => { if (a.city && a.city !== '西安') cities[a.city] = (cities[a.city] || 0) + 1; });
+    const names = Object.keys(cities).sort((a, b) => cities[b] - cities[a] || a.localeCompare(b));
+    if (!names.length) return null;
+    const city = names[0];
+    const ids = all.filter(a => a.city === city).map(a => a.id);
+    const xianIds = [...document.querySelectorAll('#map-canvas .map-pin[data-attraction-id]')].map(el => Number(el.getAttribute('data-attraction-id')));
+    const focusId = xianIds.filter(id => ids.indexOf(id) === -1)[0] || xianIds[0];
+    return { city: city, ids: ids, firstId: ids[0], focusId: focusId };
+  });
+  const kbFocusRemovedOk = await kbFocusPin(kbPg, kbOther.focusId);
+  const kbBeforeRemove = await kbPinState(kbPg);
+  await kbPg.evaluate((city) => {
+    const sel = document.querySelector('#map-city');
+    sel.value = city;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }, kbOther.city);
+  await kbPg.waitForTimeout(240);
+  const kbAfterRemove = await kbPinState(kbPg);
+  const kbOtherExpected = kbOther.ids.slice().sort((a, b) => a - b);
+  const kbOtherTabExp = kbOther.ids.indexOf(kbTarget.id) !== -1 ? kbTarget.id : kbOther.firstId;
+  check(`${tag} 聚焦图钉被筛选移除后：焦点落到新 active pin（不落 body），tabindex 仍唯一`,
+    kbFocusRemovedOk && kbBeforeRemove.focusedPinId === kbOther.focusId &&
+    kbAfterRemove.count === kbOtherExpected.length && kbAfterRemove.count < 142 &&
+    JSON.stringify(kbAfterRemove.ids.slice().sort((a, b) => a - b)) === JSON.stringify(kbOtherExpected) &&
+    kbAfterRemove.ids.indexOf(kbOther.focusId) === -1 &&
+    !kbAfterRemove.activeIsBody && kbAfterRemove.focusedPinId != null &&
+    kbAfterRemove.tabbableIds.length === 1 && kbAfterRemove.tabbableIds[0] === kbOtherTabExp &&
+    kbAfterRemove.focusedPinId === kbOtherTabExp && kbAfterRemove.stateActivePinId === kbOtherTabExp &&
+    kbAfterRemove.minusOneCount === kbAfterRemove.count - 1,
+    JSON.stringify({ city: kbOther.city, beforeFocus: kbBeforeRemove.focusedPinId, removed: kbOther.focusId, focus: kbAfterRemove.focusedPinId, tab: kbAfterRemove.tabbableIds, exp: kbOtherTabExp, active: kbAfterRemove.stateActivePinId, n: kbAfterRemove.count, body: kbAfterRemove.activeIsBody }));
+
+  // 筛选后无可见图钉：焦点落到 #map-search（若可见）或筛选按钮
+  const kbEmptyFocusId = kbAfterRemove.tabbableIds[0];
+  const kbEmptyFocusOk = await kbFocusPin(kbPg, kbEmptyFocusId);
+  await kbPg.evaluate(() => {
+    const input = document.querySelector('#map-search');
+    input.value = '不存在xyz';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await kbPg.waitForTimeout(220);
+  const kbEmpty = await kbPinState(kbPg);
+  const kbEmptyFocusExpected = kbEmpty.searchVisible ? (kbEmpty.activeId === 'map-search') : (kbEmpty.activeAction === 'map-filter-toggle');
+  check(`${tag} 筛选后无可见图钉：无 tabindex=0、activePinId 清空，焦点回落到搜索框或筛选按钮（不落 body）`,
+    kbEmptyFocusOk && kbEmpty.count === 0 && kbEmpty.tabbableIds.length === 0 && kbEmpty.stateActivePinId === null &&
+    kbEmpty.emptyVisible && !kbEmpty.activeIsBody && kbEmptyFocusExpected,
+    JSON.stringify({ count: kbEmpty.count, tab: kbEmpty.tabbableIds, active: kbEmpty.stateActivePinId, searchVisible: kbEmpty.searchVisible, activeId: kbEmpty.activeId, activeAction: kbEmpty.activeAction, body: kbEmpty.activeIsBody, empty: kbEmpty.emptyVisible }));
+
+  // 清除筛选恢复 142 个图钉与唯一 tabindex=0
+  await kbPg.locator('#map-empty [data-action="map-clear-filters"]').click();
+  await kbPg.waitForTimeout(240);
+  const kbCleared = await kbPinState(kbPg);
+  check(`${tag} 清除筛选恢复 142 个图钉且仍恰 1 个 tabindex=0`,
+    kbCleared.count === 142 && kbCleared.tabbableIds.length === 1 && kbCleared.minusOneCount === 141 &&
+    kbCleared.stateActivePinId === kbCleared.tabbableIds[0] && kbCleared.selectedId === null && !kbCleared.emptyVisible,
+    JSON.stringify({ count: kbCleared.count, tab: kbCleared.tabbableIds, active: kbCleared.stateActivePinId }));
+
+  // 行程地图模式：没有 .map-pin，原行程站点标记/卡片可用
+  await kbPg.locator('[data-action="map-mode"][data-mode="trips"]').click();
+  await kbPg.waitForTimeout(260);
+  const kbTrip = await kbTripState(kbPg);
+  check(`${tag} 行程地图模式：无 .map-pin / tabindex=0，站点标记、行程下拉与行程卡正常`,
+    kbTrip.hash === '#/map' && kbTrip.pins === 0 && kbTrip.tabbable === 0 && kbTrip.stopDom === 2 &&
+    kbTrip.stopButtons === 2 && !kbTrip.cardHidden && kbTrip.cardText.includes('键盘测试行程') &&
+    kbTrip.planOptions === 1 && kbTrip.planValue === 'kb-plan-1' && !kbTrip.planDisabled &&
+    kbTrip.stub.benefitPins === 0 && kbTrip.stub.stopMarkers === 2 && kbTrip.stub.polylines === 1 &&
+    kbTrip.clusters === 0 && kbTrip.clusterDom === 0,
+    JSON.stringify(kbTrip));
+  await kbPg.evaluate(() => { window.__mapStub.clickMarker(6); });
+  await kbPg.waitForTimeout(180);
+  const kbTripClicked = await kbTripState(kbPg);
+  check(`${tag} 行程地图点站点仍可选中并展示站点预览（原行程行为不受影响）`,
+    kbTripClicked.selectedId === 6 && kbTripClicked.preview && kbTripClicked.activeStopBtns.length === 1 &&
+    kbTripClicked.activeStopBtns[0] === 6 && kbTripClicked.pins === 0 && kbTripClicked.tabbable === 0,
+    JSON.stringify({ selected: kbTripClicked.selectedId, preview: kbTripClicked.preview, activeStop: kbTripClicked.activeStopBtns, pins: kbTripClicked.pins }));
+
+  // 离开地图 teardown 清空 activePinId
+  await kbPg.evaluate(() => RoamApp.setRoute('benefits'));
+  await kbPg.waitForSelector('.ledger-row');
+  await kbPg.waitForTimeout(120);
+  const kbTeardown = await kbPg.evaluate(() => ({ route: RoamApp.route, activePinId: RoamApp.mapView.activePinId }));
+  check(`${tag} 离开地图 teardown 清空 activePinId`, kbTeardown.route === 'benefits' && kbTeardown.activePinId === null, JSON.stringify(kbTeardown));
+  check(`${tag} 流程无 console.error / pageerror`, kbErrors.length === 0, kbErrors.join(' || '));
+  await kbCtx.close();
 }
 
 // ———————————————————————— file:// 直接打开 ————————————————————————

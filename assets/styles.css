@@ -7909,6 +7909,13 @@ body.is-map-route .site-foot {
   overflow: visible;
 }
 
+.map-pin:focus-visible {
+  z-index: 3;
+  outline: 3px solid var(--pine);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
 .map-pin--region-xian { --pin-color: var(--cinnabar); }
 .map-pin--region-shaanxi { --pin-color: var(--teal); }
 .map-pin--region-outside { --pin-color: var(--indigo); }
@@ -7971,12 +7978,12 @@ body.is-map-route .site-foot {
   transform: translateX(-50%);
 }
 
-.map-pin:not(.is-season):not(.is-selected):not(:hover) .map-pin-body {
+.map-pin:not(.is-season):not(.is-selected):not(:hover):not(:focus-visible) .map-pin-body {
   opacity: 0.78;
   filter: saturate(0.82);
 }
 
-.map-pin--exhausted:not(.is-season):not(.is-selected):not(:hover) .map-pin-body {
+.map-pin--exhausted:not(.is-season):not(.is-selected):not(:hover):not(:focus-visible) .map-pin-body {
   opacity: 0.62;
   filter: saturate(0.55);
 }
