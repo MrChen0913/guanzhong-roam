@@ -51,7 +51,7 @@
   3. 否则取可见集合中的第 1 个。
 - 新增内存状态 `ui.mapView.activePinId`（默认 `null`；离开地图或切行程模式时清空 / 不参与）；不写入存储。
 - `updateMapSelection()`（或等价同步函数）负责同步 `.is-selected` 与 roving `tabindex`；筛选变化（无可见图钉）时全部不存在可聚焦项。
-- 键盘：在 `.map-pin[data-attraction-id]` 上按方向键（↑↓←→）时，阻止默认滚动，按 `COORDS` 经纬度在**当前可见图钉**中寻找该方向最近的一个（经度差按纬度余弦缩放；该方向无候选则保持不动），把焦点移过去并更新 `activePinId` 与 `tabindex`；`Home` / `End` 跳到可见集合的第 1 / 最后 1 个；`Enter` / 空格沿用原生按钮点击打开预览卡（与现有 stage click 委托一致，不重复触发）。
+- 键盘：在 `.map-pin[data-attraction-id]` 上按方向键（↑↓←→）时，阻止默认滚动，在**当前可见图钉**中按以下确定性规则移动：以当前图钉坐标为原点，经度差按当前纬度余弦换算为平面距离（`dx`），纬度差为 `dy`；候选必须落在该方向的半平面内（→ `dx > 0`、← `dx < 0`、↑ `dy > 0`、↓ `dy < 0`），得分 = 主方向距离 + 2 × 垂直方向距离（例如 → 得分 `dx + 2*|dy|`；↑ 得分 `dy + 2*|dx|`），取最小得分者；同分取编号较小者；该方向无候选则保持不动。把焦点移过去并更新 `activePinId` 与 `tabindex`；`Home` / `End` 跳到可见集合的第 1 / 最后 1 个（按筛选后 DOM 顺序）；`Enter` / 空格沿用原生按钮点击打开预览卡（与现有 stage click 委托一致，不重复触发）。
 - 焦点视觉：为新获得焦点的 `.map-pin` 提供清晰的 `:focus-visible` 外框（与选中金圈可区分），不依赖 hover。
 - 如果当前聚焦的图钉因筛选 / 重绘消失，焦点不留在 `body`：优先移到新的 active pin（如果存在），否则移到 `#map-search`（可见时）或地图工具条的筛选按钮。
 - 现有鼠标点击、触摸点击、搜索结果回车、`updateMapSelection` 的选中样式与预览卡逻辑不变；所有 142 个图钉仍渲染在 DOM 中。
@@ -101,7 +101,8 @@
   - 详情 5 项概况与地图预览卡共用该函数；`hoursNote` 作为小字说明；所有文本经 `esc()`。高德原文较长时在 320 / 390px 自动换行，不横向溢出；地图预览卡保持现有内部滚动 / 位于 dock 之上，不出现 `null` / `undefined` 字样。
   - 不新增运行时高德请求；`amapHours` 是静态数据字段，随 `assets/data.js` 一起缓存。
 - 采集流程（一次性临时脚本，不进仓库）：
-  - 用本地 `http://127.0.0.1:4173/#/map` 加载真实高德 JS API（不注入替身），在 `page.evaluate` 内用 `AMap.plugin('AMap.PlaceSearch')` + `citylimit:true`、`extensions:'all'`、`pageSize:1` 按 `data.name`（或 `coords.js` 清理后的 POI 名 / `shortName`）逐条查询城市内 POI，读取 `pois[0].name` 与 `pois[0].opentime2`；只记录地点 id、匹配 POI 名、`opentime2` 字符串，不打印任何 Key / 请求 URL / 配置对象。请求间隔取小延迟并按结果逐个确认，避免被限流；匹配不上的记录为未匹配，不猜测写入。
+  - 用本地 `http://127.0.0.1:4173/#/map` 加载真实高德 JS API（不注入替身），在 `page.evaluate` 内用 `AMap.plugin('AMap.PlaceSearch')` + `citylimit:true`、`extensions:'all'`、`pageSize:5` 依次按候选查询词（清理后的 `coords.name`（去括号后缀）、`data.name`、`data.shortName`）在城市内检索，读取候选 POI 的 `name`、`location` 与 `opentime2`；只记录地点 id、匹配 POI 名、`opentime2` 字符串，不打印任何 Key / 请求 URL / 配置对象。请求间隔取小延迟并按结果逐个确认，避免被限流。
+  - **严格匹配规则（防止把同名分店 / 下级别名 / 售票处的开放时间写到景点名下）**：POI 名称与查询词均做同样归一化——Unicode NFKC、转小写、去空白与 `()（）·《》-` 等标点，并迭代去除末尾通用后缀（`景区 / 风景区 / 旅游区 / 文化旅游景区 / 生态文化旅游景区 / 国家森林公园 / 国家地质公园 / 森林公园 / 博物馆 / 博物院 / 纪念馆`）；只有归一化后完全相等才接受（因此 `翠华山` 可接受 `翠华山景区`，但 `翠华山景区售票处`、`西安城墙(南门)` 等带附加后缀的 POI 不接受）。若同一查询词返回多个同名候选，选与 `coords.js` 存储坐标直线距离最近的一个（用 `Core.distanceKm` 或等价 Haversine）；仍无法确定则视为未匹配。某候选词未命中时依次尝试下一个候选词（最多 3 个）；全部未命中记为未匹配，不猜测写入。匹配时只把 `opentime2` 原文写入 `amapHours`（去首尾空白；空串视为 null），不改坐标。
   - 写回 `assets/data.js` 时只改目标条目的 `amapHours` 与 `hoursNote`，保留代码格式与其他字段；写回后跑 `dataset.test.js`、`e2e.mjs`、真实高德冒烟；报告实际成功获取数 / 无 `opentime2` 数 / 未匹配数。
   - 若高德接口不可用或配额受限，不编造任何时间；保留对应 `amapHours: null` 与来源说明，并在 README / 交付说明如实记录。
 - 测试（`tests/dataset.test.js` / `tests/e2e.mjs`）：
