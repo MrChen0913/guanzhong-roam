@@ -2093,9 +2093,12 @@
   }
 
   function spotHoursText(a) {
-    if (!a || !a.openTime || !a.closeTime) return '以官方公告为准';
-    if (a.openTime === '00:00' && a.closeTime === '24:00') return '全天开放';
-    return a.openTime + '–' + a.closeTime;
+    if (a && a.openTime && a.closeTime) {
+      if (a.openTime === '00:00' && a.closeTime === '24:00') return '全天开放';
+      return a.openTime + '–' + a.closeTime;
+    }
+    if (a && typeof a.amapHours === 'string' && a.amapHours.trim()) return a.amapHours;
+    return '以官方公告为准';
   }
 
   function mapTypeBadge(a) {

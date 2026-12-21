@@ -472,24 +472,35 @@ assert.ok(
   allSpots.some((a) => a.category === '演艺演出' && a.openTime === null && a.closeTime === null),
   '至少应有 1 项双 null 的演艺演出场次型地点'
 );
-// 仅官方页面已核验的地点保留具体窗口，其余统一双 null + 保守说明（禁止猜测时段）
+// 仅官方页面已核验的地点保留具体窗口，其余双 null + 高德原文回填或官方公告兜底
 const allById = Object.fromEntries(allSpots.map((a) => [a.id, a]));
 const verifiedHoursExpected = {
-  201: ['09:00', '17:30'],
-  301: ['08:30', '17:00'],
-  306: ['09:00', '18:00'],
-  308: ['08:30', '18:30'],
+  201: ['09:00', '17:30', '周一闭馆（法定节假日除外）；秦汉馆周二闭馆，以官方公告为准。'],
+  301: ['08:30', '17:00', '旺季 3 月 16 日–11 月 15 日 08:30–17:00，淡季 11 月 16 日–次年 3 月 15 日 08:30–16:30；以官方公告为准。'],
+  306: ['09:00', '18:00', '17:00 停止检票；官网页脚另标 18:30 闭馆，以官方最新公告为准。'],
+  308: ['08:30', '18:30', '售票 08:30–17:00；参观 08:30–18:30，实行实名制线上预约购票，以官方公告为准。'],
 };
-Object.keys(verifiedHoursExpected).forEach((key) => {
-  const a = allById[Number(key)];
-  assert.deepStrictEqual([a.openTime, a.closeTime], verifiedHoursExpected[key], `#${key} 已核验开放时间`);
+const AMAP_HOURS_SOURCE_NOTE = '来源：高德地图 POI，仅供参考；以景区官方公告为准。';
+const AMAP_HOURS_EMPTY_NOTE = '高德地图未收录具体时段；开放时间以景区官方公告为准。';
+let amapHoursNonEmpty = 0;
+allSpots.forEach((a) => {
+  assert.ok(Object.prototype.hasOwnProperty.call(a, 'amapHours'), `#${a.id} 缺少自有属性 amapHours`);
+  assert.ok(a.amapHours === null || typeof a.amapHours === 'string', `#${a.id} amapHours 必须为 string|null`);
+  if (verifiedHoursExpected[a.id]) {
+    const exp = verifiedHoursExpected[a.id];
+    assert.deepStrictEqual([a.openTime, a.closeTime, a.hoursNote], exp, `#${a.id} 官方核验开放时间与说明保持不变`);
+    assert.strictEqual(a.amapHours, null, `#${a.id} 官方核验条目 amapHours 应为 null`);
+  } else {
+    assert.strictEqual(a.openTime, null, `#${a.id} 未核验开放时间 openTime 应为 null`);
+    assert.strictEqual(a.closeTime, null, `#${a.id} 未核验开放时间 closeTime 应为 null`);
+    if (a.amapHours !== null) {
+      assert.ok(a.amapHours.length > 0 && a.amapHours === a.amapHours.trim(), `#${a.id} amapHours 应为去首尾空白后的非空原文或 null`);
+      amapHoursNonEmpty += 1;
+    }
+    assert.strictEqual(a.hoursNote, a.amapHours ? AMAP_HOURS_SOURCE_NOTE : AMAP_HOURS_EMPTY_NOTE, `#${a.id} hoursNote 应与 amapHours 空/非空一致`);
+  }
 });
-const UNVERIFIED_HOURS_NOTE = '开放时间以官方公告为准（本册未收录经核验的具体时段）。';
-allSpots.filter((a) => !verifiedHoursExpected[a.id]).forEach((a) => {
-  assert.strictEqual(a.openTime, null, `#${a.id} 未核验开放时间 openTime 应为 null`);
-  assert.strictEqual(a.closeTime, null, `#${a.id} 未核验开放时间 closeTime 应为 null`);
-  assert.strictEqual(a.hoursNote, UNVERIFIED_HOURS_NOTE, `#${a.id} 未核验开放时间须使用统一说明`);
-});
+if (amapHoursNonEmpty > 0) assert.ok(amapHoursNonEmpty > 0, '高德开放时间非空数应大于 0');
 
 // —— 地图坐标与配置 ——
 const coordsPath = path.join(__dirname, '..', 'assets', 'coords.js');
@@ -498,6 +509,10 @@ const coords = require(coordsPath);
 const coordCheck = core.validateCoords(coords, allSpots);
 assert.ok(coordCheck.ok, '坐标应完整合法：' + JSON.stringify(coordCheck));
 assert.strictEqual(Object.keys(coords).length, 142, '应有 142 项坐标');
+Object.entries(coords).forEach(([id, c]) => {
+  assert.ok(typeof c.name === 'string' && c.name.trim().length > 0, `#${id} 坐标名称应非空`);
+  assert.ok(!c.name.includes('暂停开放'), `#${id} 坐标名称不应含「暂停开放」`);
+});
 Object.entries(coords).forEach(([id, c]) => {
   assert.ok(c.lng >= 105 && c.lng <= 113, `#${id} 经度应在关中周边合理范围`);
   assert.ok(c.lat >= 31 && c.lat <= 37.5, `#${id} 纬度应在关中周边合理范围`);

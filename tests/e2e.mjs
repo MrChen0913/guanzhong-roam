@@ -21,6 +21,15 @@ function check(name, cond, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
 }
 
+// 与 spotHoursText 同规则：官方时段优先，其次高德原文，最后官方公告兜底
+function expectedHoursText(a) {
+  if (!a || !a.openTime || !a.closeTime) {
+    return (a && typeof a.amapHours === 'string' && a.amapHours.trim()) ? a.amapHours : '以官方公告为准';
+  }
+  if (a.openTime === '00:00' && a.closeTime === '24:00') return '全天开放';
+  return a.openTime + '–' + a.closeTime;
+}
+
 // 固定测试日期为 2026-12-19（12 月属冬季），保证推荐季节相关断言稳定。
 function freezeNowScript() {
   (function () {
@@ -845,7 +854,7 @@ const readMapCardHours = async () => page.evaluate(() => {
   const all = (window.CARD_DATA.attractions || []).concat(window.CARD_DATA.freeSpots || [], window.CARD_DATA.paidSpots || []);
   const a = all.filter(x => x.id === selectedId)[0] || null;
   function expectedHours(item) {
-    if (!item || !item.openTime || !item.closeTime) return '以官方公告为准';
+    if (!item || !item.openTime || !item.closeTime) return (item && typeof item.amapHours === 'string' && item.amapHours.trim()) ? item.amapHours : '以官方公告为准';
     if (item.openTime === '00:00' && item.closeTime === '24:00') return '全天开放';
     return item.openTime + '–' + item.closeTime;
   }
@@ -861,23 +870,26 @@ const readMapCardHours = async () => page.evaluate(() => {
     order: order,
     hasNullWord: /null|undefined/i.test(row ? row.textContent : ''),
     openTime: a ? a.openTime : undefined,
-    closeTime: a ? a.closeTime : undefined
+    closeTime: a ? a.closeTime : undefined,
+    amapHours: a ? a.amapHours : undefined
   };
 });
 const openMapCardById = async (id) => { await page.fill('#map-search', ''); await settle(140); const clicked = await page.evaluate((targetId) => window.__mapStub.clickMarker(targetId), id); await settle(160); return Object.assign({ clicked: clicked }, await readMapCardHours()); };
 const cardHours5 = await openMapCardById(5);
-check('年卡地点卡（无统一时段）新增 .map-card-hours：时钟图标、开放时间以官方公告为准 + hoursNote，位于季节/距离与规则之间且不渲染 null', cardHours5.clicked && cardHours5.id === 5 && cardHours5.openTime === null && cardHours5.closeTime === null && cardHours5.count === 1 && cardHours5.expected === '以官方公告为准' && cardHours5.rowText.includes('开放时间：以官方公告为准') && cardHours5.rowText.includes(cardHours5.expectedNote) && cardHours5.hasIcon && cardHours5.order && !cardHours5.hasNullWord, JSON.stringify(cardHours5));
+check('年卡地点卡新增 .map-card-hours：时钟图标、动态开放时间（高德原文或兜底）+ hoursNote，位于季节/距离与规则之间且不渲染 null', cardHours5.clicked && cardHours5.id === 5 && cardHours5.openTime === null && cardHours5.closeTime === null && cardHours5.amapHours !== undefined && cardHours5.count === 1 && cardHours5.expected === expectedHoursText(cardHours5) && cardHours5.rowText.includes('开放时间：' + cardHours5.expected) && cardHours5.rowText.includes(cardHours5.expectedNote) && cardHours5.hasIcon && cardHours5.order && !cardHours5.hasNullWord, JSON.stringify(cardHours5));
 const cardHours201 = await openMapCardById(201);
-check('免费开放地点卡展示具体开放时段与 hoursNote', cardHours201.clicked && cardHours201.id === 201 && cardHours201.count === 1 && cardHours201.expected === '09:00–17:30' && cardHours201.rowText.includes('开放时间：09:00–17:30') && cardHours201.rowText.includes(cardHours201.expectedNote) && cardHours201.hasIcon && cardHours201.order && !cardHours201.hasNullWord, JSON.stringify(cardHours201));
+check('免费开放地点卡展示具体开放时段与 hoursNote', cardHours201.clicked && cardHours201.id === 201 && cardHours201.count === 1 && cardHours201.amapHours === null && cardHours201.expected === expectedHoursText(cardHours201) && cardHours201.rowText.includes('开放时间：' + cardHours201.expected) && cardHours201.rowText.includes(cardHours201.expectedNote) && cardHours201.hasIcon && cardHours201.order && !cardHours201.hasNullWord, JSON.stringify(cardHours201));
 const cardHours301 = await openMapCardById(301);
-check('付费参考地点卡展示具体开放时段与 hoursNote', cardHours301.clicked && cardHours301.id === 301 && cardHours301.count === 1 && cardHours301.expected === '08:30–17:00' && cardHours301.rowText.includes('开放时间：08:30–17:00') && cardHours301.rowText.includes(cardHours301.expectedNote) && cardHours301.hasIcon && cardHours301.order && !cardHours301.hasNullWord, JSON.stringify(cardHours301));
+check('付费参考地点卡展示具体开放时段与 hoursNote', cardHours301.clicked && cardHours301.id === 301 && cardHours301.count === 1 && cardHours301.amapHours === null && cardHours301.expected === expectedHoursText(cardHours301) && cardHours301.rowText.includes('开放时间：' + cardHours301.expected) && cardHours301.rowText.includes(cardHours301.expectedNote) && cardHours301.hasIcon && cardHours301.order && !cardHours301.hasNullWord, JSON.stringify(cardHours301));
 const nullHoursShow = await page.evaluate(() => {
   const all = (window.CARD_DATA.attractions || []).concat(window.CARD_DATA.freeSpots || [], window.CARD_DATA.paidSpots || []);
-  const pick = all.filter(a => a.openTime === null && a.closeTime === null && a.category === '演艺演出')[0] || all.filter(a => a.openTime === null && a.closeTime === null)[0] || null;
-  return pick ? { id: pick.id, shortName: pick.shortName || pick.name, name: pick.name, hoursNote: pick.hoursNote } : null;
+  const hasAmap = (a) => typeof a.amapHours === 'string' && a.amapHours.trim().length > 0;
+  const official = [201, 301, 306, 308];
+  const pick = all.filter(a => !hasAmap(a) && a.openTime === null && a.closeTime === null && a.category === '演艺演出')[0] || all.filter(a => !hasAmap(a) && a.openTime === null && a.closeTime === null && official.indexOf(a.id) === -1)[0] || all.filter(a => !hasAmap(a) && a.openTime === null && a.closeTime === null)[0] || null;
+  return pick ? { id: pick.id, shortName: pick.shortName || pick.name, name: pick.name, hoursNote: pick.hoursNote, openTime: pick.openTime, closeTime: pick.closeTime, amapHours: pick.amapHours } : null;
 });
 const cardHoursNullShow = nullHoursShow ? await openMapCardById(nullHoursShow.id) : null;
-check('场次型双 null 地点卡显示「以官方公告为准」并保留 hoursNote，不出现 null 字样', !!nullHoursShow && cardHoursNullShow.clicked && cardHoursNullShow.id === nullHoursShow.id && cardHoursNullShow.openTime === null && cardHoursNullShow.count === 1 && cardHoursNullShow.expected === '以官方公告为准' && cardHoursNullShow.rowText.includes('开放时间：以官方公告为准') && cardHoursNullShow.rowText.includes(nullHoursShow.hoursNote) && cardHoursNullShow.hasIcon && cardHoursNullShow.order && !cardHoursNullShow.hasNullWord, JSON.stringify({ picked: nullHoursShow, card: cardHoursNullShow }));
+check('无高德时段的双 null 地点卡显示「以官方公告为准」并保留 hoursNote，不出现 null 字样', !!nullHoursShow && cardHoursNullShow.clicked && cardHoursNullShow.id === nullHoursShow.id && cardHoursNullShow.openTime === null && cardHoursNullShow.closeTime === null && cardHoursNullShow.amapHours === null && cardHoursNullShow.count === 1 && cardHoursNullShow.expected === '以官方公告为准' && cardHoursNullShow.rowText.includes('开放时间：以官方公告为准') && cardHoursNullShow.rowText.includes(nullHoursShow.hoursNote) && cardHoursNullShow.hasIcon && cardHoursNullShow.order && !cardHoursNullShow.hasNullWord, JSON.stringify({ picked: nullHoursShow, card: cardHoursNullShow }));
 // 无结果
 await page.fill('#map-search', '不存在xyz'); await settle(140);
 const noResultMapText = await page.locator('#map-empty').innerText();
@@ -1476,6 +1488,7 @@ const detail5 = await page.evaluate(() => {
       text: hoursEl.innerText.replace(/\s+/g, ' ').trim(),
       openTime: a5 ? a5.openTime : undefined,
       closeTime: a5 ? a5.closeTime : undefined,
+      amapHours: a5 ? a5.amapHours : undefined,
       expectedNote: a5 ? a5.hoursNote : '',
       hasNullWord: /null|undefined/i.test(hoursEl.textContent || '')
     } : null,
@@ -1501,7 +1514,7 @@ check('年卡详情类型印显示「免费权益」', detail5.seal.includes('�
 check('年卡详情票根：¥80 / 免费 / +¥80', detail5.banner.includes('¥80') && detail5.banner.includes('免费') && detail5.banner.includes('+¥80'), detail5.banner);
 check('年卡详情批注格：免费 · 限 1 次 / 需提前 1 天预约 / 4–5、9–10 月', detail5.facts.includes('免费 · 限 1 次') && detail5.facts.includes('需提前 1 天预约') && detail5.facts.includes('4–5、9–10 月'), detail5.facts);
 check('年卡详情概况为 5 项且顺序为所在城市/开放时间/预约规则/权益次数/推荐游玩', detail5.factCount === 5 && JSON.stringify(detail5.factLabels) === JSON.stringify(['所在城市', '开放时间', '预约规则', '权益次数', '推荐游玩']), JSON.stringify(detail5.factLabels));
-check('年卡详情第 2 项 .detail-fact--hours 展示开放时间与 hoursNote（双 null 显示以官方公告为准，不渲染 null）', !!detail5.hours && detail5.hours.label === '开放时间' && detail5.hours.hasClock && detail5.hours.openTime === null && detail5.hours.closeTime === null && detail5.hours.strong === '以官方公告为准' && detail5.hours.small === detail5.hours.expectedNote && detail5.hours.small.length > 0 && detail5.hours.text.includes('开放时间') && detail5.hours.text.includes(detail5.hours.expectedNote) && !detail5.hours.hasNullWord, JSON.stringify(detail5.hours));
+check('年卡详情第 2 项 .detail-fact--hours 展示动态开放时间（高德原文或兜底）与 hoursNote，不渲染 null', !!detail5.hours && detail5.hours.label === '开放时间' && detail5.hours.hasClock && detail5.hours.openTime === null && detail5.hours.closeTime === null && detail5.hours.amapHours !== undefined && detail5.hours.strong === expectedHoursText(detail5.hours) && detail5.hours.small === detail5.hours.expectedNote && detail5.hours.small.length > 0 && detail5.hours.text.includes('开放时间') && detail5.hours.text.includes(detail5.hours.expectedNote) && !detail5.hours.hasNullWord, JSON.stringify(detail5.hours));
 check('年卡详情「在地图上看」按钮位于 .detail-intro、可见、含图标且高度 ≥44px，保留类型印与标签', !!detail5.mapBtn && detail5.mapBtn.exists && detail5.mapBtn.text === '在地图上看' && detail5.mapBtn.type === 'button' && detail5.mapBtn.action === 'show-on-map' && detail5.mapBtn.id === '5' && detail5.mapBtn.visible && detail5.mapBtn.h >= 44 && detail5.mapBtn.icon && detail5.mapBtn.inIntro && detail5.mapBtn.introHasSeal && detail5.mapBtn.introHasTags, JSON.stringify(detail5.mapBtn));
 const mapBtnFocusable = await page.evaluate(() => { const b = document.querySelector('.detail-intro .detail-map-btn'); if (!b) return false; b.focus(); return document.activeElement === b && b.tabIndex >= 0 && !b.disabled; });
 check('「在地图上看」按钮可键盘聚焦', mapBtnFocusable);
@@ -2953,8 +2966,8 @@ check('移动端地图无 console/page/request 错误（含家菜单）', mError
 await mp.locator('[data-action="map-filter-toggle"]').click(); await mp.waitForTimeout(140);
 await mp.fill('#map-search', '翠华'); await mp.waitForTimeout(160);
 await mp.evaluate(() => window.__mapStub.clickMarker(6)); await mp.waitForTimeout(160);
-const mCardBox = await mp.evaluate(() => { const cardEl = document.querySelector('#map-card'); const c = cardEl.getBoundingClientRect(); const s = document.querySelector('#map-stage').getBoundingClientRect(); const tb = document.querySelector('.tabbar').getBoundingClientRect(); const d = document.querySelector('#map-dock').getBoundingClientRect(); const close = cardEl.querySelector('.map-card-close').getBoundingClientRect(); const hours = cardEl.querySelector('.map-card-hours'); const hr = hours ? hours.getBoundingClientRect() : null; return { visible: !cardEl.hidden, left: Math.round(c.left), right: Math.round(c.right), bottom: Math.round(c.bottom), top: Math.round(c.top), vw: innerWidth, stageBottom: Math.round(s.bottom), tabTop: Math.round(tb.top), dockTop: Math.round(d.top), dockLeft: Math.round(d.left), dockRight: Math.round(d.right), cardSW: cardEl.scrollWidth, cardCW: cardEl.clientWidth, closeW: Math.round(close.width), closeH: Math.round(close.height), text: cardEl.innerText, hoursCount: cardEl.querySelectorAll('.map-card-hours').length, hoursText: hours ? hours.innerText : '', hoursLeft: hr ? Math.round(hr.left) : null, hoursRight: hr ? Math.round(hr.right) : null, hoursSW: hours ? hours.scrollWidth : null, hoursCW: hours ? hours.clientWidth : null }; });
-check('移动端景点预览卡在地图内、位于右下角 dock 之上且不溢出、关闭按钮 ≥44px，开放时间行不溢出', mCardBox.visible && mCardBox.left >= 0 && mCardBox.right <= mCardBox.vw && mCardBox.bottom <= mCardBox.dockTop - 1 && mCardBox.bottom <= mCardBox.tabTop + 1 && mCardBox.dockLeft >= 0 && mCardBox.dockRight <= mCardBox.vw && mCardBox.cardSW <= mCardBox.cardCW + 1 && mCardBox.closeW >= 44 && mCardBox.closeH >= 44 && mCardBox.text.includes('翠华山') && mCardBox.hoursCount === 1 && mCardBox.hoursText.includes('开放时间：以官方公告为准') && !/null|undefined/i.test(mCardBox.hoursText) && mCardBox.hoursLeft >= mCardBox.left && mCardBox.hoursRight <= mCardBox.right && mCardBox.hoursSW <= mCardBox.hoursCW + 1, JSON.stringify({ l: mCardBox.left, r: mCardBox.right, b: mCardBox.bottom, dt: mCardBox.dockTop, sb: mCardBox.stageBottom, tt: mCardBox.tabTop, sw: mCardBox.cardSW, cw: mCardBox.cardCW, cw2: mCardBox.closeW, ch: mCardBox.closeH, hl: mCardBox.hoursLeft, hr: mCardBox.hoursRight, hsw: mCardBox.hoursSW, hcw: mCardBox.hoursCW }));
+const mCardBox = await mp.evaluate(() => { const cardEl = document.querySelector('#map-card'); const c = cardEl.getBoundingClientRect(); const s = document.querySelector('#map-stage').getBoundingClientRect(); const tb = document.querySelector('.tabbar').getBoundingClientRect(); const d = document.querySelector('#map-dock').getBoundingClientRect(); const close = cardEl.querySelector('.map-card-close').getBoundingClientRect(); const hours = cardEl.querySelector('.map-card-hours'); const hr = hours ? hours.getBoundingClientRect() : null; const sid = RoamApp.mapView.selectedId; const all = (window.CARD_DATA.attractions || []).concat(window.CARD_DATA.freeSpots || [], window.CARD_DATA.paidSpots || []); const item = all.filter(x => x.id === sid)[0] || null; const expected = !item || !item.openTime || !item.closeTime ? ((item && typeof item.amapHours === 'string' && item.amapHours.trim()) ? item.amapHours : '以官方公告为准') : (item.openTime === '00:00' && item.closeTime === '24:00' ? '全天开放' : item.openTime + '–' + item.closeTime); return { visible: !cardEl.hidden, left: Math.round(c.left), right: Math.round(c.right), bottom: Math.round(c.bottom), top: Math.round(c.top), vw: innerWidth, stageBottom: Math.round(s.bottom), tabTop: Math.round(tb.top), dockTop: Math.round(d.top), dockLeft: Math.round(d.left), dockRight: Math.round(d.right), cardSW: cardEl.scrollWidth, cardCW: cardEl.clientWidth, closeW: Math.round(close.width), closeH: Math.round(close.height), text: cardEl.innerText, hoursCount: cardEl.querySelectorAll('.map-card-hours').length, hoursText: hours ? hours.innerText : '', expected: expected, hoursLeft: hr ? Math.round(hr.left) : null, hoursRight: hr ? Math.round(hr.right) : null, hoursSW: hours ? hours.scrollWidth : null, hoursCW: hours ? hours.clientWidth : null }; });
+check('移动端景点预览卡在地图内、位于右下角 dock 之上且不溢出、关闭按钮 ≥44px，开放时间行不溢出', mCardBox.visible && mCardBox.left >= 0 && mCardBox.right <= mCardBox.vw && mCardBox.bottom <= mCardBox.dockTop - 1 && mCardBox.bottom <= mCardBox.tabTop + 1 && mCardBox.dockLeft >= 0 && mCardBox.dockRight <= mCardBox.vw && mCardBox.cardSW <= mCardBox.cardCW + 1 && mCardBox.closeW >= 44 && mCardBox.closeH >= 44 && mCardBox.text.includes('翠华山') && mCardBox.hoursCount === 1 && mCardBox.hoursText.includes('开放时间：' + mCardBox.expected) && !/null|undefined/i.test(mCardBox.hoursText) && mCardBox.hoursLeft >= mCardBox.left && mCardBox.hoursRight <= mCardBox.right && mCardBox.hoursSW <= mCardBox.hoursCW + 1, JSON.stringify({ l: mCardBox.left, r: mCardBox.right, b: mCardBox.bottom, dt: mCardBox.dockTop, sb: mCardBox.stageBottom, tt: mCardBox.tabTop, sw: mCardBox.cardSW, cw: mCardBox.cardCW, cw2: mCardBox.closeW, ch: mCardBox.closeH, exp: mCardBox.expected, hl: mCardBox.hoursLeft, hr: mCardBox.hoursRight, hsw: mCardBox.hoursSW, hcw: mCardBox.hoursCW }));
 // 预览卡打开时家菜单必须位于卡片之上，可直接点击菜单项
 await mp.locator('[data-action="map-home-menu"]').click(); await mp.waitForTimeout(140);
 const mCardMenu = await mp.evaluate(() => {
@@ -3295,13 +3308,16 @@ const xLayout = await xp.evaluate(() => {
   const facts = [...document.querySelectorAll('.detail-facts .detail-fact')];
   const hoursEl = document.querySelector('.detail-facts .detail-fact--hours');
   const mapBtnEl = document.querySelector('.detail-intro .detail-map-btn');
+  const all = (window.CARD_DATA.attractions || []).concat(window.CARD_DATA.freeSpots || [], window.CARD_DATA.paidSpots || []);
+  const a1 = all.filter(x => x.id === 1)[0] || null;
+  const expected1 = a1 ? (!a1.openTime || !a1.closeTime ? ((typeof a1.amapHours === 'string' && a1.amapHours.trim()) ? a1.amapHours : '以官方公告为准') : (a1.openTime === '00:00' && a1.closeTime === '24:00' ? '全天开放' : a1.openTime + '–' + a1.closeTime)) : '';
   return {
     citation: pick(document.querySelector('.detail-citation')),
     rule: pick(document.querySelector('.detail-rule')),
     banner: pick(document.querySelector('.detail-banner')),
     bannerCells: [...document.querySelectorAll('.detail-banner .detail-banner-cell')].map(c => Object.assign(pick(c), { sw: c.scrollWidth, cw: c.clientWidth })),
     facts: facts.map(f => Object.assign(pick(f), { sw: f.scrollWidth, cw: f.clientWidth })),
-    hours: hoursEl ? Object.assign(pick(hoursEl), { cls: hoursEl.className, hasClock: !!hoursEl.querySelector('svg use[href="#i-clock"]'), hasNullWord: /null|undefined/i.test(hoursEl.textContent || '') }) : null,
+    hours: hoursEl ? Object.assign(pick(hoursEl), { cls: hoursEl.className, hasClock: !!hoursEl.querySelector('svg use[href="#i-clock"]'), hasNullWord: /null|undefined/i.test(hoursEl.textContent || ''), expected: expected1 }) : null,
     mapBtn: mapBtnEl ? Object.assign(pick(mapBtnEl), { action: mapBtnEl.getAttribute('data-action'), icon: !!mapBtnEl.querySelector('svg use'), visible: getComputedStyle(mapBtnEl).display !== 'none' }) : null,
     fullinfo: !!document.querySelector('.detail-fullinfo'),
     infoGrid: !!document.querySelector('.detail-info-grid'),
@@ -3321,7 +3337,7 @@ check('320px 详情题注/引文/概况/票根完整可读且无横向溢出，�
   Math.abs(xLayout.facts[4].w - (xLayout.facts[0].w + xLayout.facts[1].w)) <= 3 && xLayout.facts[4].top > xLayout.facts[2].top,
   JSON.stringify(xLayout));
 check('320px 详情第 2 项开放时间概况与「在地图上看」按钮完整、不溢出，按钮高度 ≥44px',
-  !!xLayout.hours && xLayout.hours.cls.includes('detail-fact--hours') && xLayout.hours.hasClock && fits320(xLayout.hours) && xLayout.hours.text.includes('开放时间') && xLayout.hours.text.includes('以官方公告为准') && !xLayout.hours.hasNullWord &&
+  !!xLayout.hours && xLayout.hours.cls.includes('detail-fact--hours') && xLayout.hours.hasClock && fits320(xLayout.hours) && xLayout.hours.text.includes('开放时间') && xLayout.hours.text.includes(xLayout.hours.expected) && !xLayout.hours.hasNullWord &&
   !!xLayout.mapBtn && xLayout.mapBtn.visible && xLayout.mapBtn.action === 'show-on-map' && xLayout.mapBtn.icon && xLayout.mapBtn.text === '在地图上看' && xLayout.mapBtn.h >= 44 && fits320(xLayout.mapBtn),
   JSON.stringify({ hours: xLayout.hours, mapBtn: xLayout.mapBtn }));
 await xp.keyboard.press('Escape');
@@ -3405,9 +3421,10 @@ await xp.fill('#map-search', '武当山'); await xp.waitForTimeout(140);
 await xp.locator('#map-search').press('Enter'); await xp.waitForTimeout(160);
 const xMap = await xp.evaluate(() => {
   const doc = document.documentElement; const card = document.querySelector('#map-card'); const rule = card.querySelector('.map-card-rule'); const c = card.getBoundingClientRect(); const rr = rule.getBoundingClientRect(); const d = document.querySelector('#map-dock').getBoundingClientRect(); const close = card.querySelector('.map-card-close').getBoundingClientRect(); const hours = card.querySelector('.map-card-hours'); const hr = hours ? hours.getBoundingClientRect() : null;
-  return { visible: !card.hidden, sw: doc.scrollWidth, cw: doc.clientWidth, cardLeft: Math.round(c.left), cardRight: Math.round(c.right), cardBottom: Math.round(c.bottom), dockTop: Math.round(d.top), cardSW: card.scrollWidth, cardCW: card.clientWidth, closeW: Math.round(close.width), closeH: Math.round(close.height), ruleLeft: Math.round(rr.left), ruleRight: Math.round(rr.right), ruleSW: rule.scrollWidth, ruleCW: rule.clientWidth, ruleText: rule.textContent, hoursCount: card.querySelectorAll('.map-card-hours').length, hoursText: hours ? hours.innerText : '', hoursLeft: hr ? Math.round(hr.left) : null, hoursRight: hr ? Math.round(hr.right) : null, hoursSW: hours ? hours.scrollWidth : null, hoursCW: hours ? hours.clientWidth : null };
+  const sid = RoamApp.mapView.selectedId; const all = (window.CARD_DATA.attractions || []).concat(window.CARD_DATA.freeSpots || [], window.CARD_DATA.paidSpots || []); const item = all.filter(x => x.id === sid)[0] || null; const expected = !item || !item.openTime || !item.closeTime ? ((item && typeof item.amapHours === 'string' && item.amapHours.trim()) ? item.amapHours : '以官方公告为准') : (item.openTime === '00:00' && item.closeTime === '24:00' ? '全天开放' : item.openTime + '–' + item.closeTime);
+  return { visible: !card.hidden, sw: doc.scrollWidth, cw: doc.clientWidth, cardLeft: Math.round(c.left), cardRight: Math.round(c.right), cardBottom: Math.round(c.bottom), dockTop: Math.round(d.top), cardSW: card.scrollWidth, cardCW: card.clientWidth, closeW: Math.round(close.width), closeH: Math.round(close.height), ruleLeft: Math.round(rr.left), ruleRight: Math.round(rr.right), ruleSW: rule.scrollWidth, ruleCW: rule.clientWidth, ruleText: rule.textContent, hoursCount: card.querySelectorAll('.map-card-hours').length, hoursText: hours ? hours.innerText : '', expected: expected, hoursLeft: hr ? Math.round(hr.left) : null, hoursRight: hr ? Math.round(hr.right) : null, hoursSW: hours ? hours.scrollWidth : null, hoursCW: hours ? hours.clientWidth : null };
 });
-check('320px 地图补贴票预览卡无横向溢出、位于 dock 之上、关闭按钮 ≥44px，展示开放时间且双 null 不渲染 null，并展示规则', xMap.visible && xMap.sw <= xMap.cw + 1 && xMap.cardLeft >= 0 && xMap.cardRight <= 320 && xMap.cardBottom <= xMap.dockTop - 1 && xMap.cardSW <= xMap.cardCW + 1 && xMap.closeW >= 44 && xMap.closeH >= 44 && xMap.ruleLeft >= 0 && xMap.ruleRight <= 320 && xMap.ruleSW <= xMap.ruleCW + 1 && xMap.ruleText === '使用规则：法定节假日不可用' && xMap.hoursCount === 1 && xMap.hoursText.includes('开放时间：以官方公告为准') && !/null|undefined/i.test(xMap.hoursText) && xMap.hoursLeft >= xMap.cardLeft && xMap.hoursRight <= xMap.cardRight && xMap.hoursSW <= xMap.hoursCW + 1, JSON.stringify(xMap));
+check('320px 地图补贴票预览卡无横向溢出、位于 dock 之上、关闭按钮 ≥44px，展示动态开放时间且不渲染 null，并展示规则', xMap.visible && xMap.sw <= xMap.cw + 1 && xMap.cardLeft >= 0 && xMap.cardRight <= 320 && xMap.cardBottom <= xMap.dockTop - 1 && xMap.cardSW <= xMap.cardCW + 1 && xMap.closeW >= 44 && xMap.closeH >= 44 && xMap.ruleLeft >= 0 && xMap.ruleRight <= 320 && xMap.ruleSW <= xMap.ruleCW + 1 && xMap.ruleText === '使用规则：法定节假日不可用' && xMap.hoursCount === 1 && xMap.hoursText.includes('开放时间：' + xMap.expected) && !/null|undefined/i.test(xMap.hoursText) && xMap.hoursLeft >= xMap.cardLeft && xMap.hoursRight <= xMap.cardRight && xMap.hoursSW <= xMap.hoursCW + 1, JSON.stringify(xMap));
 check('320px 窄屏流程无 console/page 错误', xErrors.length === 0, xErrors.join(' || '));
 await xctx.close();
 
@@ -3684,7 +3701,7 @@ const freeDetail = await fsp.evaluate(() => {
     facts: document.querySelector('.detail-facts')?.innerText.replace(/\s+/g, ' ').trim() || '',
     factCount: facts.length,
     factLabels: facts.map(f => (f.querySelector('span')?.textContent || '').trim()),
-    hours: hoursEl ? { label: (hoursEl.querySelector('span')?.textContent || '').trim(), strong: (hoursEl.querySelector('strong')?.textContent || '').trim(), small: (hoursEl.querySelector('small')?.textContent || '').trim(), hasClock: !!hoursEl.querySelector('svg use[href="#i-clock"]'), openTime: a201 ? a201.openTime : undefined, closeTime: a201 ? a201.closeTime : undefined, expectedNote: a201 ? a201.hoursNote : '', hasNullWord: /null|undefined/i.test(hoursEl.textContent || '') } : null,
+    hours: hoursEl ? { label: (hoursEl.querySelector('span')?.textContent || '').trim(), strong: (hoursEl.querySelector('strong')?.textContent || '').trim(), small: (hoursEl.querySelector('small')?.textContent || '').trim(), hasClock: !!hoursEl.querySelector('svg use[href="#i-clock"]'), openTime: a201 ? a201.openTime : undefined, closeTime: a201 ? a201.closeTime : undefined, amapHours: a201 ? a201.amapHours : undefined, expectedNote: a201 ? a201.hoursNote : '', hasNullWord: /null|undefined/i.test(hoursEl.textContent || '') } : null,
     mapBtn: mapBtn ? { exists: true, text: mapBtn.innerText.trim(), action: mapBtn.getAttribute('data-action'), id: mapBtn.getAttribute('data-id'), visible: !!br && br.width > 0 && br.height > 0 && getComputedStyle(mapBtn).display !== 'none', h: br ? Math.round(br.height) : 0, icon: !!mapBtn.querySelector('svg use'), inIntro: mapBtn.parentElement && mapBtn.parentElement.classList.contains('detail-intro') } : null,
     sheetText: sheet.innerText,
     rule: document.querySelector('.detail-rule')?.innerText || '',
@@ -3701,7 +3718,7 @@ const freeDetail = await fsp.evaluate(() => {
   };
 });
 check('免费开放地点详情：显示免费开放/非年卡权益/不计入/已到访，不显示卡内价与单次省下，本月徽标不含剩余次数', freeDetail.title === '陕西历史博物馆' && freeDetail.banner.includes('免费') && freeDetail.banner.includes('非年卡权益') && freeDetail.banner.includes('不计入') && freeDetail.banner.includes('已到访') && !freeDetail.banner.includes('¥') && freeDetail.facts.includes('免费开放') && freeDetail.facts.includes('西安 · 雁塔区') && freeDetail.facts.includes('博物馆') && freeDetail.facts.includes('全年') && freeDetail.facts.includes('提前 1 天预约') && freeDetail.rule.includes('开放提示') && freeDetail.rule.includes('周一闭馆') && freeDetail.usage.includes('到访记录') && !freeDetail.usage.includes('还剩') && freeDetail.submitText.includes('记一次到访') && freeDetail.seasonFlag === '本月推荐', JSON.stringify(freeDetail));
-check('免费开放地点详情：概况 5 项，第 2 项展示开放时间 09:00–17:30 与 hoursNote，第 3/4 项保留预约与性质/参考价', freeDetail.factCount === 5 && JSON.stringify(freeDetail.factLabels) === JSON.stringify(['所在城市', '开放时间', '预约 / 性质', '参考价', '推荐游玩']) && !!freeDetail.hours && freeDetail.hours.label === '开放时间' && freeDetail.hours.hasClock && freeDetail.hours.openTime === '09:00' && freeDetail.hours.closeTime === '17:30' && freeDetail.hours.strong === '09:00–17:30' && freeDetail.hours.small === freeDetail.hours.expectedNote && freeDetail.hours.small.length > 0 && !freeDetail.hours.hasNullWord && freeDetail.facts.includes('免费开放地点（非年卡权益）') && freeDetail.facts.includes('参考价') && freeDetail.facts.includes('免费'), JSON.stringify({ facts: freeDetail.facts, hours: freeDetail.hours }));
+check('免费开放地点详情：概况 5 项，第 2 项展示动态开放时间与 hoursNote，第 3/4 项保留预约与性质/参考价', freeDetail.factCount === 5 && JSON.stringify(freeDetail.factLabels) === JSON.stringify(['所在城市', '开放时间', '预约 / 性质', '参考价', '推荐游玩']) && !!freeDetail.hours && freeDetail.hours.label === '开放时间' && freeDetail.hours.hasClock && freeDetail.hours.amapHours === null && freeDetail.hours.strong === expectedHoursText(freeDetail.hours) && freeDetail.hours.small === freeDetail.hours.expectedNote && freeDetail.hours.small.length > 0 && !freeDetail.hours.hasNullWord && freeDetail.facts.includes('免费开放地点（非年卡权益）') && freeDetail.facts.includes('参考价') && freeDetail.facts.includes('免费'), JSON.stringify({ facts: freeDetail.facts, hours: freeDetail.hours }));
 check('免费开放地点详情：类型印与 kicker 使用新称谓，含「在地图上看」按钮，全文无旧称谓', freeDetail.kicker.includes('免费开放地点') && freeDetail.seal.includes('免费开放地点') && freeDetail.usage.includes('免费开放地点') && !!freeDetail.mapBtn && freeDetail.mapBtn.exists && freeDetail.mapBtn.text === '在地图上看' && freeDetail.mapBtn.action === 'show-on-map' && freeDetail.mapBtn.id === '201' && freeDetail.mapBtn.visible && freeDetail.mapBtn.h >= 44 && freeDetail.mapBtn.icon && freeDetail.mapBtn.inIntro && !/免费开放景点|付费景点|付费参考景点|免费景点/.test(freeDetail.sheetText), JSON.stringify({ kicker: freeDetail.kicker, seal: freeDetail.seal, mapBtn: freeDetail.mapBtn }));
 check('免费开放地点详情：无完整资料表，题注含编号/简称/又称，导语标签落位', !freeDetail.fullinfo && !freeDetail.infoGrid && !freeDetail.fullTitle && freeDetail.hasLayout && freeDetail.citation.includes('第 201 号') && freeDetail.citation.includes('简称 陕西历史博物馆') && freeDetail.citation.includes('又称 陕历博') && freeDetail.kicker.includes('西安') && freeDetail.kicker.includes('雁塔区') && freeDetail.kicker.includes('博物馆') && freeDetail.blurb.includes('国家级博物馆') && freeDetail.tags.includes('博物馆'), JSON.stringify({ citation: freeDetail.citation, kicker: freeDetail.kicker, blurb: freeDetail.blurb, tags: freeDetail.tags }));
 const freeNoticeClosed = await fsp.evaluate(() => { const el = document.querySelector('.detail-note'); const p = el?.querySelector('p'); return { open: el?.hasAttribute('open') || false, bodyVisible: p ? (p.checkVisibility ? p.checkVisibility() : p.getClientRects().length > 0) : true }; });
@@ -3800,7 +3817,7 @@ const paidDetail = await fsp.evaluate(() => {
     facts: document.querySelector('.detail-facts')?.innerText.replace(/\s+/g, ' ').trim() || '',
     factCount: facts.length,
     factLabels: facts.map(f => (f.querySelector('span')?.textContent || '').trim()),
-    hours: hoursEl ? { label: (hoursEl.querySelector('span')?.textContent || '').trim(), strong: (hoursEl.querySelector('strong')?.textContent || '').trim(), small: (hoursEl.querySelector('small')?.textContent || '').trim(), hasClock: !!hoursEl.querySelector('svg use[href="#i-clock"]'), openTime: a301 ? a301.openTime : undefined, closeTime: a301 ? a301.closeTime : undefined, expectedNote: a301 ? a301.hoursNote : '', hasNullWord: /null|undefined/i.test(hoursEl.textContent || '') } : null,
+    hours: hoursEl ? { label: (hoursEl.querySelector('span')?.textContent || '').trim(), strong: (hoursEl.querySelector('strong')?.textContent || '').trim(), small: (hoursEl.querySelector('small')?.textContent || '').trim(), hasClock: !!hoursEl.querySelector('svg use[href="#i-clock"]'), openTime: a301 ? a301.openTime : undefined, closeTime: a301 ? a301.closeTime : undefined, amapHours: a301 ? a301.amapHours : undefined, expectedNote: a301 ? a301.hoursNote : '', hasNullWord: /null|undefined/i.test(hoursEl.textContent || '') } : null,
     mapBtn: mapBtn ? { exists: true, text: mapBtn.innerText.trim(), action: mapBtn.getAttribute('data-action'), id: mapBtn.getAttribute('data-id'), visible: !!br && br.width > 0 && br.height > 0 && getComputedStyle(mapBtn).display !== 'none', h: br ? Math.round(br.height) : 0, icon: !!mapBtn.querySelector('svg use'), inIntro: mapBtn.parentElement && mapBtn.parentElement.classList.contains('detail-intro') } : null,
     sheetText: sheet.innerText,
     rule: document.querySelector('.detail-rule')?.innerText || '',
@@ -3816,7 +3833,7 @@ const paidDetail = await fsp.evaluate(() => {
   };
 });
 check('付费参考地点详情：参考门票 ¥120、非年卡权益不计入、记一次到访，本月徽标不含剩余次数', paidDetail.title === '秦始皇帝陵博物院（兵马俑）' && paidDetail.banner.includes('¥120') && paidDetail.banner.includes('非年卡权益') && paidDetail.banner.includes('不计入') && paidDetail.banner.includes('已到访') && paidDetail.facts.includes('付费参考地点（非年卡权益）') && paidDetail.facts.includes('西安 · 临潼区') && paidDetail.facts.includes('5A') && paidDetail.facts.includes('博物馆') && paidDetail.facts.includes('全年') && paidDetail.rule.includes('参考提示') && paidDetail.rule.includes('官方公告') && paidDetail.usage.includes('到访记录') && !paidDetail.usage.includes('还剩') && paidDetail.submitText.includes('记一次到访') && paidDetail.flag === '本月推荐', JSON.stringify(paidDetail));
-check('付费参考地点详情：概况 5 项，第 2 项展示开放时间 08:30–17:00 与 hoursNote，第 4 项展示参考价 ¥120', paidDetail.factCount === 5 && JSON.stringify(paidDetail.factLabels) === JSON.stringify(['所在城市', '开放时间', '预约 / 性质', '参考价', '推荐游玩']) && !!paidDetail.hours && paidDetail.hours.label === '开放时间' && paidDetail.hours.hasClock && paidDetail.hours.openTime === '08:30' && paidDetail.hours.closeTime === '17:00' && paidDetail.hours.strong === '08:30–17:00' && paidDetail.hours.small === paidDetail.hours.expectedNote && paidDetail.hours.small.length > 0 && !paidDetail.hours.hasNullWord && paidDetail.facts.includes('付费参考地点（非年卡权益）') && paidDetail.facts.includes('参考价') && paidDetail.facts.includes('¥120'), JSON.stringify({ facts: paidDetail.facts, hours: paidDetail.hours }));
+check('付费参考地点详情：概况 5 项，第 2 项展示动态开放时间与 hoursNote，第 4 项展示参考价 ¥120', paidDetail.factCount === 5 && JSON.stringify(paidDetail.factLabels) === JSON.stringify(['所在城市', '开放时间', '预约 / 性质', '参考价', '推荐游玩']) && !!paidDetail.hours && paidDetail.hours.label === '开放时间' && paidDetail.hours.hasClock && paidDetail.hours.amapHours === null && paidDetail.hours.strong === expectedHoursText(paidDetail.hours) && paidDetail.hours.small === paidDetail.hours.expectedNote && paidDetail.hours.small.length > 0 && !paidDetail.hours.hasNullWord && paidDetail.facts.includes('付费参考地点（非年卡权益）') && paidDetail.facts.includes('参考价') && paidDetail.facts.includes('¥120'), JSON.stringify({ facts: paidDetail.facts, hours: paidDetail.hours }));
 check('付费参考地点详情：类型印与 kicker 使用新称谓，含「在地图上看」按钮，全文无旧称谓', paidDetail.kicker.includes('付费参考地点') && paidDetail.seal.includes('付费参考地点') && paidDetail.usage.includes('付费参考地点') && !!paidDetail.mapBtn && paidDetail.mapBtn.exists && paidDetail.mapBtn.text === '在地图上看' && paidDetail.mapBtn.action === 'show-on-map' && paidDetail.mapBtn.id === '301' && paidDetail.mapBtn.visible && paidDetail.mapBtn.h >= 44 && paidDetail.mapBtn.icon && paidDetail.mapBtn.inIntro && !/免费开放景点|付费景点|付费参考景点|免费景点/.test(paidDetail.sheetText), JSON.stringify({ kicker: paidDetail.kicker, seal: paidDetail.seal, mapBtn: paidDetail.mapBtn }));
 check('付费参考地点详情：无完整资料表，题注含编号/简称/又称，导语标签落位', !paidDetail.fullinfo && !paidDetail.infoGrid && !paidDetail.fullTitle && paidDetail.hasLayout && paidDetail.citation.includes('第 301 号') && paidDetail.citation.includes('简称 兵马俑') && paidDetail.citation.includes('又称 兵马俑') && paidDetail.kicker.includes('西安') && paidDetail.kicker.includes('临潼区') && paidDetail.kicker.includes('5A') && paidDetail.kicker.includes('博物馆') && paidDetail.blurb.includes('世界文化遗产') && paidDetail.tags.includes('兵马俑'), JSON.stringify({ citation: paidDetail.citation, kicker: paidDetail.kicker, blurb: paidDetail.blurb, tags: paidDetail.tags }));
 await fsp.locator('.detail-note summary').click(); await fspotSettle(120);
@@ -3867,11 +3884,11 @@ const freeMapInfo = await fsp.evaluate(() => {
 });
 check('地图 142 图钉，免费/付费圆面显示等级、类型角标「免」「付」各 24 / 18 个且补贴票「折」8 个', freeMapInfo.count === 142 && freeMapInfo.freeCount === 24 && freeMapInfo.paidCount === 18 && freeMapInfo.discountCount === 8 && freeMapInfo.freeClass && freeMapInfo.gradeText === '—' && freeMapInfo.freeType === '免' && freeMapInfo.freeFlag && freeMapInfo.title.includes('免费开放地点') && freeMapInfo.paidClass && freeMapInfo.paidGradeText === '5A' && freeMapInfo.paidType === '付' && freeMapInfo.paidFlag && freeMapInfo.paidTitle.includes('付费参考地点'), JSON.stringify(freeMapInfo).slice(0, 480));
 await fsp.evaluate(() => window.__mapStub.clickMarker(201)); await fspotSettle(180);
-const freeMapCard = await fsp.evaluate(() => ({ hidden: document.querySelector('#map-card').hidden, text: document.querySelector('#map-card').innerText }));
-check('免费开放地点预览卡显示「免费开放地点 · 非年卡」、已到访状态与开放时间', !freeMapCard.hidden && freeMapCard.text.includes('免费开放地点 · 非年卡') && freeMapCard.text.includes('已到访') && freeMapCard.text.includes('开放时间：09:00–17:30') && freeMapCard.text.includes('周一闭馆'), freeMapCard.text.replace(/\n/g, ' | ').slice(0, 360));
+const freeMapCard = await fsp.evaluate(() => { const a = window.CARD_DATA.freeSpots.filter(x => x.id === 201)[0] || null; const expected = a ? (a.openTime && a.closeTime ? (a.openTime === '00:00' && a.closeTime === '24:00' ? '全天开放' : a.openTime + '–' + a.closeTime) : ((typeof a.amapHours === 'string' && a.amapHours.trim()) ? a.amapHours : '以官方公告为准')) : ''; return { hidden: document.querySelector('#map-card').hidden, text: document.querySelector('#map-card').innerText, expected: expected }; });
+check('免费开放地点预览卡显示「免费开放地点 · 非年卡」、已到访状态与开放时间', !freeMapCard.hidden && freeMapCard.text.includes('免费开放地点 · 非年卡') && freeMapCard.text.includes('已到访') && freeMapCard.text.includes('开放时间：' + freeMapCard.expected) && freeMapCard.text.includes('周一闭馆'), freeMapCard.text.replace(/\n/g, ' | ').slice(0, 360));
 await fsp.evaluate(() => window.__mapStub.clickMarker(301)); await fspotSettle(180);
-const paidMapCard = await fsp.evaluate(() => ({ hidden: document.querySelector('#map-card').hidden, text: document.querySelector('#map-card').innerText }));
-check('付费参考地点预览卡显示「付费参考地点」「参考门票」「非年卡权益 不计入」与开放时间', !paidMapCard.hidden && paidMapCard.text.includes('付费参考地点') && !paidMapCard.text.includes('付费景点') && paidMapCard.text.includes('非年卡权益 不计入') && paidMapCard.text.includes('¥120') && paidMapCard.text.includes('参考提示') && paidMapCard.text.includes('官方公告') && paidMapCard.text.includes('已到访') && paidMapCard.text.includes('开放时间：08:30–17:00'), paidMapCard.text.replace(/\n/g, ' | ').slice(0, 400));
+const paidMapCard = await fsp.evaluate(() => { const a = window.CARD_DATA.paidSpots.filter(x => x.id === 301)[0] || null; const expected = a ? (a.openTime && a.closeTime ? (a.openTime === '00:00' && a.closeTime === '24:00' ? '全天开放' : a.openTime + '–' + a.closeTime) : ((typeof a.amapHours === 'string' && a.amapHours.trim()) ? a.amapHours : '以官方公告为准')) : ''; return { hidden: document.querySelector('#map-card').hidden, text: document.querySelector('#map-card').innerText, expected: expected }; });
+check('付费参考地点预览卡显示「付费参考地点」「参考门票」「非年卡权益 不计入」与开放时间', !paidMapCard.hidden && paidMapCard.text.includes('付费参考地点') && !paidMapCard.text.includes('付费景点') && paidMapCard.text.includes('非年卡权益 不计入') && paidMapCard.text.includes('¥120') && paidMapCard.text.includes('参考提示') && paidMapCard.text.includes('官方公告') && paidMapCard.text.includes('已到访') && paidMapCard.text.includes('开放时间：' + paidMapCard.expected), paidMapCard.text.replace(/\n/g, ' | ').slice(0, 400));
 if (await fsp.locator('#map-filter-panel').isHidden()) { await fsp.locator('[data-action="map-filter-toggle"]').click(); await fspotSettle(140); }
 await fsp.selectOption('#map-city', '西安'); await fspotSettle(180);
 const freeXian = await fsp.evaluate(() => ({ count: document.querySelector('#map-count')?.textContent, pins: window.__mapStub.activeCounts().benefitPins }));
@@ -3916,6 +3933,10 @@ const jReadJumpState = async () => jp.evaluate(() => {
   const pins = [...document.querySelectorAll('#map-canvas .map-pin[data-attraction-id]')];
   const selected = pins.filter(p => p.classList.contains('is-selected'));
   const zc = window.__mapStub.zoomCenterCalls.slice(-1)[0] || null;
+  const sid = RoamApp.mapView.selectedId;
+  const allItems = (window.CARD_DATA.attractions || []).concat(window.CARD_DATA.freeSpots || [], window.CARD_DATA.paidSpots || []);
+  const selItem = allItems.filter(x => x.id === sid)[0] || null;
+  const cardHoursExpected = selItem ? (!selItem.openTime || !selItem.closeTime ? ((typeof selItem.amapHours === 'string' && selItem.amapHours.trim()) ? selItem.amapHours : '以官方公告为准') : (selItem.openTime === '00:00' && selItem.closeTime === '24:00' ? '全天开放' : selItem.openTime + '–' + selItem.closeTime)) : '';
   return {
     sheetOpen: !!(sheet && sheet.open),
     hash: location.hash,
@@ -3929,6 +3950,7 @@ const jReadJumpState = async () => jp.evaluate(() => {
     cardVisible: !!card && !card.hidden,
     cardTitle: card?.querySelector('.map-card-title')?.textContent || '',
     cardText: card?.innerText || '',
+    cardHoursExpected: cardHoursExpected,
     pinDomCount: pins.length,
     selectedPinCount: selected.length,
     selectedPinId: selected[0] ? selected[0].getAttribute('data-attraction-id') : null,
@@ -3995,7 +4017,7 @@ const jumpA = await jReadJumpState();
 check('场景 A（未挂载地图）：详情跳转后关闭弹层、到 #/map 权益模式、只构造 1 次地图并选中 5 号、展开地点卡且清空 pending',
   !jumpA.sheetOpen && jumpA.hash === '#/map' && jumpA.mode === 'benefits' && jumpA.pageMode === 'benefits' && jumpA.benefitsPressed === 'true' &&
   jumpA.maps === 1 && jumpA.destroyed === 0 && jumpA.selectedId === 5 && jumpA.pending === null &&
-  jumpA.cardVisible && jumpA.cardTitle.includes('秦岭野生动物园') && jumpA.cardText.includes('开放时间：以官方公告为准') &&
+  jumpA.cardVisible && jumpA.cardTitle.includes('秦岭野生动物园') && jumpA.cardText.includes('开放时间：' + jumpA.cardHoursExpected) &&
   jumpA.pinDomCount === 142 && jumpA.selectedPinCount === 1 && jumpA.selectedPinId === '5' && jumpA.selectedPinClass.includes('is-selected') &&
   jumpA.filtersOpen === false && jumpA.panelHidden === true && jumpA.activePins === 142 &&
   zoomedTo5(jumpA.zoomCenters),
@@ -6456,6 +6478,177 @@ for (const mc of mmMobileCases) {
     JSON.stringify({ n: mmM12.expectedCount, count: mmM12.count, pins: mmM12.benefitPins, label: mmM12.filterLabel }));
   check('第三轮地图适宜月份 ' + mc.label + ' 流程无 console.error / pageerror', mErrors.length === 0, mErrors.join(' || '));
   await mctx.close();
+}
+
+// ———————————————————————— 高德开放时间展示与长原文换行（390 / 320） ————————————————————————
+const AMAP_NOTE_SRC = '来源：高德地图 POI，仅供参考；以景区官方公告为准。';
+const AMAP_NOTE_EMPTY = '高德地图未收录具体时段；开放时间以景区官方公告为准。';
+const readDetailHoursPanel = (p, id) => p.evaluate(() => {
+  const fact = document.querySelector('#sheet .detail-fact--hours');
+  const strong = fact ? fact.querySelector('strong') : null;
+  const small = fact ? fact.querySelector('small') : null;
+  const body = document.querySelector('#sheet .sheet-body');
+  const boxOf = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height), sw: el.scrollWidth, cw: el.clientWidth }; };
+  return {
+    exists: !!fact,
+    title: document.querySelector('#sheet-title')?.textContent || '',
+    strong: strong ? strong.textContent.trim() : '',
+    small: small ? small.textContent.trim() : '',
+    text: fact ? fact.innerText.replace(/\s+/g, ' ').trim() : '',
+    hasNullWord: /null|undefined/i.test(fact ? fact.textContent : ''),
+    fact: boxOf(fact),
+    strongBox: boxOf(strong),
+    smallBox: boxOf(small),
+    bodySW: body ? body.scrollWidth : 0,
+    bodyCW: body ? body.clientWidth : 0,
+    docSW: document.documentElement.scrollWidth,
+    docCW: document.documentElement.clientWidth,
+    vw: innerWidth
+  };
+});
+const readPreviewHoursPanel = (p, id) => p.evaluate(() => {
+  const card = document.querySelector('#map-card');
+  const row = card ? card.querySelector('.map-card-hours') : null;
+  const textWrap = row ? row.querySelector('.map-card-hours-text') : null;
+  const span = textWrap ? textWrap.querySelector('span') : null;
+  const small = row ? row.querySelector('small') : null;
+  return {
+    visible: !!card && !card.hidden,
+    title: card ? (card.querySelector('.map-card-title')?.textContent || '') : '',
+    rowText: row ? row.innerText.replace(/\s+/g, ' ').trim() : '',
+    strong: span ? span.textContent.trim() : '',
+    small: small ? small.textContent.trim() : '',
+    hasNullWord: /null|undefined/i.test(row ? row.textContent : '')
+  };
+});
+const openHoursCard = async (p, id) => { const clicked = await p.evaluate((targetId) => window.__mapStub.clickMarker(targetId), id); await p.waitForTimeout(180); return clicked ? await readPreviewHoursPanel(p, id) : null; };
+const hrctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+await hrctx.addInitScript(freezeNowScript);
+await hrctx.addInitScript(geoMockScript);
+await hrctx.addInitScript(mapStubScript);
+const hrp = await hrctx.newPage();
+const hrErrors = [];
+hrp.on('console', m => { if (m.type() === 'error') hrErrors.push(`[console.error] ${m.text()}`); });
+hrp.on('pageerror', e => hrErrors.push(`[pageerror] ${e.message}`));
+await hrp.goto(BASE + '#/map', { waitUntil: 'networkidle' });
+await hrp.waitForFunction(() => { const l = document.querySelector('#map-loading'); return l && l.hidden && window.__mapStub && window.__mapStub.maps.length === 1 && window.__geoMock.calls === 1 && !RoamApp.mapView.locating && document.querySelector('#map-count')?.textContent === '显示 142 / 142 处地点'; });
+await hrp.waitForTimeout(200);
+const hrPicks = await hrp.evaluate(() => {
+  const all = (window.CARD_DATA.attractions || []).concat(window.CARD_DATA.freeSpots || [], window.CARD_DATA.paidSpots || []);
+  const official = [201, 301, 306, 308];
+  const withHours = all.filter(a => typeof a.amapHours === 'string' && a.amapHours.trim().length > 0).map(a => ({ id: a.id, name: a.name, shortName: a.shortName || a.name, amapHours: a.amapHours, hoursNote: a.hoursNote }));
+  const sorted = withHours.slice().sort((a, b) => b.amapHours.length - a.amapHours.length);
+  const nullPick = all.filter(a => official.indexOf(a.id) === -1 && a.amapHours === null)[0] || null;
+  return {
+    nonEmpty: withHours[0] || null,
+    withHoursCount: withHours.length,
+    longest: sorted[0] || null,
+    nullSpot: nullPick ? { id: nullPick.id, name: nullPick.name, shortName: nullPick.shortName || nullPick.name, amapHours: nullPick.amapHours, hoursNote: nullPick.hoursNote } : null
+  };
+});
+check('390px 高德开放时间前置：CARD_DATA 含至少 1 项非空 amapHours 与 1 项非官方 null 兜底', !!hrPicks.nonEmpty && hrPicks.withHoursCount > 0 && !!hrPicks.nullSpot && hrPicks.nullSpot.amapHours === null, JSON.stringify({ nonEmptyId: hrPicks.nonEmpty && hrPicks.nonEmpty.id, withHoursCount: hrPicks.withHoursCount, longestId: hrPicks.longest && hrPicks.longest.id, nullId: hrPicks.nullSpot && hrPicks.nullSpot.id }));
+if (hrPicks.nonEmpty) {
+  await hrp.evaluate((id) => RoamApp.openAttraction(id), hrPicks.nonEmpty.id);
+  await hrp.waitForSelector('#sheet[open] .detail-fact--hours');
+  await hrp.waitForTimeout(160);
+  const hrDetailNonEmpty = await readDetailHoursPanel(hrp);
+  check('390px 有 amapHours 的条目详情展示高德原文 + 来源说明，不出现 null/undefined', hrDetailNonEmpty.exists && hrDetailNonEmpty.title === hrPicks.nonEmpty.name && hrDetailNonEmpty.strong === hrPicks.nonEmpty.amapHours && hrDetailNonEmpty.small === AMAP_NOTE_SRC && !hrDetailNonEmpty.hasNullWord, JSON.stringify({ title: hrDetailNonEmpty.title, strong: hrDetailNonEmpty.strong, small: hrDetailNonEmpty.small }));
+  await hrp.keyboard.press('Escape');
+  await hrp.waitForSelector('#sheet', { state: 'hidden' });
+  const hrCardNonEmpty = await openHoursCard(hrp, hrPicks.nonEmpty.id);
+  check('390px 有 amapHours 的条目地图预览卡展示高德原文 + 来源说明，不出现 null/undefined', !!hrCardNonEmpty && hrCardNonEmpty.visible && hrCardNonEmpty.title === hrPicks.nonEmpty.shortName && hrCardNonEmpty.rowText.includes('开放时间：' + hrPicks.nonEmpty.amapHours) && hrCardNonEmpty.strong === '开放时间：' + hrPicks.nonEmpty.amapHours && hrCardNonEmpty.small === AMAP_NOTE_SRC && !hrCardNonEmpty.hasNullWord, JSON.stringify(hrCardNonEmpty));
+}
+if (hrPicks.nullSpot) {
+  await hrp.evaluate((id) => RoamApp.openAttraction(id), hrPicks.nullSpot.id);
+  await hrp.waitForSelector('#sheet[open] .detail-fact--hours');
+  await hrp.waitForTimeout(160);
+  const hrDetailNull = await readDetailHoursPanel(hrp);
+  check('390px amapHours 为 null 的非官方条目详情显示「以官方公告为准」+ 未收录说明，不出现 null/undefined', hrDetailNull.exists && hrDetailNull.title === hrPicks.nullSpot.name && hrDetailNull.strong === '以官方公告为准' && hrDetailNull.small === AMAP_NOTE_EMPTY && !hrDetailNull.hasNullWord, JSON.stringify({ title: hrDetailNull.title, strong: hrDetailNull.strong, small: hrDetailNull.small }));
+  await hrp.keyboard.press('Escape');
+  await hrp.waitForSelector('#sheet', { state: 'hidden' });
+  const hrCardNull = await openHoursCard(hrp, hrPicks.nullSpot.id);
+  check('390px amapHours 为 null 的非官方条目地图预览卡显示「以官方公告为准」+ 未收录说明，不出现 null/undefined', !!hrCardNull && hrCardNull.visible && hrCardNull.title === hrPicks.nullSpot.shortName && hrCardNull.rowText.includes('开放时间：以官方公告为准') && hrCardNull.strong === '开放时间：以官方公告为准' && hrCardNull.small === AMAP_NOTE_EMPTY && !hrCardNull.hasNullWord, JSON.stringify(hrCardNull));
+}
+check('390px 高德开放时间展示无 console.error / pageerror', hrErrors.length === 0, hrErrors.join(' || '));
+await hrctx.close();
+
+const longestSpot = hrPicks.longest;
+for (const size of [{ w: 390, h: 844 }, { w: 320, h: 640 }]) {
+  const w = size.w;
+  const h = size.h;
+  const nctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await nctx.addInitScript(freezeNowScript);
+  await nctx.addInitScript(geoMockScript);
+  await nctx.addInitScript(mapStubScript);
+  const np = await nctx.newPage();
+  const nErrors = [];
+  np.on('console', m => { if (m.type() === 'error') nErrors.push(`[console.error] ${m.text()}`); });
+  np.on('pageerror', e => nErrors.push(`[pageerror] ${e.message}`));
+  await np.goto(BASE + '#/map', { waitUntil: 'networkidle' });
+  await np.waitForFunction(() => { const l = document.querySelector('#map-loading'); return l && l.hidden && window.__mapStub && window.__mapStub.maps.length === 1 && window.__geoMock.calls === 1 && !RoamApp.mapView.locating && document.querySelector('#map-count')?.textContent === '显示 142 / 142 处地点'; });
+  await np.waitForTimeout(200);
+  if (longestSpot) {
+    await np.evaluate((id) => RoamApp.openAttraction(id), longestSpot.id);
+    await np.waitForSelector('#sheet[open] .detail-fact--hours');
+    await np.waitForTimeout(160);
+    const nd = await readDetailHoursPanel(np);
+    const fitsDetail = !!nd.fact && nd.fact.left >= 0 && nd.fact.right <= nd.vw && nd.fact.sw <= nd.fact.cw + 1 && !!nd.strongBox && nd.strongBox.sw <= nd.strongBox.cw + 1 && !!nd.smallBox && nd.smallBox.sw <= nd.smallBox.cw + 1 && nd.bodySW <= nd.bodyCW + 1 && nd.docSW <= nd.docCW + 1;
+    check(w + 'px 最长 amapHours 条目详情展示原文 + 来源说明、自动换行且无横向溢出', nd.exists && nd.title === longestSpot.name && nd.strong === longestSpot.amapHours && nd.small === AMAP_NOTE_SRC && !nd.hasNullWord && fitsDetail, JSON.stringify({ title: nd.title, fact: nd.fact, strong: nd.strongBox, small: nd.smallBox, body: [nd.bodySW, nd.bodyCW], doc: [nd.docSW, nd.docCW], vw: nd.vw }));
+    await np.keyboard.press('Escape');
+    await np.waitForSelector('#sheet', { state: 'hidden' });
+    const clicked = await np.evaluate((id) => window.__mapStub.clickMarker(id), longestSpot.id);
+    await np.waitForTimeout(180);
+    const nc = await np.evaluate(() => {
+      const card = document.querySelector('#map-card');
+      const cardR = card.getBoundingClientRect();
+      const dockR = document.querySelector('#map-dock').getBoundingClientRect();
+      const stageR = document.querySelector('#map-stage').getBoundingClientRect();
+      const row = card.querySelector('.map-card-hours');
+      const textWrap = row ? row.querySelector('.map-card-hours-text') : null;
+      const span = textWrap ? textWrap.querySelector('span') : null;
+      const small = row ? row.querySelector('small') : null;
+      const close = card.querySelector('.map-card-close');
+      const closeR = close ? close.getBoundingClientRect() : null;
+      const box = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), sw: el.scrollWidth, cw: el.clientWidth, h: Math.round(r.height) }; };
+      const before = {
+        visible: !card.hidden,
+        title: card.querySelector('.map-card-title')?.textContent || '',
+        card: { left: Math.round(cardR.left), right: Math.round(cardR.right), top: Math.round(cardR.top), bottom: Math.round(cardR.bottom), sw: card.scrollWidth, cw: card.clientWidth },
+        dockTop: Math.round(dockR.top),
+        stageBottom: Math.round(stageR.bottom),
+        vw: innerWidth,
+        docSW: document.documentElement.scrollWidth,
+        docCW: document.documentElement.clientWidth,
+        cardCount: card.querySelectorAll('.map-card-hours').length,
+        row: box(row),
+        textWrap: box(textWrap),
+        span: box(span),
+        small: box(small),
+        spanText: span ? span.textContent.trim() : '',
+        smallText: small ? small.textContent.trim() : '',
+        spanH: span ? Math.round(span.getBoundingClientRect().height) : 0,
+        hasNullWord: /null|undefined/i.test(row ? row.textContent : ''),
+        closeH: closeR ? Math.round(closeR.height) : 0,
+        closeW: closeR ? Math.round(closeR.width) : 0,
+        overflowY: getComputedStyle(card).overflowY
+      };
+      card.scrollTop = card.scrollHeight;
+      const btn = card.querySelector('[data-action="open-attraction"]');
+      const btnR = btn ? btn.getBoundingClientRect() : null;
+      const cardR2 = card.getBoundingClientRect();
+      const visibleTop = Math.max(cardR2.top, 0);
+      const visibleBottom = Math.min(cardR2.bottom, innerHeight);
+      return Object.assign(before, {
+        scrolled: card.scrollTop,
+        button: btn ? { text: btn.innerText.trim(), left: Math.round(btnR.left), right: Math.round(btnR.right), top: Math.round(btnR.top), bottom: Math.round(btnR.bottom), w: Math.round(btnR.width), h: Math.round(btnR.height) } : null,
+        buttonReachable: !!btn && btnR.width > 0 && btnR.height > 0 && btnR.top >= visibleTop - 1 && btnR.bottom <= visibleBottom + 1 && btnR.left >= cardR2.left - 1 && btnR.right <= cardR2.right + 1
+      });
+    });
+    const fitsCard = nc.card.left >= 0 && nc.card.right <= nc.vw && nc.card.top >= 0 && nc.card.bottom <= nc.dockTop - 1 && nc.card.sw <= nc.card.cw + 1 && nc.docSW <= nc.docCW + 1 && !!nc.row && nc.row.sw <= nc.row.cw + 1 && !!nc.textWrap && nc.textWrap.sw <= nc.textWrap.cw + 1 && !!nc.span && nc.span.sw <= nc.span.cw + 1 && !!nc.small && nc.small.sw <= nc.small.cw + 1 && nc.closeW >= 44 && nc.closeH >= 44 && (nc.overflowY === 'auto' || nc.overflowY === 'scroll') && nc.buttonReachable;
+    check(w + 'px 最长 amapHours 条目地图预览卡展示原文、自动换行无横向溢出，卡片仍在 dock 之上且操作按钮可滚动到达', clicked && nc.visible && nc.title === longestSpot.shortName && nc.cardCount === 1 && nc.spanText === '开放时间：' + longestSpot.amapHours && nc.smallText === AMAP_NOTE_SRC && !nc.hasNullWord && nc.spanH > 20 && fitsCard, JSON.stringify(nc));
+  }
+  check(w + 'px 最长 amapHours 换行流程无 console.error / pageerror', nErrors.length === 0, nErrors.join(' || '));
+  await nctx.close();
 }
 
 // ———————————————————————— file:// 直接打开 ————————————————————————
