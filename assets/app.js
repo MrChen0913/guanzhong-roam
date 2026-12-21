@@ -845,7 +845,7 @@
             '</div>' +
             '<div class="hero-actions">' +
               '<button class="btn btn--gold" type="button" data-action="go-search">' + icon('search') + '翻权益清单</button>' +
-              '<button class="btn btn--ghost-light" type="button" data-action="open-first-pick">' + icon('stamp') + '记下今天这一笔</button>' +
+              '<button class="btn btn--ghost-light" type="button" data-action="open-quick-log">' + icon('stamp') + '记下今天这一笔</button>' +
             '</div>' +
           '</div>' +
           '<div class="hero-vertical" aria-hidden="true">一卷山河 · 半部关中</div>' +
@@ -895,6 +895,44 @@
 
   function seasonInfoFor(a) {
     return monthInfoFor(a);
+  }
+
+  // ————————————————————— 共享月度与可记录性（第三轮） —————————————————————
+  // 首页「本月可去」、记一笔选择器、权益页「只看本月」与地图「适宜月份」共用同一套判断。
+
+  function currentMonth() {
+    return Core.monthOfISO(Core.todayISO());
+  }
+
+  function spotSuitableInMonth(a, month) {
+    return monthInfoFor(a).months.indexOf(Number(month)) !== -1;
+  }
+
+  function canQuickLogSpot(a) {
+    if (!a || typeof a !== 'object') return false;
+    if (isReferenceOpen(a)) return true;
+    if (Core.usageOf(a, state.visits).exhausted) return false;
+    var info = getCardInfo();
+    if (info && info.activationDate && info.status === 'unactivated') return false;
+    return true;
+  }
+
+  function monthPickList(limit) {
+    var max = typeof limit === 'number' && isFinite(limit) && limit > 0 ? Math.floor(limit) : 5;
+    var month = currentMonth();
+    var cards = ALL_SPOTS.filter(function (a) {
+      return !isReferenceOpen(a) && spotSuitableInMonth(a, month) && canQuickLogSpot(a);
+    }).sort(function (a, b) {
+      var sa = (Core.usageOf(a, state.visits).remaining || 0) * a.gatePrice;
+      var sb = (Core.usageOf(b, state.visits).remaining || 0) * b.gatePrice;
+      return (sb - sa) || (b.gatePrice - a.gatePrice) || (a.id - b.id);
+    });
+    var refs = ALL_SPOTS.filter(function (a) {
+      return isReferenceOpen(a) && spotSuitableInMonth(a, month);
+    }).sort(function (a, b) {
+      return a.id - b.id;
+    });
+    return cards.concat(refs).slice(0, max);
   }
 
   function benefitSpotDistance(a) {
@@ -3257,6 +3295,7 @@
     var prevScroll = prevBody ? prevBody.scrollTop : 0;
     var html;
     if (ui.sheet.type === 'detail') html = renderDetailSheet();
+    else if (ui.sheet.type === 'quick-log') html = renderQuickLogSheet();
     else if (ui.sheet.type === 'plan-editor') html = renderPlanEditorSheet();
     else if (ui.sheet.type === 'route-adopt') html = renderRouteAdoptSheet();
     else html = '';
@@ -3887,20 +3926,226 @@
     }).slice(0, 3);
   }
 
-  function openAttraction(id) {
+  function openAttraction(id, opts) {
+    opts = opts || {};
     var a = ATTR_BY_ID[Number(id)];
     if (!a) {
       toast('没有找到这项权益，请刷新页面后再试。', 'error');
       return;
     }
     ui.sheet = { type: 'detail', attractionId: a.id, planAddOpen: false, noticeOpen: false };
-    presentSheet({ focusSelector: '.sheet-close' });
+    if (opts.resetScroll) presentSheet({ keepScroll: false, focusSelector: '.sheet-close' });
+    else presentSheet({ focusSelector: '.sheet-close' });
   }
 
-  function openFirstPick() {
-    var first = topPickList()[0];
-    if (first) openAttraction(first.id);
-    else focusBenefitSearch();
+  // ————————————————————— 记一笔选择器 ————————————————————————————
+
+  function quickLogGeoSupported() {
+    return !!(navigator.geolocation && typeof navigator.geolocation.getCurrentPosition === 'function');
+  }
+
+  function quickLogGeoErrorMessage(err) {
+    var code = err && err.code;
+    if (code === 1) return '定位权限被拒绝，请在浏览器地址栏允许定位后再试。';
+    if (code === 2) return '暂时无法获取位置，请稍后再试。';
+    if (code === 3) return '定位超时，请重试，或直接用搜索。';
+    return '定位失败，请用搜索或本月可去。';
+  }
+
+  function openQuickLog() {
+    ui.sheet = { type: 'quick-log', query: '', locating: false, nearby: null, notice: '' };
+    presentSheet({ focusSelector: '#quick-log-search' });
+  }
+
+  function quickLogItemHTML(a, km) {
+    var distHTML = '';
+    if (typeof km === 'number' && isFinite(km)) {
+      distHTML = '<span class="quick-log-item-distance">约 ' + esc(Core.formatDistance(km, false)) + '</span>';
+    }
+    return (
+      '<button type="button" class="quick-log-item" data-action="open-attraction" data-id="' + esc(String(a.id)) + '">' +
+        '<span class="quick-log-item-main">' +
+          '<span class="quick-log-item-name">' + esc(a.name) + '</span>' +
+          '<span class="quick-log-item-meta">' +
+            ledgerTypeTag(a) +
+            '<span class="quick-log-item-loc">' + esc(a.city + ' · ' + a.area) + '</span>' +
+          '</span>' +
+        '</span>' +
+        distHTML +
+        icon('arrow', 'quick-log-item-go') +
+      '</button>'
+    );
+  }
+
+  function quickLogMonthSectionHTML() {
+    var picks = monthPickList(5);
+    var month = currentMonth();
+    var listHTML = picks.length
+      ? '<div class="quick-log-list" id="quick-log-month-list">' +
+          picks.map(function (a) { return quickLogItemHTML(a); }).join('') +
+        '</div>'
+      : '<p class="quick-log-empty-inline">本月暂时没有可推荐的地点，可直接搜索。</p>';
+    return (
+      '<section class="quick-log-section" aria-labelledby="quick-log-month-heading">' +
+        '<div class="quick-log-section-head">' +
+          '<h3 class="quick-log-heading" id="quick-log-month-heading">本月可去</h3>' +
+          '<span class="quick-log-note">' + esc(month + ' 月适宜 · 先看还没用尽的权益') + '</span>' +
+        '</div>' +
+        listHTML +
+      '</section>'
+    );
+  }
+
+  function quickLogNearbySectionHTML(sheet) {
+    var supported = quickLogGeoSupported();
+    var locating = !!sheet.locating;
+    var statusText = sheet.notice || (supported ? '' : '当前浏览器不支持定位，请用搜索或本月可去。');
+    var nearbyHTML = '';
+    if (sheet.nearby && sheet.nearby.items && sheet.nearby.items.length) {
+      nearbyHTML =
+        '<div class="quick-log-list" id="quick-log-nearby-results">' +
+          sheet.nearby.items.map(function (it) { return quickLogItemHTML(it.a, it.km); }).join('') +
+        '</div>';
+    }
+    return (
+      '<section class="quick-log-section quick-log-nearby" aria-labelledby="quick-log-nearby-heading">' +
+        '<div class="quick-log-section-head">' +
+          '<h3 class="quick-log-heading" id="quick-log-nearby-heading">离我最近</h3>' +
+          '<span class="quick-log-note">只在本次打开时计算，不会保存位置</span>' +
+        '</div>' +
+        '<p class="quick-log-hint">按当前位置估算直线距离，找出附近可以马上记录的地点。</p>' +
+        '<button type="button" class="btn btn--ghost quick-log-nearby-btn" id="quick-log-nearby-btn" data-action="quick-log-nearby"' + (locating || !supported ? ' disabled' : '') + '>' +
+          icon('locate') +
+          '<span class="quick-log-nearby-label">' + esc(locating ? '正在定位…' : '用当前位置找最近') + '</span>' +
+        '</button>' +
+        '<p class="quick-log-status' + (sheet.notice ? ' is-error' : '') + '" id="quick-log-nearby-status" role="status" aria-live="polite">' + esc(statusText) + '</p>' +
+        nearbyHTML +
+      '</section>'
+    );
+  }
+
+  function renderQuickLogResults() {
+    var sheet = ui.sheet;
+    if (!sheet || sheet.type !== 'quick-log') return '';
+    var query = String(sheet.query || '').trim();
+    if (query) {
+      var list = Core.filterAttractions(ALL_SPOTS, { query: query }, state.visits).filter(canQuickLogSpot).slice(0, 8);
+      if (!list.length) {
+        return (
+          '<div class="empty-state empty-state--soft quick-log-empty">' +
+            '<p>没有找到可以记录的地点。换个关键词，或从默认的本月可去里选一处。</p>' +
+            '<button class="btn btn--ghost" type="button" data-action="quick-log-clear">清空搜索</button>' +
+          '</div>'
+        );
+      }
+      return (
+        '<section class="quick-log-section" aria-label="搜索结果">' +
+          '<div class="quick-log-section-head">' +
+            '<h3 class="quick-log-heading">搜索结果</h3>' +
+            '<span class="quick-log-note">最多显示 8 处可记录地点</span>' +
+          '</div>' +
+          '<div class="quick-log-list">' +
+            list.map(function (a) { return quickLogItemHTML(a); }).join('') +
+          '</div>' +
+        '</section>'
+      );
+    }
+    return quickLogMonthSectionHTML() + quickLogNearbySectionHTML(sheet);
+  }
+
+  function renderQuickLogSheet() {
+    var sheet = ui.sheet || {};
+    var query = String(sheet.query || '');
+    return (
+      sheetHeadHTML('第 03 册 · 权益台账', '记一笔', false, { afterTitleHTML: '<p class="sheet-sub">选一处今天去过的地方，接着记入园或到访。</p>' }) +
+        '<div class="quick-log">' +
+          '<div class="search-box quick-log-search">' +
+            icon('search') +
+            '<label class="visually-hidden" for="quick-log-search">搜索地点</label>' +
+            '<input class="search-input" id="quick-log-search" type="search" autocomplete="off" spellcheck="false" placeholder="搜地点、城市或标签" value="' + esc(query) + '">' +
+          '</div>' +
+          '<div id="quick-log-results" class="quick-log-results">' + renderQuickLogResults() + '</div>' +
+        '</div>' +
+      sheetFootHTML()
+    );
+  }
+
+  function syncQuickLogNearbyButton() {
+    var sheet = ui.sheet;
+    if (!sheet || sheet.type !== 'quick-log') return;
+    var btn = $('#quick-log-nearby-btn');
+    if (!btn) return;
+    var locating = !!sheet.locating;
+    btn.disabled = locating || !quickLogGeoSupported();
+    var text = locating ? '正在定位…' : '用当前位置找最近';
+    var label = btn.querySelector('.quick-log-nearby-label');
+    if (label) label.textContent = text;
+    else btn.textContent = text;
+  }
+
+  function syncQuickLogResults() {
+    var sheet = ui.sheet;
+    if (!sheet || sheet.type !== 'quick-log') return;
+    var box = $('#quick-log-results');
+    if (!box) return;
+    box.innerHTML = renderQuickLogResults();
+    syncQuickLogNearbyButton();
+  }
+
+  function startQuickLogNearby() {
+    var sheet = ui.sheet;
+    if (!sheet || sheet.type !== 'quick-log' || sheet.locating) return;
+    if (!quickLogGeoSupported()) {
+      sheet.locating = false;
+      sheet.nearby = null;
+      sheet.notice = '当前浏览器不支持定位，请用搜索或本月可去。';
+      syncQuickLogResults();
+      return;
+    }
+    sheet.locating = true;
+    sheet.notice = '';
+    syncQuickLogResults();
+    var finish = function (ok, payload) {
+      // 弹层已关闭或已切换到别的弹层时丢弃回调结果
+      if (ui.sheet !== sheet || sheet.type !== 'quick-log') return;
+      sheet.locating = false;
+      if (!ok) {
+        sheet.nearby = null;
+        sheet.notice = quickLogGeoErrorMessage(payload);
+        syncQuickLogResults();
+        return;
+      }
+      var coords = payload && payload.coords ? payload.coords : null;
+      var raw = coords ? Core.normalizePlacePoint({ lng: coords.longitude, lat: coords.latitude }) : null;
+      var point = raw ? Core.wgs84ToGcj02(raw) : null;
+      if (!point) {
+        sheet.nearby = null;
+        sheet.notice = '定位失败，请用搜索或本月可去。';
+        syncQuickLogResults();
+        return;
+      }
+      var items = [];
+      ALL_SPOTS.filter(canQuickLogSpot).forEach(function (a) {
+        var c = COORDS[String(a.id)];
+        if (!c || typeof c.lng !== 'number' || typeof c.lat !== 'number' || !isFinite(c.lng) || !isFinite(c.lat)) return;
+        var km = Core.distanceKm(point, { lng: c.lng, lat: c.lat });
+        if (km == null || !isFinite(km)) return;
+        items.push({ a: a, km: km });
+      });
+      items.sort(function (x, y) { return (x.km - y.km) || (x.a.id - y.a.id); });
+      sheet.nearby = { point: point, items: items.slice(0, 5) };
+      sheet.notice = '';
+      syncQuickLogResults();
+    };
+    try {
+      navigator.geolocation.getCurrentPosition(
+        function (pos) { finish(true, pos); },
+        function (err) { finish(false, err); },
+        { timeout: 10000, maximumAge: 0, enableHighAccuracy: false }
+      );
+    } catch (e) {
+      finish(false, null);
+    }
   }
 
   function openPlanEditor(planId, preset) {
@@ -4757,10 +5002,22 @@
           focusAttractionOnMap(Number(actionEl.getAttribute('data-id')));
           break;
         case 'open-attraction':
-          openAttraction(actionEl.getAttribute('data-id'));
+          openAttraction(actionEl.getAttribute('data-id'), (ui.sheet && ui.sheet.type === 'quick-log') ? { resetScroll: true } : undefined);
           break;
-        case 'open-first-pick':
-          openFirstPick();
+        case 'open-quick-log':
+          openQuickLog();
+          break;
+        case 'quick-log-nearby':
+          startQuickLogNearby();
+          break;
+        case 'quick-log-clear':
+          if (ui.sheet && ui.sheet.type === 'quick-log') {
+            ui.sheet.query = '';
+            var quickLogInput = $('#quick-log-search');
+            if (quickLogInput) quickLogInput.value = '';
+            syncQuickLogResults();
+            focusInSheet('#quick-log-search');
+          }
           break;
         case 'open-city':
           navigate('benefits', { city: actionEl.getAttribute('data-city') });
@@ -4924,6 +5181,14 @@
       if (t.matches('[data-filter="query"]')) {
         ui.filters.query = t.value;
         syncBenefitResults();
+        return;
+      }
+
+      if (t.id === 'quick-log-search') {
+        if (ui.sheet && ui.sheet.type === 'quick-log') {
+          ui.sheet.query = t.value;
+          syncQuickLogResults();
+        }
         return;
       }
 

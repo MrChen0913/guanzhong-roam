@@ -4446,6 +4446,426 @@ check('恢复在线后重试可重新出图', (await ep.evaluate(() => window.__
 check('回退/重试流程无 pageerror', eErrors.length === 0, eErrors.join(' || '));
 await ectx.close();
 
+// ———————————————————————— 第三轮 UX 补全：记一笔选择器（独立上下文） ————————————————————————
+const uxctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+await uxctx.addInitScript(freezeNowScript);
+await uxctx.addInitScript(geoMockScript);
+const uxp = await uxctx.newPage();
+const uxErrors = [];
+uxp.on('console', m => { if (m.type() === 'error') uxErrors.push(`[console.error] ${m.text()}`); });
+uxp.on('pageerror', e => uxErrors.push(`[pageerror] ${e.message}`));
+await uxp.goto(BASE, { waitUntil: 'networkidle' });
+await uxp.waitForSelector('.home-page');
+await uxp.waitForTimeout(150);
+
+// —— 记一笔：首页入口、默认视图、搜索与切换详情 ——
+const uxHeroBtn = await uxp.evaluate(() => {
+  const btn = document.querySelector('.hero-actions [data-action="open-quick-log"]');
+  return {
+    exists: !!btn,
+    text: btn ? btn.innerText.trim() : '',
+    oldAction: document.querySelectorAll('[data-action="open-first-pick"]').length,
+    pickRows: document.querySelectorAll('.picks .pick-row').length
+  };
+});
+check('记一笔：首页按钮文案「记下今天这一笔」且 data-action 为 open-quick-log（移除 open-first-pick）', uxHeroBtn.exists && uxHeroBtn.text === '记下今天这一笔' && uxHeroBtn.oldAction === 0 && uxHeroBtn.pickRows === 3, JSON.stringify(uxHeroBtn));
+
+await uxp.locator('.hero-actions [data-action="open-quick-log"]').click();
+await uxp.waitForSelector('#sheet[open] #quick-log-search');
+await uxp.waitForTimeout(100);
+const uxOpen = await uxp.evaluate(() => {
+  const search = document.querySelector('#quick-log-search');
+  const sheet = document.querySelector('#sheet');
+  return {
+    open: !!(sheet && sheet.open),
+    title: document.querySelector('#sheet-title')?.textContent.trim() || '',
+    kicker: document.querySelector('#sheet .sheet-kicker')?.textContent.trim() || '',
+    sub: document.querySelector('#sheet .sheet-sub')?.textContent.trim() || '',
+    searchFocused: document.activeElement === search,
+    searchType: search ? search.getAttribute('type') : '',
+    autocomplete: search ? search.getAttribute('autocomplete') : '',
+    placeholder: search ? search.getAttribute('placeholder') : '',
+    logForm: document.querySelectorAll('#log-visit-form').length,
+    hasResultsBox: !!document.querySelector('#quick-log-results'),
+    hasClose: !!document.querySelector('#sheet .sheet-close'),
+    pickRows: document.querySelectorAll('.picks .pick-row').length
+  };
+});
+check('记一笔：点首页按钮打开「记一笔」弹层并聚焦搜索框，不直接打开详情/记录表单', uxOpen.open && uxOpen.title === '记一笔' && uxOpen.kicker === '第 03 册 · 权益台账' && uxOpen.sub === '选一处今天去过的地方，接着记入园或到访。' && uxOpen.searchFocused && uxOpen.searchType === 'search' && uxOpen.autocomplete === 'off' && uxOpen.placeholder === '搜地点、城市或标签' && uxOpen.logForm === 0 && uxOpen.hasResultsBox && uxOpen.hasClose, JSON.stringify(uxOpen));
+
+const uxDefault = await uxp.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const byId = {};
+  all.forEach(a => { byId[a.id] = a; });
+  const month = R.monthOfISO(R.todayISO());
+  const visits = window.RoamApp.state.visits;
+  const cards = data.attractions.filter(a => Array.isArray(a.bestMonths) && a.bestMonths.indexOf(month) !== -1 && !R.usageOf(a, visits).exhausted)
+    .sort((a, b) => (((R.usageOf(b, visits).remaining || 0) * b.gatePrice) - ((R.usageOf(a, visits).remaining || 0) * a.gatePrice)) || (b.gatePrice - a.gatePrice) || (a.id - b.id));
+  const refs = (data.freeSpots || []).concat(data.paidSpots || []).filter(a => Array.isArray(a.bestMonths) && a.bestMonths.indexOf(month) !== -1).sort((a, b) => a.id - b.id);
+  const expectedIds = cards.concat(refs).slice(0, 5).map(a => a.id);
+  const items = [...document.querySelectorAll('#quick-log-results .quick-log-item')];
+  const ids = items.map(el => Number(el.getAttribute('data-id')));
+  return {
+    month,
+    count: items.length,
+    ids,
+    expectedIds,
+    allKnown: ids.every(id => !!byId[id]),
+    allSuitable: ids.every(id => byId[id] && Array.isArray(byId[id].bestMonths) && byId[id].bestMonths.indexOf(12) !== -1),
+    exhaustedCards: ids.filter(id => id <= 100).filter(id => { const a = byId[id]; const u = R.usageOf(a, visits); return u.limit === u.used; }),
+    refBeforeCard: ids.some((id, i) => id > 100 && ids.slice(i + 1).some(x => x <= 100)),
+    monthHeading: document.querySelector('#quick-log-results .quick-log-heading')?.textContent.trim() || '',
+    nearbyBtn: document.querySelector('#quick-log-results [data-action="quick-log-nearby"]')?.innerText.trim() || '',
+    nearbyItems: document.querySelectorAll('#quick-log-nearby-results .quick-log-item').length,
+    nearbyText: document.querySelector('#quick-log-results .quick-log-nearby')?.innerText || '',
+    picks: document.querySelectorAll('.picks .pick-row').length
+  };
+});
+check('记一笔：默认「本月可去」恰 5 项、均查得且适宜 12 月、无已用尽年卡、参考地点排在年卡之后', uxDefault.month === 12 && uxDefault.count === 5 && JSON.stringify(uxDefault.ids) === JSON.stringify(uxDefault.expectedIds) && uxDefault.allKnown && uxDefault.allSuitable && uxDefault.exhaustedCards.length === 0 && !uxDefault.refBeforeCard && uxDefault.picks === 3, JSON.stringify({ month: uxDefault.month, count: uxDefault.count, ids: uxDefault.ids, expectedIds: uxDefault.expectedIds, exhausted: uxDefault.exhaustedCards, refBeforeCard: uxDefault.refBeforeCard, picks: uxDefault.picks }));
+check('记一笔：默认视图含「本月可去」与「离我最近」区（按钮、说明、状态区），未定位时不展示附近结果', uxDefault.monthHeading === '本月可去' && uxDefault.nearbyBtn.includes('用当前位置找最近') && uxDefault.nearbyText.includes('离我最近') && uxDefault.nearbyText.includes('直线距离') && uxDefault.nearbyText.includes('不会保存') && uxDefault.nearbyItems === 0, JSON.stringify({ monthHeading: uxDefault.monthHeading, nearbyBtn: uxDefault.nearbyBtn, nearbyItems: uxDefault.nearbyItems }));
+
+await uxp.fill('#quick-log-search', '陕西历史博物馆');
+await uxp.waitForTimeout(100);
+const uxSearch = await uxp.evaluate(() => {
+  const items = [...document.querySelectorAll('#quick-log-results .quick-log-item')];
+  return {
+    count: items.length,
+    text: items.map(el => el.innerText.replace(/\s+/g, ' ')).join(' | '),
+    focused: document.activeElement === document.querySelector('#quick-log-search')
+  };
+});
+check('记一笔：搜索「陕西历史博物馆」仅 1 项并标注「免费开放地点」，输入不丢焦点', uxSearch.count === 1 && uxSearch.text.includes('陕西历史博物馆') && uxSearch.text.includes('免费开放地点') && uxSearch.focused, JSON.stringify(uxSearch));
+
+await uxp.locator('#quick-log-results .quick-log-item').first().click();
+await uxp.waitForSelector('#sheet[open] #log-visit-form');
+await uxp.waitForTimeout(100);
+const uxDetail = await uxp.evaluate(() => {
+  const form = document.querySelector('#log-visit-form');
+  const r = form ? form.getBoundingClientRect() : null;
+  const body = document.querySelector('.sheet-body');
+  return {
+    title: document.querySelector('#sheet-title')?.textContent.trim() || '',
+    formVisible: !!r && r.width > 0 && r.height > 0,
+    scrollTop: body ? body.scrollTop : -1,
+    sheetOpen: !!document.querySelector('#sheet')?.open,
+    quickLogGone: !document.querySelector('#quick-log-search')
+  };
+});
+check('记一笔：选中搜索结果后切到景点详情（标题正确、表单可见、内容滚动在顶部）', uxDetail.sheetOpen && uxDetail.quickLogGone && uxDetail.title === '陕西历史博物馆' && uxDetail.formVisible && uxDetail.scrollTop === 0, JSON.stringify(uxDetail));
+
+await uxp.keyboard.press('Escape');
+await uxp.waitForSelector('#sheet', { state: 'hidden' });
+await uxp.waitForTimeout(80);
+const uxFocusBack = await uxp.evaluate(() => {
+  const btn = document.querySelector('.hero-actions [data-action="open-quick-log"]');
+  return { activeIsTrigger: document.activeElement === btn, activeTag: document.activeElement ? document.activeElement.tagName : '' };
+});
+check('记一笔：Esc 关闭详情后焦点回到首页触发按钮', uxFocusBack.activeIsTrigger, JSON.stringify(uxFocusBack));
+
+// —— 可记录性：已用尽年卡不出现在搜索/本月 ——
+const uxExhaust = await uxp.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const today = R.todayISO();
+  const month = R.monthOfISO(today);
+  const cands = data.attractions.filter(a => a.cardPrice === 0 && Array.isArray(a.bestMonths) && a.bestMonths.indexOf(month) !== -1 && a.limit >= 1);
+  for (let i = 0; i < cands.length; i += 1) {
+    const a = cands[i];
+    const hits = R.filterAttractions(all, { query: a.name }, []).filter(x => R.isFreeSpot(x) || R.isPaidSpot(x) || !R.usageOf(x, []).exhausted);
+    if (hits.length === 1 && hits[0].id === a.id) {
+      const visits = [];
+      for (let n = 0; n < a.limit; n += 1) visits.push({ id: 'v-exhaust-' + a.id + '-' + n, attractionId: a.id, date: today, note: '' });
+      const st = { activationDate: null, nickname: '', cardPrice: 200, visits: visits, plans: [], home: null, myLocation: null, catalogVersion: data.meta.catalogVersion };
+      localStorage.setItem('guanzhong-roam-v1', JSON.stringify(st));
+      return { id: a.id, name: a.name, limit: a.limit, month: month, today: today };
+    }
+  }
+  return null;
+});
+check('可记录性：页面内找到可构造的 12 月 cardPrice=0 年卡权益并写足次数', !!uxExhaust && uxExhaust.month === 12 && uxExhaust.limit >= 1, JSON.stringify(uxExhaust));
+await uxp.reload({ waitUntil: 'networkidle' });
+await uxp.waitForSelector('.home-page');
+await uxp.waitForTimeout(150);
+await uxp.locator('.hero-actions [data-action="open-quick-log"]').click();
+await uxp.waitForSelector('#sheet[open] #quick-log-search');
+await uxp.waitForTimeout(100);
+const uxAfterReload = await uxp.evaluate(() => ({
+  visits: window.RoamApp.state.visits.length,
+  monthIds: [...document.querySelectorAll('#quick-log-month-list .quick-log-item')].map(el => Number(el.getAttribute('data-id'))),
+  allCount: document.querySelectorAll('#quick-log-results .quick-log-item').length
+}));
+check('可记录性：重载后已用尽年卡不出现在默认「本月可去」，默认仍为 5 项', !!uxExhaust && uxAfterReload.visits === uxExhaust.limit && uxAfterReload.monthIds.length === 5 && uxAfterReload.allCount === 5 && uxAfterReload.monthIds.indexOf(uxExhaust.id) === -1, JSON.stringify(uxAfterReload));
+
+await uxp.fill('#quick-log-search', uxExhaust ? uxExhaust.name : '');
+await uxp.waitForTimeout(100);
+const uxExhaustSearch = await uxp.evaluate(() => {
+  const res = document.querySelector('#quick-log-results');
+  const clearBtn = document.querySelector('#quick-log-results [data-action="quick-log-clear"]');
+  const r = clearBtn ? clearBtn.getBoundingClientRect() : null;
+  return {
+    items: document.querySelectorAll('#quick-log-results .quick-log-item').length,
+    empty: !!document.querySelector('#quick-log-results .empty-state'),
+    clearBtn: !!clearBtn,
+    clearVisible: !!r && r.width > 0 && r.height > 0,
+    text: res ? res.innerText.replace(/\s+/g, ' ') : ''
+  };
+});
+check('可记录性：已用尽年卡在搜索中无结果，并出现空态与「清空搜索」按钮', uxExhaustSearch.items === 0 && uxExhaustSearch.empty && uxExhaustSearch.clearBtn && uxExhaustSearch.clearVisible, JSON.stringify(uxExhaustSearch));
+
+await uxp.locator('#quick-log-results [data-action="quick-log-clear"]').click();
+await uxp.waitForTimeout(100);
+const uxCleared = await uxp.evaluate(() => ({
+  value: document.querySelector('#quick-log-search')?.value,
+  focused: document.activeElement === document.querySelector('#quick-log-search'),
+  items: document.querySelectorAll('#quick-log-results .quick-log-item').length,
+  ids: [...document.querySelectorAll('#quick-log-results .quick-log-item')].map(el => Number(el.getAttribute('data-id'))),
+  monthHeading: document.querySelector('#quick-log-results .quick-log-heading')?.textContent.trim() || ''
+}));
+check('可记录性：点「清空搜索」后输入框清空、焦点回搜索框并恢复默认 5 项（仍排除已用尽项）', uxCleared.value === '' && uxCleared.focused && uxCleared.items === 5 && uxCleared.monthHeading === '本月可去' && !!uxExhaust && uxCleared.ids.indexOf(uxExhaust.id) === -1, JSON.stringify(uxCleared));
+
+const uxRef201 = await uxp.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const a = all.find(x => x.id === 201);
+  return a ? { id: a.id, name: a.name, type: R.isFreeSpot(a) ? 'freeOpen' : (R.isPaidSpot(a) ? 'paid' : 'card') } : null;
+});
+await uxp.fill('#quick-log-search', uxRef201 ? uxRef201.name : '201');
+await uxp.waitForTimeout(100);
+const uxRef201List = await uxp.evaluate(() => {
+  const items = [...document.querySelectorAll('#quick-log-results .quick-log-item')];
+  return { count: items.length, ids: items.map(el => Number(el.getAttribute('data-id'))) };
+});
+await uxp.locator('#quick-log-results .quick-log-item[data-id="201"]').click();
+await uxp.waitForSelector('#sheet[open] #log-visit-form');
+await uxp.waitForTimeout(80);
+const uxRef201Detail = await uxp.evaluate(() => {
+  const form = document.querySelector('#log-visit-form');
+  const r = form ? form.getBoundingClientRect() : null;
+  return { title: document.querySelector('#sheet-title')?.textContent.trim() || '', formVisible: !!r && r.width > 0 && r.height > 0 };
+});
+check('可记录性：同页搜索参考地点 201 仍可打开详情与到访表单', !!uxRef201 && uxRef201List.ids.indexOf(201) !== -1 && uxRef201Detail.title === uxRef201.name && uxRef201Detail.formVisible, JSON.stringify({ ref: uxRef201, list: uxRef201List, detail: uxRef201Detail }));
+
+// —— 定位：成功 / 关闭丢弃 / 错误码 / 不支持 / 过时回调 ——
+await uxp.keyboard.press('Escape');
+await uxp.waitForSelector('#sheet', { state: 'hidden' });
+await uxp.evaluate(() => { window.__geoMock.mode = 'success'; window.__geoMock.calls = 0; });
+await uxp.locator('.hero-actions [data-action="open-quick-log"]').click();
+await uxp.waitForSelector('#sheet[open] #quick-log-nearby-btn');
+await uxp.locator('#quick-log-nearby-btn').click();
+await uxp.waitForSelector('#quick-log-nearby-results .quick-log-item');
+await uxp.waitForTimeout(120);
+const uxNearby = await uxp.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const visits = window.RoamApp.state.visits;
+  const recordable = all.filter(a => R.isFreeSpot(a) || R.isPaidSpot(a) || !R.usageOf(a, visits).exhausted);
+  const point = R.wgs84ToGcj02({ lng: window.__geoMock.lng, lat: window.__geoMock.lat });
+  const coords = window.ROAM_COORDS || {};
+  const expected = recordable.map(a => {
+    const c = coords[String(a.id)];
+    if (!c || typeof c.lng !== 'number' || typeof c.lat !== 'number') return null;
+    const km = R.distanceKm(point, { lng: c.lng, lat: c.lat });
+    if (km == null) return null;
+    return { id: a.id, km: km, label: '约 ' + R.formatDistance(km, false) };
+  }).filter(Boolean).sort((x, y) => (x.km - y.km) || (x.id - y.id)).slice(0, 5);
+  const items = [...document.querySelectorAll('#quick-log-nearby-results .quick-log-item')];
+  const parsed = items.map(el => {
+    const t = el.innerText.replace(/\s+/g, ' ');
+    const m = /约\s*([\d.]+)\s*km/.exec(t);
+    return { id: Number(el.getAttribute('data-id')), text: t, km: m ? parseFloat(m[1]) : null };
+  });
+  return {
+    expected, parsed, count: items.length,
+    calls: window.__geoMock.calls,
+    lastOptions: window.__geoMock.lastOptions,
+    status: (document.querySelector('#quick-log-nearby-status')?.textContent || '').trim(),
+    btnDisabled: document.querySelector('#quick-log-nearby-btn')?.disabled
+  };
+});
+const uxNearbyTextOk = uxNearby.parsed.length === uxNearby.expected.length && uxNearby.parsed.every((p, i) => p.text.includes('约 ') && p.text.includes('km') && p.text.includes(uxNearby.expected[i].label));
+const uxNearbyOrderOk = uxNearby.parsed.map(p => p.id).join(',') === uxNearby.expected.map(e => e.id).join(',');
+const uxNearbyAsc = uxNearby.parsed.every((p, i) => i === 0 || (p.km != null && uxNearby.parsed[i - 1].km != null && p.km >= uxNearby.parsed[i - 1].km - 1e-9));
+check('记一笔：定位成功后附近最多 5 项、均含「约 X km」、距离升序且与坐标计算一致', uxNearby.count > 0 && uxNearby.count <= 5 && uxNearby.count === uxNearby.expected.length && uxNearbyTextOk && uxNearbyOrderOk && uxNearbyAsc && !!uxNearby.lastOptions && uxNearby.lastOptions.timeout === 10000 && uxNearby.lastOptions.maximumAge === 0 && uxNearby.lastOptions.enableHighAccuracy === false && uxNearby.btnDisabled === false, JSON.stringify(uxNearby));
+
+await uxp.keyboard.press('Escape');
+await uxp.waitForSelector('#sheet', { state: 'hidden' });
+await uxp.locator('.hero-actions [data-action="open-quick-log"]').click();
+await uxp.waitForSelector('#sheet[open] #quick-log-nearby-btn');
+await uxp.waitForTimeout(100);
+const uxReopened = await uxp.evaluate(() => ({
+  nearbyItems: document.querySelectorAll('#quick-log-nearby-results .quick-log-item').length,
+  monthItems: document.querySelectorAll('#quick-log-month-list .quick-log-item').length,
+  btnText: document.querySelector('#quick-log-nearby-btn')?.innerText.trim() || '',
+  stateHasNearby: Object.keys(window.RoamApp.state).some(k => /nearby/i.test(k)),
+  stored: String(localStorage.getItem('guanzhong-roam-v1') || '')
+}));
+check('记一笔：关闭重开后不保留附近结果（仅内存，不写入 state 与 localStorage）', uxReopened.nearbyItems === 0 && uxReopened.monthItems === 5 && uxReopened.btnText.includes('用当前位置找最近') && !uxReopened.stateHasNearby && uxReopened.stored.indexOf('nearby') === -1, JSON.stringify({ nearbyItems: uxReopened.nearbyItems, monthItems: uxReopened.monthItems, btnText: uxReopened.btnText, stateHasNearby: uxReopened.stateHasNearby, storedLen: uxReopened.stored.length }));
+
+await uxp.evaluate(() => { window.__geoMock.mode = 'error'; window.__geoMock.code = 1; });
+await uxp.locator('#quick-log-nearby-btn').click();
+await uxp.waitForFunction(() => (document.querySelector('#quick-log-nearby-status')?.textContent || '').indexOf('权限被拒绝') !== -1);
+await uxp.waitForTimeout(60);
+const uxGeoErr = await uxp.evaluate(() => ({
+  status: (document.querySelector('#quick-log-nearby-status')?.textContent || '').trim(),
+  btnText: document.querySelector('#quick-log-nearby-btn')?.innerText.trim() || '',
+  btnDisabled: document.querySelector('#quick-log-nearby-btn')?.disabled,
+  nearbyItems: document.querySelectorAll('#quick-log-nearby-results .quick-log-item').length,
+  monthItems: document.querySelectorAll('#quick-log-month-list .quick-log-item').length
+}));
+check('记一笔：定位权限被拒绝（code=1）显示明确提示，按钮可重试且保留本月可去', uxGeoErr.status === '定位权限被拒绝，请在浏览器地址栏允许定位后再试。' && uxGeoErr.btnText.includes('用当前位置找最近') && uxGeoErr.btnDisabled === false && uxGeoErr.nearbyItems === 0 && uxGeoErr.monthItems === 5, JSON.stringify(uxGeoErr));
+
+const uxErrExpect = { 2: '暂时无法获取位置，请稍后再试。', 3: '定位超时，请重试，或直接用搜索。', 9: '定位失败，请用搜索或本月可去。' };
+const uxErrSeen = {};
+for (const code of ['2', '3', '9']) {
+  await uxp.evaluate((c) => { window.__geoMock.mode = 'error'; window.__geoMock.code = Number(c); }, code);
+  await uxp.locator('#quick-log-nearby-btn').click();
+  await uxp.waitForFunction((exp) => (document.querySelector('#quick-log-nearby-status')?.textContent || '').trim() === exp, uxErrExpect[code]);
+  uxErrSeen[code] = await uxp.evaluate(() => (document.querySelector('#quick-log-nearby-status')?.textContent || '').trim());
+}
+check('记一笔：定位失败按错误码映射提示（2 / 3 / 其他）', uxErrSeen[2] === uxErrExpect[2] && uxErrSeen[3] === uxErrExpect[3] && uxErrSeen[9] === uxErrExpect[9], JSON.stringify(uxErrSeen));
+
+await uxp.evaluate(() => { window.__geoMock.mode = 'missing'; });
+await uxp.locator('#quick-log-nearby-btn').click();
+await uxp.waitForTimeout(120);
+const uxGeoMissing = await uxp.evaluate(() => ({
+  status: (document.querySelector('#quick-log-nearby-status')?.textContent || '').trim(),
+  btnDisabled: document.querySelector('#quick-log-nearby-btn')?.disabled,
+  monthItems: document.querySelectorAll('#quick-log-month-list .quick-log-item').length
+}));
+check('记一笔：浏览器不支持定位时禁用按钮并提示「不支持定位」，本月可去保留', uxGeoMissing.btnDisabled === true && uxGeoMissing.status === '当前浏览器不支持定位，请用搜索或本月可去。' && uxGeoMissing.monthItems === 5, JSON.stringify(uxGeoMissing));
+
+await uxp.keyboard.press('Escape');
+await uxp.waitForSelector('#sheet', { state: 'hidden' });
+await uxp.evaluate(() => { window.__geoMock.mode = 'pending'; window.__geoMock.pending = null; });
+await uxp.locator('.hero-actions [data-action="open-quick-log"]').click();
+await uxp.waitForSelector('#sheet[open] #quick-log-nearby-btn');
+await uxp.locator('#quick-log-nearby-btn').click();
+await uxp.waitForTimeout(80);
+const uxLocating = await uxp.evaluate(() => ({
+  disabled: document.querySelector('#quick-log-nearby-btn')?.disabled,
+  text: document.querySelector('#quick-log-nearby-btn')?.innerText.trim() || '',
+  pending: !!window.__geoMock.pending,
+  nearbyItems: document.querySelectorAll('#quick-log-nearby-results .quick-log-item').length
+}));
+check('记一笔：定位中按钮禁用并显示「正在定位…」', uxLocating.disabled === true && uxLocating.text.includes('正在定位') && uxLocating.pending && uxLocating.nearbyItems === 0, JSON.stringify(uxLocating));
+
+await uxp.keyboard.press('Escape');
+await uxp.waitForSelector('#sheet', { state: 'hidden' });
+await uxp.locator('.hero-actions [data-action="open-quick-log"]').click();
+await uxp.waitForSelector('#sheet[open] #quick-log-nearby-btn');
+await uxp.evaluate(() => {
+  const p = window.__geoMock.pending;
+  window.__geoMock.pending = null;
+  if (p) p.ok({ coords: { longitude: window.__geoMock.lng, latitude: window.__geoMock.lat, accuracy: 12 } });
+});
+await uxp.waitForTimeout(140);
+const uxStale = await uxp.evaluate(() => ({
+  nearbyItems: document.querySelectorAll('#quick-log-nearby-results .quick-log-item').length,
+  btnDisabled: document.querySelector('#quick-log-nearby-btn')?.disabled,
+  btnText: document.querySelector('#quick-log-nearby-btn')?.innerText.trim() || '',
+  status: (document.querySelector('#quick-log-nearby-status')?.textContent || '').trim()
+}));
+check('记一笔：弹层关闭重开后旧的定位回调被丢弃，不污染新弹层', uxStale.nearbyItems === 0 && uxStale.btnDisabled === false && uxStale.btnText.includes('用当前位置找最近') && uxStale.status === '', JSON.stringify(uxStale));
+
+// —— 320px 窄屏：无横向溢出、条目 ≥44px、长名称换行、Tab 焦点不逃出 ——
+await uxp.keyboard.press('Escape');
+await uxp.waitForSelector('#sheet', { state: 'hidden' });
+await uxp.evaluate(() => { window.__geoMock.mode = 'success'; });
+await uxp.setViewportSize({ width: 320, height: 640 });
+await uxp.waitForTimeout(150);
+await uxp.locator('.hero-actions [data-action="open-quick-log"]').click();
+await uxp.waitForSelector('#sheet[open] #quick-log-results .quick-log-item');
+await uxp.waitForTimeout(120);
+const uxNarrowDefault = await uxp.evaluate(() => {
+  const doc = document.documentElement;
+  const body = document.querySelector('.sheet-body');
+  const inner = document.querySelector('.sheet-inner');
+  const items = [...document.querySelectorAll('#quick-log-results .quick-log-item')];
+  const ir = inner ? inner.getBoundingClientRect() : null;
+  return {
+    docSW: doc.scrollWidth, docCW: doc.clientWidth,
+    bodySW: body ? body.scrollWidth : -1, bodyCW: body ? body.clientWidth : -1,
+    innerLeft: ir ? Math.round(ir.left) : -1, innerRight: ir ? Math.round(ir.right) : -1, vw: window.innerWidth,
+    count: items.length,
+    minHeight: items.length ? Math.min(...items.map(el => el.getBoundingClientRect().height)) : 0,
+    maxRight: items.length ? Math.max(...items.map(el => Math.round(el.getBoundingClientRect().right))) : 0,
+    bodyRight: body ? Math.round(body.getBoundingClientRect().right) : 0
+  };
+});
+check('记一笔 320px：默认弹层不横向溢出（页面与弹层 body）、条目均 ≥44px', uxNarrowDefault.docSW <= uxNarrowDefault.docCW + 1 && uxNarrowDefault.bodySW <= uxNarrowDefault.bodyCW + 1 && uxNarrowDefault.innerLeft >= -1 && uxNarrowDefault.innerRight <= uxNarrowDefault.vw + 1 && uxNarrowDefault.count === 5 && uxNarrowDefault.minHeight >= 44 && uxNarrowDefault.maxRight <= uxNarrowDefault.bodyRight + 1, JSON.stringify(uxNarrowDefault));
+
+const uxLong = await uxp.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const visits = window.RoamApp.state.visits;
+  const recordable = all.filter(a => R.isFreeSpot(a) || R.isPaidSpot(a) || !R.usageOf(a, visits).exhausted);
+  const sorted = recordable.slice().sort((a, b) => b.name.length - a.name.length || a.id - b.id);
+  const a = sorted[0];
+  return a ? { id: a.id, name: a.name } : null;
+});
+await uxp.fill('#quick-log-search', uxLong ? uxLong.name : '');
+await uxp.waitForTimeout(120);
+const uxNarrowSearch = await uxp.evaluate((t) => {
+  const doc = document.documentElement;
+  const body = document.querySelector('.sheet-body');
+  const items = [...document.querySelectorAll('#quick-log-results .quick-log-item')];
+  const target = items.find(el => Number(el.getAttribute('data-id')) === t.id) || null;
+  const r = target ? target.getBoundingClientRect() : null;
+  const br = body ? body.getBoundingClientRect() : null;
+  return {
+    docSW: doc.scrollWidth, docCW: doc.clientWidth,
+    bodySW: body ? body.scrollWidth : -1, bodyCW: body ? body.clientWidth : -1,
+    count: items.length, found: !!target,
+    minHeight: items.length ? Math.min(...items.map(el => el.getBoundingClientRect().height)) : 0,
+    itemLeft: r ? Math.round(r.left) : -1, itemRight: r ? Math.round(r.right) : -1,
+    bodyLeft: br ? Math.round(br.left) : -1, bodyRight: br ? Math.round(br.right) : -1,
+    nameH: target ? Math.round((target.querySelector('.quick-log-item-name')?.getBoundingClientRect().height || 0)) : 0
+  };
+}, uxLong);
+check('记一笔 320px：搜索长名称地点不横向溢出、条目 ≥44px 且名称在条目内换行', !!uxLong && uxNarrowSearch.found && uxNarrowSearch.count >= 1 && uxNarrowSearch.docSW <= uxNarrowSearch.docCW + 1 && uxNarrowSearch.bodySW <= uxNarrowSearch.bodyCW + 1 && uxNarrowSearch.minHeight >= 44 && uxNarrowSearch.itemLeft >= uxNarrowSearch.bodyLeft - 1 && uxNarrowSearch.itemRight <= uxNarrowSearch.bodyRight + 1 && uxNarrowSearch.nameH > 0, JSON.stringify(uxNarrowSearch));
+
+await uxp.locator('#quick-log-results .quick-log-item[data-id="' + (uxLong ? uxLong.id : 0) + '"]').click();
+await uxp.waitForSelector('#sheet[open] #log-visit-form');
+await uxp.waitForTimeout(80);
+const uxNarrowDetail = await uxp.evaluate(() => ({ title: document.querySelector('#sheet-title')?.textContent.trim() || '', open: !!document.querySelector('#sheet')?.open }));
+check('记一笔 320px：搜索结果可点击进入详情并出现记录表单', uxNarrowDetail.open && !!uxLong && uxNarrowDetail.title === uxLong.name, JSON.stringify(uxNarrowDetail));
+await uxp.keyboard.press('Escape');
+await uxp.waitForSelector('#sheet', { state: 'hidden' });
+
+await uxp.locator('.hero-actions [data-action="open-quick-log"]').click();
+await uxp.waitForSelector('#sheet[open] #quick-log-search');
+await uxp.waitForTimeout(120);
+const uxTabStart = await uxp.evaluate(() => (document.activeElement ? document.activeElement.id : ''));
+const uxTabEscaped = [];
+for (let i = 0; i < 20; i += 1) {
+  await uxp.keyboard.press('Tab');
+  const inside = await uxp.evaluate(() => {
+    const d = document.querySelector('#sheet');
+    return !!(d && d.open && document.activeElement && d.contains(document.activeElement));
+  });
+  if (!inside) uxTabEscaped.push('t' + i);
+}
+for (let i = 0; i < 10; i += 1) {
+  await uxp.keyboard.press('Shift+Tab');
+  const inside = await uxp.evaluate(() => {
+    const d = document.querySelector('#sheet');
+    return !!(d && d.open && document.activeElement && d.contains(document.activeElement));
+  });
+  if (!inside) uxTabEscaped.push('s' + i);
+}
+check('记一笔 320px：打开后 Tab / Shift+Tab 焦点不逃出弹层', uxTabStart === 'quick-log-search' && uxTabEscaped.length === 0, 'start=' + uxTabStart + ' escaped=' + uxTabEscaped.join(','));
+await uxp.keyboard.press('Escape');
+await uxp.waitForSelector('#sheet', { state: 'hidden' });
+
+check('第三轮记一笔：无 console.error / pageerror', uxErrors.length === 0, uxErrors.join(' || '));
+await uxctx.close();
+
 // ———————————————————————— file:// 直接打开 ————————————————————————
 const fctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 const fp = await fctx.newPage();

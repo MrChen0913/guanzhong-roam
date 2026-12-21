@@ -3069,6 +3069,15 @@ input[type='date'] {
   overflow-wrap: anywhere;
 }
 
+.sheet-sub {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  letter-spacing: 0.01em;
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+
 .sheet-close {
   margin-top: -2px;
   margin-right: -4px;
@@ -3906,6 +3915,186 @@ details[open] > .fold-summary .fold-chevron svg {
 
 .detail-note p + p {
   margin-top: 6px;
+}
+
+/* ————————————————————————————— 记一笔选择器 ————————————————————————————— */
+
+.quick-log {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.quick-log-search {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.quick-log-search .search-input {
+  padding-right: 16px;
+}
+
+.quick-log-results {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.quick-log-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.quick-log-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.quick-log-heading {
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: 19px;
+  line-height: 1.3;
+  letter-spacing: 0.04em;
+  color: var(--pine);
+}
+
+.quick-log-note {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-faint);
+}
+
+.quick-log-hint {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+
+.quick-log-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.quick-log-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 9px 4px 9px 2px;
+  text-align: left;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.quick-log-item:last-child {
+  border-bottom: 0;
+}
+
+.quick-log-item:hover {
+  background: rgba(216, 163, 62, 0.11);
+}
+
+.quick-log-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.quick-log-item-name {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.quick-log-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.quick-log-item-loc {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+
+.quick-log-item-distance {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--cinnabar-deep);
+  white-space: nowrap;
+}
+
+.quick-log-item-go {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--ink-faint);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.quick-log-item:hover .quick-log-item-go {
+  stroke: var(--cinnabar);
+}
+
+.quick-log-nearby-btn {
+  align-self: flex-start;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.quick-log-status {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--ink-faint);
+  overflow-wrap: anywhere;
+}
+
+.quick-log-status:empty {
+  display: none;
+}
+
+.quick-log-status.is-error {
+  color: var(--cinnabar-deep);
+  font-weight: 600;
+}
+
+.quick-log-empty {
+  padding: 24px 16px;
+}
+
+.quick-log-empty-inline {
+  padding: 8px 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-faint);
 }
 
 /* ————————————————————————————— 行程编辑器 ————————————————————————————— */
@@ -6466,6 +6655,11 @@ details[open] > .fold-summary .fold-chevron svg {
 
   .sheet-body {
     padding: 15px 16px 22px;
+  }
+
+  .quick-log-item {
+    min-height: 48px;
+    padding: 10px 2px;
   }
 
   .confirm-inner {
