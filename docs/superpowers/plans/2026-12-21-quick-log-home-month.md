@@ -193,7 +193,7 @@
 
 - [ ] **4.1 同步现有地图断言并写月份 e2e（RED）**
 
-- 把 `tests/e2e.mjs` 中所有写死 5 个筛选下拉的断言更新为 6 个（加入 `map-filter-month`）：桌面面板 5 列→6 列、移动端下拉 id 列表、`radius`/`panel` 面板字段与 `mapPanelFilterCount` 相关文案；不要放宽其他行为断言。
+- 把 `tests/e2e.mjs` 中所有写死 5 个筛选下拉的断言更新为 6 个（加入 `map-filter-month`）：桌面面板 5 列→6 列、移动端下拉 id 列表、`radius`/`panel` 面板字段与 `mapPanelFilterCount` 相关文案；不要放宽其他行为断言。用 grep `map-filter-|cols === 5|selects === 5` 定位全部位置（当前已知至少含 733、757、776–777、815、2910、2929、3379、3394、4352 行附近），确保面板 select 数、移动端 2 列 3 行与 320/390px 断言同步更新。
 - 新增独立地图 context（桌面 1280×900 + 移动 390×844 + 320×568，`freezeNowScript` + `mapStubScript`）：地图就绪后打开筛选面板，`#map-filter-month` 存在且选项文本依次为 `全部月份, 1 月, …, 12 月`，默认值 `all`。
 - 选 `12`：`#map-count` 为 `显示 N / 142 处地点`（N = 页面内 `CARD_DATA` 全部 142 项中 `bestMonths` 含 12 的项数），`activeCounts().benefitPins === N`，可见 `.map-pin` 的 id 集合全部适宜 12 月；筛选按钮文案为 `收起筛选 · 1`。再选城市「西安」得到交集数量并核对。选 `7` 时集合与 12 月不同且按数据计算匹配。
 - 空态与清除：选月份 + 在 `#map-search` 输入不存在词 → `#map-empty` 可见且文案含「月份」；点 `#map-empty [data-action="map-clear-filters"]` → 月份回到 `all`、结果 142、按钮计数为 0。
@@ -229,9 +229,9 @@
 
 先改 `tests/dataset.test.js` 期望 v18 并拒绝 v14–v17；运行 `node tests/dataset.test.js` 确认失败（当前 v17）。
 
-- [ ] **5.2 升缓存并同步 README**
+- [ ] **5.2 升缓存、核对字体覆盖并同步 README**
 
-改 `sw.js`；运行 `node tests/dataset.test.js`、`node tests/core.test.js` 通过；更新 README。
+改 `sw.js`；运行 `node tests/dataset.test.js`、`node tests/core.test.js` 通过。核对本任务新增的全部界面文案（含 quick-log 搜索/本月/附近/错误提示、设家提示、首页本月区块、只看本月、地图月份筛选选项与空态）用字是否都已在当前字体子集覆盖范围内：提取新增文案中不在本轮改动前 `index.html` / `manifest.webmanifest` / `assets/*.js` 字符集内的字符并逐个核对（或等价的字体字符表检查），并避开已知原字体不含的 `嵕 浐 鄠` 等字；若确需子集外字符，只重新子集化现有两份 `assets/fonts/*.woff2`，保留 OFL 与族名，合计 < 1 MB，并同步 `tests/dataset.test.js` 体积断言与 README；若全部覆盖，在报告与 README 记录“未重新子集化，字体体积不变”。更新 README。
 
 - [ ] **5.3 全量 e2e 与截图**
 
@@ -239,4 +239,4 @@
 
 - [ ] **5.4 提交**
 
-`git add sw.js tests/dataset.test.js README.md docs/screenshots`（只加实际更新的截图文件路径，不用通配符 `-A`）；`git commit -m "chore: 升级缓存至 v18 并同步第三轮文档截图"`。
+`git add sw.js tests/dataset.test.js README.md`（如重新子集化则显式加入两份 `assets/fonts/*.woff2` 路径），再显式加入实际更新的截图文件路径（不用 `-A` / 通配符）；`git commit -m "chore: 升级缓存至 v18 并同步第三轮文档截图"`。
