@@ -7296,6 +7296,467 @@ for (const msac of msaCases) {
   await msaCtx.close();
 }
 
+// ———————————————————————— 第四轮：权益明细排序（独立上下文） ————————————————————————
+async function ledgerRowsState(pg) {
+  return pg.evaluate(() => {
+    const results = document.querySelector('#benefit-results');
+    const rows = [...document.querySelectorAll('#benefit-results .ledger-row')];
+    const headThs = [...document.querySelectorAll('.ledger-table thead th')];
+    const active = document.activeElement;
+    const sel = document.querySelector('#ledger-sort');
+    const selVisible = !!sel && getComputedStyle(sel).display !== 'none' && sel.getClientRects().length > 0 && sel.getBoundingClientRect().width > 0 && sel.getBoundingClientRect().height > 0;
+    const reset = document.querySelector('.filter-bar-actions [data-action="reset-ledger-sort"]');
+    const tools = document.querySelector('.filter-tools');
+    const chips = document.querySelector('#benefit-filter-chips');
+    const doc = document.documentElement;
+    const bar = document.querySelector('#benefit-results .filter-bar');
+    const selLabel = sel ? sel.closest('label') : null;
+    const selRect = sel ? sel.getBoundingClientRect() : null;
+    const chipsRect = chips ? chips.getBoundingClientRect() : null;
+    return {
+      ids: rows.map(r => Number(r.getAttribute('data-id'))),
+      kinds: rows.map(r => r.getAttribute('data-kind') || ''),
+      names: rows.map(r => (r.querySelector('.ledger-name-btn')?.textContent || '').trim()),
+      count: Number(bar ? bar.getAttribute('data-result-count') : -1),
+      announcer: document.querySelector('#benefit-announcer')?.textContent || '',
+      homeHintFirst: results ? (results.firstElementChild && results.firstElementChild.classList.contains('home-hint')) : false,
+      head: headThs.map(th => ({
+        text: th.textContent.trim(),
+        ariaSort: th.getAttribute('aria-sort'),
+        keys: [...th.querySelectorAll('[data-action="sort-ledger"]')].map(b => b.getAttribute('data-sort-key')),
+        btnTexts: [...th.querySelectorAll('[data-action="sort-ledger"]')].map(b => b.textContent.trim()),
+        btnClasses: [...th.querySelectorAll('[data-action="sort-ledger"]')].map(b => b.className)
+      })),
+      sortButtons: [...document.querySelectorAll('.ledger-table thead .lt-sort-btn')].length,
+      activeSortKey: active && active.getAttribute ? (active.getAttribute('data-sort-key') || '') : '',
+      activeAction: active && active.getAttribute ? (active.getAttribute('data-action') || '') : '',
+      activeId: active && active.id ? active.id : '',
+      activeTag: active && active.tagName ? active.tagName : '',
+      resetCount: reset ? 1 : 0,
+      resetText: reset ? reset.textContent.trim() : '',
+      resetClass: reset ? reset.className : '',
+      selectValue: sel ? sel.value : '',
+      selectVisible: selVisible,
+      selectRect: selRect ? { w: Math.round(selRect.width), h: Math.round(selRect.height), left: Math.round(selRect.left), right: Math.round(selRect.right) } : null,
+      selectOptions: sel ? [...sel.options].map(o => ({ value: o.value, text: o.textContent.trim() })) : [],
+      selectLabelFor: selLabel ? (selLabel.getAttribute('for') || '') : '',
+      selectHiddenText: selLabel ? (selLabel.querySelector('.visually-hidden')?.textContent.trim() || '') : '',
+      theadDisplay: (() => { const th = document.querySelector('.ledger-table thead'); return th ? getComputedStyle(th).display : ''; })(),
+      toolsSW: tools ? tools.scrollWidth : 0,
+      toolsCW: tools ? tools.clientWidth : 0,
+      chipsSW: chips ? chips.scrollWidth : 0,
+      chipsCW: chips ? chips.clientWidth : 0,
+      chipsInView: !!chipsRect && chipsRect.left >= -0.5 && chipsRect.right <= innerWidth + 0.5,
+      docSW: doc.scrollWidth,
+      docCW: doc.clientWidth
+    };
+  });
+}
+
+async function expectedLedgerIds(pg, spec) {
+  return pg.evaluate((s) => {
+    const data = window.CARD_DATA;
+    const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+    const sign = s.dir === 'desc' ? -1 : 1;
+    const isRef = (a) => a.isFreeOpen === true || a.isPaidOpen === true;
+    const list = all.filter((a) => {
+      if (s.city && a.city !== s.city) return false;
+      if (s.month && !(Array.isArray(a.bestMonths) && a.bestMonths.indexOf(s.month) !== -1)) return false;
+      return true;
+    });
+    const start = window.RoamCore.monthOfISO(window.RoamCore.todayISO());
+    const monthOffset = (a) => {
+      for (let i = 0; i < 12; i += 1) {
+        const m = ((start - 1 + i) % 12) + 1;
+        if (Array.isArray(a.bestMonths) && a.bestMonths.indexOf(m) !== -1) return i;
+      }
+      return 12;
+    };
+    const home = window.RoamCore.normalizePlacePoint(window.RoamApp.state.home);
+    const distKm = (a) => {
+      if (!home) return null;
+      const c = window.ROAM_COORDS && window.ROAM_COORDS[String(a.id)];
+      if (!c || typeof c.lng !== 'number' || typeof c.lat !== 'number') return null;
+      const km = window.RoamCore.distanceKm(home, { lng: c.lng, lat: c.lat });
+      return km == null ? null : km;
+    };
+    list.sort((a, b) => {
+      if (!s.key || s.key === 'default') return a.id - b.id;
+      let cmp = 0;
+      if (s.key === 'name') {
+        cmp = String(a.name).localeCompare(String(b.name), 'zh-Hans-CN');
+        return cmp !== 0 ? cmp * sign : a.id - b.id;
+      }
+      if (s.key === 'value') {
+        const va = isRef(a) ? (Number(a.gatePrice) || 0) : window.RoamCore.round2(a.gatePrice - a.cardPrice);
+        const vb = isRef(b) ? (Number(b.gatePrice) || 0) : window.RoamCore.round2(b.gatePrice - b.cardPrice);
+        cmp = va - vb;
+        return cmp !== 0 ? cmp * sign : a.id - b.id;
+      }
+      if (s.key === 'progress') {
+        const ra = isRef(a), rb = isRef(b);
+        if (ra !== rb) return ra ? 1 : -1;
+        if (ra && rb) return a.id - b.id;
+        const ua = window.RoamCore.usageOf(a, window.RoamApp.state.visits).remaining;
+        const ub = window.RoamCore.usageOf(b, window.RoamApp.state.visits).remaining;
+        cmp = ua - ub;
+        return cmp !== 0 ? cmp * sign : a.id - b.id;
+      }
+      if (s.key === 'month') {
+        cmp = monthOffset(a) - monthOffset(b);
+        return cmp !== 0 ? cmp * sign : a.id - b.id;
+      }
+      if (s.key === 'distance') {
+        const da = distKm(a), db = distKm(b);
+        const va = da != null, vb = db != null;
+        if (va !== vb) return va ? -1 : 1;
+        if (!va) return a.id - b.id;
+        cmp = da - db;
+        return cmp !== 0 ? cmp * sign : a.id - b.id;
+      }
+      return a.id - b.id;
+    });
+    return list.map(a => a.id);
+  }, spec);
+}
+
+const lstCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+await lstCtx.addInitScript(freezeNowScript);
+const lstPg = await lstCtx.newPage();
+const lstErrors = [];
+lstPg.on('console', m => { if (m.type() === 'error') lstErrors.push(`[console.error] ${m.text()}`); });
+lstPg.on('pageerror', e => lstErrors.push(`[pageerror] ${e.message}`));
+lstPg.on('requestfailed', r => lstErrors.push(`[requestfailed] ${r.url()} ${r.failure()?.errorText}`));
+const sSettle = async (ms = 100) => lstPg.waitForTimeout(ms);
+const sortClick = async (key) => {
+  const loc = lstPg.locator(`.ledger-table thead [data-action="sort-ledger"][data-sort-key="${key}"]`);
+  if (await loc.count()) await loc.click();
+  await sSettle();
+};
+const resetClick = async () => {
+  const loc = lstPg.locator('.filter-bar-actions [data-action="reset-ledger-sort"]');
+  if (await loc.count()) await loc.click();
+  await sSettle();
+};
+
+await lstPg.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
+await lstPg.waitForSelector('.ledger-row');
+await sSettle(140);
+const s0 = await ledgerRowsState(lstPg);
+const s0Exp = await expectedLedgerIds(lstPg, { key: 'default', dir: 'asc' });
+check('排序桌面：默认按编号升序展示 142 行，播报仍为「筛出 142 项」', JSON.stringify(s0.ids) === JSON.stringify(s0Exp) && s0.ids.length === 142 && s0.announcer === '筛出 142 项', JSON.stringify({ first: s0.ids.slice(0, 5), announcer: s0.announcer, n: s0.ids.length }));
+check('排序桌面：5 个可排序表头按钮与 aria-sort 初始 none，详情列不可排序，表头文本保持不变', s0.head.length === 6 &&
+  JSON.stringify(s0.head.map(h => h.text)) === JSON.stringify(['名称', '权益 / 价格', '进度', '适宜月份', '距离', '详情']) &&
+  JSON.stringify(s0.head.map(h => h.keys[0] || null)) === JSON.stringify(['name', 'value', 'progress', 'month', 'distance', null]) &&
+  s0.sortButtons === 5 && s0.head.slice(0, 5).every(h => h.ariaSort === 'none' && h.keys.length === 1 && h.btnTexts[0] === h.text && h.btnClasses[0] === 'lt-sort-btn') &&
+  s0.head[5].ariaSort === null && s0.head[5].keys.length === 0 && s0.resetCount === 0 &&
+  (await lstPg.locator('.ledger-table thead .lt-sort-btn').first().evaluate(b => b.getAttribute('type') === 'button')),
+  JSON.stringify(s0.head));
+
+await sortClick('name');
+const sNameAsc = await ledgerRowsState(lstPg);
+const expNameAsc = await expectedLedgerIds(lstPg, { key: 'name', dir: 'asc' });
+check('排序桌面：点击名称默认升序，按 CARD_DATA 名称排序，焦点留在同按钮，播报「已按名称升序排序」并出现默认排序按钮',
+  JSON.stringify(sNameAsc.ids) === JSON.stringify(expNameAsc) && sNameAsc.head[0].ariaSort === 'ascending' && sNameAsc.head.slice(1, 5).every(h => h.ariaSort === 'none') &&
+  sNameAsc.activeSortKey === 'name' && sNameAsc.activeAction === 'sort-ledger' && sNameAsc.activeTag === 'BUTTON' &&
+  sNameAsc.announcer === '已按名称升序排序，筛出 142 项' && sNameAsc.resetCount === 1 && sNameAsc.resetText === '默认排序' && sNameAsc.resetClass.split(/\s+/).includes('link-btn'),
+  JSON.stringify({ first: sNameAsc.ids.slice(0, 5), active: sNameAsc.activeSortKey, announcer: sNameAsc.announcer, reset: sNameAsc.resetText }));
+
+await sortClick('name');
+const sNameDesc = await ledgerRowsState(lstPg);
+const expNameDesc = await expectedLedgerIds(lstPg, { key: 'name', dir: 'desc' });
+check('排序桌面：再次点击名称切换降序，焦点留在同按钮，播报「已按名称降序排序」',
+  JSON.stringify(sNameDesc.ids) === JSON.stringify(expNameDesc) && sNameDesc.head[0].ariaSort === 'descending' &&
+  sNameDesc.activeSortKey === 'name' && sNameDesc.activeAction === 'sort-ledger' &&
+  sNameDesc.announcer === '已按名称降序排序，筛出 142 项',
+  JSON.stringify({ first: sNameDesc.ids.slice(0, 5), active: sNameDesc.activeSortKey, announcer: sNameDesc.announcer }));
+
+await sortClick('value');
+const sValueDesc = await ledgerRowsState(lstPg);
+const expValueDesc = await expectedLedgerIds(lstPg, { key: 'value', dir: 'desc' });
+check('排序桌面：点击权益价值默认降序，按年卡省额/参考价计算，焦点留按钮，播报「已按权益价值降序排序」',
+  JSON.stringify(sValueDesc.ids) === JSON.stringify(expValueDesc) && sValueDesc.head[1].ariaSort === 'descending' &&
+  sValueDesc.head[0].ariaSort === 'none' && sValueDesc.activeSortKey === 'value' && sValueDesc.activeAction === 'sort-ledger' &&
+  sValueDesc.announcer === '已按权益价值降序排序，筛出 142 项',
+  JSON.stringify({ first: sValueDesc.ids.slice(0, 5), active: sValueDesc.activeSortKey, announcer: sValueDesc.announcer }));
+
+await sortClick('value');
+const sValueAsc = await ledgerRowsState(lstPg);
+const expValueAsc = await expectedLedgerIds(lstPg, { key: 'value', dir: 'asc' });
+check('排序桌面：再次点击权益价值切换升序，播报「已按权益价值升序排序」',
+  JSON.stringify(sValueAsc.ids) === JSON.stringify(expValueAsc) && sValueAsc.head[1].ariaSort === 'ascending' &&
+  sValueAsc.activeSortKey === 'value' && sValueAsc.announcer === '已按权益价值升序排序，筛出 142 项',
+  JSON.stringify({ first: sValueAsc.ids.slice(0, 5), active: sValueAsc.activeSortKey, announcer: sValueAsc.announcer }));
+
+await lstPg.evaluate(() => { RoamApp.state.visits.push({ id: 'sort-visit-1', attractionId: 1, date: '2026-12-18', note: '' }); RoamApp.refresh(); });
+await sSettle(140);
+await sortClick('progress');
+const sProgDesc = await ledgerRowsState(lstPg);
+const expProgDesc = await expectedLedgerIds(lstPg, { key: 'progress', dir: 'desc' });
+const progRefsAfter = (st) => { const firstRef = st.kinds.findIndex(k => k !== 'card'); return firstRef !== -1 && st.kinds.slice(firstRef).every(k => k !== 'card'); };
+check('排序桌面：点击剩余次数默认降序，按 state.visits 计算且参考地点始终排在年卡之后',
+  JSON.stringify(sProgDesc.ids) === JSON.stringify(expProgDesc) && progRefsAfter(sProgDesc) && sProgDesc.head[2].ariaSort === 'descending' &&
+  sProgDesc.activeSortKey === 'progress' && sProgDesc.activeAction === 'sort-ledger' &&
+  sProgDesc.announcer === '已按剩余次数降序排序，筛出 142 项',
+  JSON.stringify({ first: sProgDesc.ids.slice(0, 5), tail: sProgDesc.ids.slice(-5), kindsTail: sProgDesc.kinds.slice(-5), active: sProgDesc.activeSortKey, announcer: sProgDesc.announcer }));
+
+await sortClick('progress');
+const sProgAsc = await ledgerRowsState(lstPg);
+const expProgAsc = await expectedLedgerIds(lstPg, { key: 'progress', dir: 'asc' });
+check('排序桌面：再次点击剩余次数切换升序，参考地点仍排在年卡之后且按编号升序',
+  JSON.stringify(sProgAsc.ids) === JSON.stringify(expProgAsc) && progRefsAfter(sProgAsc) && sProgAsc.head[2].ariaSort === 'ascending' &&
+  sProgAsc.activeSortKey === 'progress' && sProgAsc.announcer === '已按剩余次数升序排序，筛出 142 项',
+  JSON.stringify({ first: sProgAsc.ids.slice(0, 5), tail: sProgAsc.ids.slice(-5), kindsTail: sProgAsc.kinds.slice(-5), active: sProgAsc.activeSortKey, announcer: sProgAsc.announcer }));
+
+await sortClick('month');
+const sMonthAsc = await ledgerRowsState(lstPg);
+const expMonthAsc = await expectedLedgerIds(lstPg, { key: 'month', dir: 'asc' });
+check('排序桌面：点击适宜月份默认升序，从当前月向后偏移 0–11 计算，焦点留按钮',
+  JSON.stringify(sMonthAsc.ids) === JSON.stringify(expMonthAsc) && sMonthAsc.head[3].ariaSort === 'ascending' &&
+  sMonthAsc.activeSortKey === 'month' && sMonthAsc.activeAction === 'sort-ledger' &&
+  sMonthAsc.announcer === '已按适宜月份升序排序，筛出 142 项',
+  JSON.stringify({ first: sMonthAsc.ids.slice(0, 5), active: sMonthAsc.activeSortKey, announcer: sMonthAsc.announcer }));
+
+await sortClick('month');
+const sMonthDesc = await ledgerRowsState(lstPg);
+const expMonthDesc = await expectedLedgerIds(lstPg, { key: 'month', dir: 'desc' });
+check('排序桌面：再次点击适宜月份切换降序，播报「已按适宜月份降序排序」',
+  JSON.stringify(sMonthDesc.ids) === JSON.stringify(expMonthDesc) && sMonthDesc.head[3].ariaSort === 'descending' &&
+  sMonthDesc.activeSortKey === 'month' && sMonthDesc.announcer === '已按适宜月份降序排序，筛出 142 项',
+  JSON.stringify({ first: sMonthDesc.ids.slice(0, 5), active: sMonthDesc.activeSortKey, announcer: sMonthDesc.announcer }));
+
+await sortClick('distance');
+const sDistUnset = await ledgerRowsState(lstPg);
+const expDistUnset = await expectedLedgerIds(lstPg, { key: 'distance', dir: 'asc' });
+check('排序桌面：未设家时点击距离默认升序，unset 项按编号排序',
+  JSON.stringify(sDistUnset.ids) === JSON.stringify(expDistUnset) && sDistUnset.head[4].ariaSort === 'ascending' &&
+  sDistUnset.activeSortKey === 'distance' && sDistUnset.activeAction === 'sort-ledger' &&
+  sDistUnset.announcer === '已按距离升序排序，筛出 142 项',
+  JSON.stringify({ first: sDistUnset.ids.slice(0, 5), active: sDistUnset.activeSortKey, announcer: sDistUnset.announcer }));
+
+await lstPg.evaluate(() => { RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh(); });
+await sSettle(140);
+const sDistHome = await ledgerRowsState(lstPg);
+const expDistHome = await expectedLedgerIds(lstPg, { key: 'distance', dir: 'asc' });
+check('排序桌面：设家后按坐标 Haversine 距离升序排列，刷新后仍保持距离排序与 aria-sort',
+  JSON.stringify(sDistHome.ids) === JSON.stringify(expDistHome) && sDistHome.head[4].ariaSort === 'ascending' &&
+  sDistHome.announcer === '已按距离升序排序，筛出 142 项' && sDistHome.resetCount === 1,
+  JSON.stringify({ first: sDistHome.ids.slice(0, 5), last: sDistHome.ids.slice(-5), aria: sDistHome.head[4].ariaSort, announcer: sDistHome.announcer }));
+
+await lstPg.evaluate(() => { window.__sortSavedCoord201 = window.ROAM_COORDS['201']; delete window.ROAM_COORDS['201']; RoamApp.refresh(); });
+await sSettle(140);
+const sDistMissing = await ledgerRowsState(lstPg);
+const expDistMissing = await expectedLedgerIds(lstPg, { key: 'distance', dir: 'asc' });
+check('排序桌面：缺坐标（none）无论排序方向都排在有效距离之后并按编号',
+  JSON.stringify(sDistMissing.ids) === JSON.stringify(expDistMissing) && sDistMissing.ids[sDistMissing.ids.length - 1] === 201,
+  JSON.stringify({ tail: sDistMissing.ids.slice(-5) }));
+await lstPg.evaluate(() => { if (window.__sortSavedCoord201) window.ROAM_COORDS['201'] = window.__sortSavedCoord201; delete window.__sortSavedCoord201; RoamApp.refresh(); });
+await sSettle(140);
+
+await sortClick('distance');
+const sDistDesc = await ledgerRowsState(lstPg);
+const expDistDesc = await expectedLedgerIds(lstPg, { key: 'distance', dir: 'desc' });
+check('排序桌面：再次点击距离切换降序，焦点留按钮，播报「已按距离降序排序」',
+  JSON.stringify(sDistDesc.ids) === JSON.stringify(expDistDesc) && sDistDesc.head[4].ariaSort === 'descending' &&
+  sDistDesc.activeSortKey === 'distance' && sDistDesc.activeAction === 'sort-ledger' &&
+  sDistDesc.announcer === '已按距离降序排序，筛出 142 项',
+  JSON.stringify({ first: sDistDesc.ids.slice(0, 5), active: sDistDesc.activeSortKey, announcer: sDistDesc.announcer }));
+
+await resetClick();
+const sReset = await ledgerRowsState(lstPg);
+const sResetExp = await expectedLedgerIds(lstPg, { key: 'default', dir: 'asc' });
+check('排序桌面：默认排序按钮还原编号顺序，aria-sort 全部 none，焦点回到首个排序表头，播报回到「筛出 142 项」',
+  JSON.stringify(sReset.ids) === JSON.stringify(sResetExp) && sReset.head.slice(0, 5).every(h => h.ariaSort === 'none') &&
+  sReset.resetCount === 0 && sReset.announcer === '筛出 142 项' &&
+  sReset.activeSortKey === 'name' && sReset.activeAction === 'sort-ledger' && sReset.activeTag === 'BUTTON' && !sReset.selectVisible,
+  JSON.stringify({ first: sReset.ids.slice(0, 5), active: sReset.activeSortKey, announcer: sReset.announcer, selectVisible: sReset.selectVisible }));
+
+await lstPg.selectOption('#filter-city', '西安');
+await sSettle();
+await lstPg.locator('[data-action="benefit-month-toggle"]').click();
+await sSettle(140);
+const sMonthNow = await lstPg.evaluate(() => RoamCore.monthOfISO(RoamCore.todayISO()));
+const sFilteredDefaultExp = await expectedLedgerIds(lstPg, { key: 'default', dir: 'asc', city: '西安', month: sMonthNow });
+const sFilteredDefault = await ledgerRowsState(lstPg);
+check('排序桌面：叠加城市西安 + 只看本月筛选后默认结果按编号排列',
+  JSON.stringify(sFilteredDefault.ids) === JSON.stringify(sFilteredDefaultExp) && sFilteredDefault.ids.length > 0 && sFilteredDefault.ids.length < 142 &&
+  sFilteredDefault.count === sFilteredDefault.ids.length,
+  JSON.stringify({ n: sFilteredDefault.ids.length, count: sFilteredDefault.count }));
+await lstPg.locator('[data-action="benefit-view"][data-view="matrix"]').click();
+await sSettle(140);
+const sMatrixBase = await lstPg.evaluate(() => {
+  const table = document.querySelector('.ledger-matrix');
+  return { html: table ? table.outerHTML : '', chips: table ? table.querySelectorAll('.mx-chip').length : 0 };
+});
+await lstPg.locator('[data-action="benefit-view"][data-view="list"]').click();
+await sSettle(140);
+
+await sortClick('name');
+const sFilteredSorted = await ledgerRowsState(lstPg);
+const sFilteredSortedExp = await expectedLedgerIds(lstPg, { key: 'name', dir: 'asc', city: '西安', month: sMonthNow });
+check('排序桌面：筛选结果内按名称升序排序，只影响行顺序，摘要计数不变',
+  sFilteredSorted.ids.length === sFilteredDefault.ids.length && JSON.stringify(sFilteredSorted.ids) === JSON.stringify(sFilteredSortedExp) &&
+  sFilteredSorted.count === sFilteredDefault.count && sFilteredSorted.head[0].ariaSort === 'ascending' &&
+  sFilteredSorted.announcer === '已按名称升序排序，筛出 ' + sFilteredSorted.ids.length + ' 项' &&
+  sFilteredSorted.resetCount === 1 && sFilteredSorted.selectValue === 'name:asc',
+  JSON.stringify({ n: sFilteredSorted.ids.length, first: sFilteredSorted.ids.slice(0, 5), count: sFilteredSorted.count, announcer: sFilteredSorted.announcer }));
+
+await lstPg.locator('[data-action="benefit-view"][data-view="matrix"]').click();
+await sSettle(140);
+const sMatrixSorted = await lstPg.evaluate(() => {
+  const table = document.querySelector('.ledger-matrix');
+  const sel = document.querySelector('#ledger-sort');
+  const reset = document.querySelector('.filter-bar-actions [data-action="reset-ledger-sort"]');
+  return {
+    html: table ? table.outerHTML : '',
+    chips: table ? table.querySelectorAll('.mx-chip').length : 0,
+    selectValue: sel ? sel.value : '',
+    resetCount: reset ? 1 : 0,
+    ledgerRows: document.querySelectorAll('.ledger-row').length,
+    sortButtons: document.querySelectorAll('.lt-sort-btn').length
+  };
+});
+check('排序桌面：切到矩阵后矩阵内容与排序前完全一致（不受排序影响），排序状态保留',
+  sMatrixBase.chips > 0 && sMatrixBase.html === sMatrixSorted.html && sMatrixSorted.chips === sMatrixBase.chips &&
+  sMatrixSorted.ledgerRows === 0 && sMatrixSorted.sortButtons === 0 &&
+  sMatrixSorted.selectValue === 'name:asc' && sMatrixSorted.resetCount === 1,
+  JSON.stringify({ chipsBase: sMatrixBase.chips, chipsSorted: sMatrixSorted.chips, same: sMatrixBase.html === sMatrixSorted.html, select: sMatrixSorted.selectValue }));
+
+await lstPg.locator('[data-action="benefit-view"][data-view="list"]').click();
+await sSettle(140);
+const sBackList = await ledgerRowsState(lstPg);
+check('排序桌面：矩阵切回明细保持当前名称升序排序与结果行顺序',
+  JSON.stringify(sBackList.ids) === JSON.stringify(sFilteredSortedExp) && sBackList.head[0].ariaSort === 'ascending' &&
+  sBackList.announcer.includes('已按名称升序排序') && sBackList.homeHintFirst === false,
+  JSON.stringify({ n: sBackList.ids.length, first: sBackList.ids.slice(0, 5), announcer: sBackList.announcer }));
+
+await lstPg.locator('.filter-bar [data-action="clear-filters"]').click();
+await sSettle(140);
+const sCleared = await ledgerRowsState(lstPg);
+const sClearedExp = await expectedLedgerIds(lstPg, { key: 'name', dir: 'asc' });
+check('排序桌面：清空筛选不改排序，恢复 142 行且仍按名称升序',
+  sCleared.ids.length === 142 && JSON.stringify(sCleared.ids) === JSON.stringify(sClearedExp) &&
+  sCleared.head[0].ariaSort === 'ascending' && sCleared.selectValue === 'name:asc' && sCleared.resetCount === 1 &&
+  sCleared.announcer === '已按名称升序排序，筛出 142 项',
+  JSON.stringify({ n: sCleared.ids.length, first: sCleared.ids.slice(0, 5), announcer: sCleared.announcer }));
+
+await sortClick('name');
+const sBeforeLeave = await ledgerRowsState(lstPg);
+check('排序桌面：离页前名称降序处于生效状态', sBeforeLeave.head[0].ariaSort === 'descending' && sBeforeLeave.announcer === '已按名称降序排序，筛出 142 项' && sBeforeLeave.resetCount === 1, JSON.stringify({ aria: sBeforeLeave.head[0].ariaSort, announcer: sBeforeLeave.announcer }));
+await lstPg.locator('.spine-nav [data-nav="home"]').click();
+await lstPg.waitForSelector('.home-page');
+await sSettle(120);
+await lstPg.locator('.spine-nav [data-nav="benefits"]').click();
+await lstPg.waitForSelector('.ledger-row');
+await sSettle(140);
+const sReturn = await ledgerRowsState(lstPg);
+const sReturnExp = await expectedLedgerIds(lstPg, { key: 'default', dir: 'asc' });
+const sStorageAudit = await lstPg.evaluate(() => {
+  let raw = '';
+  try { raw = localStorage.getItem('guanzhong-roam-v1') || ''; } catch (e) { raw = ''; }
+  let parsed = null;
+  try { parsed = JSON.parse(raw); } catch (e) { parsed = null; }
+  const keys = parsed && typeof parsed === 'object' ? Object.keys(parsed) : [];
+  const stateKeys = parsed && parsed.state && typeof parsed.state === 'object' ? Object.keys(parsed.state) : [];
+  return { rawHasLedgerSort: raw.indexOf('ledgerSort') !== -1, rawHasSortKey: /"sortKey"|"sort"\s*:/.test(raw), hasLedgerSortKey: keys.indexOf('ledgerSort') !== -1 || stateKeys.indexOf('ledgerSort') !== -1 };
+});
+check('排序桌面：离开权益页再回来恢复默认排序、无排序残留，localStorage 无排序键',
+  JSON.stringify(sReturn.ids) === JSON.stringify(sReturnExp) && sReturn.head.slice(0, 5).every(h => h.ariaSort === 'none') &&
+  sReturn.resetCount === 0 && sReturn.announcer === '筛出 142 项' && sReturn.selectValue === 'default' &&
+  !sStorageAudit.rawHasLedgerSort && !sStorageAudit.rawHasSortKey && !sStorageAudit.hasLedgerSortKey,
+  JSON.stringify({ first: sReturn.ids.slice(0, 5), announcer: sReturn.announcer, select: sReturn.selectValue, storage: sStorageAudit }));
+check('排序桌面流程无 console.error / pageerror / requestfailed', lstErrors.length === 0, lstErrors.join(' || '));
+await lstCtx.close();
+
+const sMobileCases = [
+  { label: '390×844', width: 390, height: 844 },
+  { label: '320×640', width: 320, height: 640 }
+];
+const sOptionValues = ['default', 'name:asc', 'name:desc', 'value:desc', 'value:asc', 'progress:desc', 'progress:asc', 'month:asc', 'month:desc', 'distance:asc', 'distance:desc'];
+const sOptionLabels = ['默认（编号）', '名称 A→Z', '名称 Z→A', '价值高→低', '价值低→高', '剩余次数多→少', '剩余次数少→多', '适宜月份近→远', '适宜月份远→近', '距离近→远', '距离远→近'];
+for (const sc of sMobileCases) {
+  const smctx = await browser.newContext({ viewport: { width: sc.width, height: sc.height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await smctx.addInitScript(freezeNowScript);
+  const smp = await smctx.newPage();
+  const smErrors = [];
+  smp.on('console', m => { if (m.type() === 'error') smErrors.push(`[console.error] ${m.text()}`); });
+  smp.on('pageerror', e => smErrors.push(`[pageerror] ${e.message}`));
+  smp.on('requestfailed', r => smErrors.push(`[requestfailed] ${r.url()} ${r.failure()?.errorText}`));
+  const smSettle = async (ms = 110) => smp.waitForTimeout(ms);
+  const selectSort = async (value) => {
+    const loc = smp.locator('#ledger-sort');
+    if (await loc.count()) await loc.selectOption(value);
+    await smSettle();
+  };
+  await smp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
+  await smp.waitForSelector('.ledger-row');
+  await smSettle(140);
+  const sm0 = await ledgerRowsState(smp);
+  const smDefExp = await expectedLedgerIds(smp, { key: 'default', dir: 'asc' });
+  check(`${sc.label} 移动端：桌面表头隐藏，#ledger-sort 可见且触控高度 ≥44px，选项完整，无横向溢出`,
+    sm0.theadDisplay === 'none' && sm0.sortButtons === 5 && sm0.selectVisible &&
+    sm0.selectRect && sm0.selectRect.w > 0 && sm0.selectRect.h >= 44 && sm0.selectRect.left >= 0 && sm0.selectRect.right <= sc.width + 0.5 &&
+    sm0.selectLabelFor === 'ledger-sort' && sm0.selectHiddenText === '排序权益明细' && sm0.selectValue === 'default' &&
+    JSON.stringify(sm0.selectOptions.map(o => o.value)) === JSON.stringify(sOptionValues) &&
+    JSON.stringify(sm0.selectOptions.map(o => o.text)) === JSON.stringify(sOptionLabels) &&
+    JSON.stringify(sm0.ids) === JSON.stringify(smDefExp) && sm0.announcer === '筛出 142 项' &&
+    sm0.toolsSW <= sm0.toolsCW + 1 && sm0.docSW <= sm0.docCW + 1,
+    JSON.stringify({ head: sm0.theadDisplay, rect: sm0.selectRect, options: sm0.selectOptions, tools: [sm0.toolsSW, sm0.toolsCW], sw: sm0.docSW, cw: sm0.docCW }));
+
+  await selectSort('name:desc');
+  const smName = await ledgerRowsState(smp);
+  const smNameExp = await expectedLedgerIds(smp, { key: 'name', dir: 'desc' });
+  check(`${sc.label} 移动端：选择名称 Z→A 后行顺序符合计算，焦点留在 select，无横向溢出`,
+    JSON.stringify(smName.ids) === JSON.stringify(smNameExp) && smName.activeId === 'ledger-sort' && smName.activeTag === 'SELECT' &&
+    smName.selectValue === 'name:desc' && smName.announcer === '已按名称降序排序，筛出 142 项' && smName.resetCount === 1 &&
+    smName.toolsSW <= smName.toolsCW + 1 && smName.docSW <= smName.docCW + 1,
+    JSON.stringify({ first: smName.ids.slice(0, 5), active: smName.activeId, announcer: smName.announcer, sw: smName.docSW, cw: smName.docCW }));
+
+  await smp.evaluate(() => { RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh(); });
+  await smSettle(140);
+  await selectSort('distance:asc');
+  const smDist = await ledgerRowsState(smp);
+  const smDistExp = await expectedLedgerIds(smp, { key: 'distance', dir: 'asc' });
+  check(`${sc.label} 移动端：选择距离近→远后行顺序符合 Haversine 计算，焦点留在 select，无横向溢出`,
+    JSON.stringify(smDist.ids) === JSON.stringify(smDistExp) && smDist.activeId === 'ledger-sort' && smDist.activeTag === 'SELECT' &&
+    smDist.selectValue === 'distance:asc' && smDist.announcer === '已按距离升序排序，筛出 142 项' && smDist.resetCount === 1 &&
+    smDist.toolsSW <= smDist.toolsCW + 1 && smDist.docSW <= smDist.docCW + 1,
+    JSON.stringify({ first: smDist.ids.slice(0, 5), active: smDist.activeId, announcer: smDist.announcer, sw: smDist.docSW, cw: smDist.docCW }));
+
+  await smp.evaluate(() => { RoamApp.state.visits.push({ id: 'sort-mobile-visit-1', attractionId: 2, date: '2026-12-18', note: '' }); RoamApp.refresh(); });
+  await smSettle(140);
+  await selectSort('progress:desc');
+  const smProg = await ledgerRowsState(smp);
+  const smProgExp = await expectedLedgerIds(smp, { key: 'progress', dir: 'desc' });
+  const smProgRefsAfter = (() => { const firstRef = smProg.kinds.findIndex(k => k !== 'card'); return firstRef !== -1 && smProg.kinds.slice(firstRef).every(k => k !== 'card'); })();
+  check(`${sc.label} 移动端：选择剩余次数多→少后行顺序符合 state.visits 计算、参考地点靠后，焦点留在 select，无横向溢出`,
+    JSON.stringify(smProg.ids) === JSON.stringify(smProgExp) && smProgRefsAfter && smProg.activeId === 'ledger-sort' && smProg.activeTag === 'SELECT' &&
+    smProg.selectValue === 'progress:desc' && smProg.announcer === '已按剩余次数降序排序，筛出 142 项' && smProg.resetCount === 1 &&
+    smProg.toolsSW <= smProg.toolsCW + 1 && smProg.docSW <= smProg.docCW + 1,
+    JSON.stringify({ first: smProg.ids.slice(0, 5), tail: smProg.kinds.slice(-5), active: smProg.activeId, announcer: smProg.announcer, sw: smProg.docSW, cw: smProg.docCW }));
+
+  const smResetBtn = smp.locator('.filter-bar-actions [data-action="reset-ledger-sort"]');
+  if (await smResetBtn.count()) await smResetBtn.click();
+  await smSettle();
+  const smReset = await ledgerRowsState(smp);
+  check(`${sc.label} 移动端：默认排序按钮还原编号顺序，焦点移到可见的 #ledger-sort`,
+    JSON.stringify(smReset.ids) === JSON.stringify(smDefExp) && smReset.head.slice(0, 5).every(h => h.ariaSort === 'none') &&
+    smReset.resetCount === 0 && smReset.selectValue === 'default' && smReset.announcer === '筛出 142 项' &&
+    smReset.activeId === 'ledger-sort' && smReset.activeTag === 'SELECT' && smReset.docSW <= smReset.docCW + 1,
+    JSON.stringify({ first: smReset.ids.slice(0, 5), active: smReset.activeId, announcer: smReset.announcer }));
+
+  await smp.locator('[data-action="benefit-month-toggle"]').click();
+  await smSettle(140);
+  const smMonth = await ledgerRowsState(smp);
+  check(`${sc.label} 移动端：与「只看本月」chips 同屏时不溢出，排序下拉仍可见`,
+    smMonth.selectVisible && smMonth.selectRect && smMonth.selectRect.right <= sc.width + 0.5 &&
+    smMonth.toolsSW <= smMonth.toolsCW + 1 && smMonth.chipsInView && smMonth.chipsSW <= smMonth.chipsCW + 1 &&
+    smMonth.docSW <= smMonth.docCW + 1 && smMonth.count > 0 && smMonth.count < 142,
+    JSON.stringify({ select: smMonth.selectRect, tools: [smMonth.toolsSW, smMonth.toolsCW], chips: [smMonth.chipsSW, smMonth.chipsCW], inView: smMonth.chipsInView, sw: smMonth.docSW, cw: smMonth.docCW }));
+  check(`${sc.label} 排序移动端流程无 console.error / pageerror / requestfailed`, smErrors.length === 0, smErrors.join(' || '));
+  await smctx.close();
+}
+
 // ———————————————————————— file:// 直接打开 ————————————————————————
 const fctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 const fp = await fctx.newPage();

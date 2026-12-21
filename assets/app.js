@@ -319,6 +319,7 @@
     pendingHomeMenu: false,
     benefitView: 'list',
     benefitFiltersOpen: false,
+    ledgerSort: { key: 'default', dir: 'asc' },
     mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', month: 'all', query: '', planId: null, selectedId: null, activePinId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false }
   };
 
@@ -521,7 +522,10 @@
     if (ROUTE_NAMES.indexOf(name) === -1) name = 'home';
     var prevRoute = ui.currentRoute;
     if (prevRoute === 'map' && name !== 'map') teardownMapPage();
-    if (prevRoute === 'benefits' && name !== 'benefits') ui.benefitFiltersOpen = false;
+    if (prevRoute === 'benefits' && name !== 'benefits') {
+      ui.benefitFiltersOpen = false;
+      ui.ledgerSort = { key: 'default', dir: 'asc' };
+    }
     ui.currentRoute = name;
     document.body.classList.toggle('is-map-route', name === 'map');
     opts = opts || {};
@@ -592,7 +596,10 @@
         syncMapPage({ fit: false });
       }
     }
-    else if (ui.currentRoute === 'benefits') mainEl.innerHTML = renderBenefits();
+    else if (ui.currentRoute === 'benefits') {
+      mainEl.innerHTML = renderBenefits();
+      syncBenefitSortUI();
+    }
     else if (ui.currentRoute === 'trips') mainEl.innerHTML = renderTrips();
     else mainEl.innerHTML = renderMe();
     updateChrome();
@@ -1148,6 +1155,114 @@
   }
 
   var LEDGER_COLUMNS = ['名称', '权益 / 价格', '进度', '适宜月份', '距离', '详情'];
+  var LEDGER_COLUMN_SORT_KEYS = ['name', 'value', 'progress', 'month', 'distance', null];
+  var LEDGER_SORT_FIELDS = {
+    name: { label: '名称', defaultDir: 'asc' },
+    value: { label: '权益价值', defaultDir: 'desc' },
+    progress: { label: '剩余次数', defaultDir: 'desc' },
+    month: { label: '适宜月份', defaultDir: 'asc' },
+    distance: { label: '距离', defaultDir: 'asc' }
+  };
+  var LEDGER_SORT_OPTIONS = [
+    { value: 'default', label: '默认（编号）' },
+    { value: 'name:asc', label: '名称 A→Z' },
+    { value: 'name:desc', label: '名称 Z→A' },
+    { value: 'value:desc', label: '价值高→低' },
+    { value: 'value:asc', label: '价值低→高' },
+    { value: 'progress:desc', label: '剩余次数多→少' },
+    { value: 'progress:asc', label: '剩余次数少→多' },
+    { value: 'month:asc', label: '适宜月份近→远' },
+    { value: 'month:desc', label: '适宜月份远→近' },
+    { value: 'distance:asc', label: '距离近→远' },
+    { value: 'distance:desc', label: '距离远→近' }
+  ];
+
+  function isLedgerSortActive() {
+    var s = ui.ledgerSort;
+    return !!(s && s.key && s.key !== 'default' && LEDGER_SORT_FIELDS[s.key]);
+  }
+
+  function ledgerSortValue(sort) {
+    var s = sort || ui.ledgerSort || { key: 'default', dir: 'asc' };
+    if (!s.key || s.key === 'default' || !LEDGER_SORT_FIELDS[s.key]) return 'default';
+    return s.key + ':' + (s.dir === 'desc' ? 'desc' : 'asc');
+  }
+
+  function parseLedgerSortValue(value) {
+    if (!value || value === 'default') return { key: 'default', dir: 'asc' };
+    var parts = String(value).split(':');
+    var key = parts[0];
+    var field = LEDGER_SORT_FIELDS[key];
+    if (!field) return { key: 'default', dir: 'asc' };
+    var dir = parts[1] === 'asc' || parts[1] === 'desc' ? parts[1] : field.defaultDir;
+    return { key: key, dir: dir };
+  }
+
+  function ledgerMonthOffsetFrom(a, startMonth) {
+    if (startMonth == null) return 12;
+    for (var i = 0; i < 12; i += 1) {
+      var m = ((startMonth - 1 + i) % 12) + 1;
+      if (spotSuitableInMonth(a, m)) return i;
+    }
+    return 12;
+  }
+
+  function sortLedgerItems(items) {
+    var list = Array.isArray(items) ? items.slice() : [];
+    var sort = ui.ledgerSort || { key: 'default', dir: 'asc' };
+    var key = sort.key;
+    if (!key || key === 'default' || !LEDGER_SORT_FIELDS[key]) {
+      return list.sort(function (a, b) { return a.id - b.id; });
+    }
+    var sign = sort.dir === 'desc' ? -1 : 1;
+    var vals = {};
+    var startMonth = key === 'month' ? currentMonth() : null;
+    list.forEach(function (a) {
+      if (key === 'name') vals[a.id] = String(a.name);
+      else if (key === 'value') vals[a.id] = isReferenceOpen(a) ? (Number(a.gatePrice) || 0) : Core.round2(a.gatePrice - a.cardPrice);
+      else if (key === 'progress') vals[a.id] = isReferenceOpen(a) ? null : Core.usageOf(a, state.visits).remaining;
+      else if (key === 'month') vals[a.id] = ledgerMonthOffsetFrom(a, startMonth);
+      else if (key === 'distance') {
+        var dist = benefitSpotDistance(a);
+        vals[a.id] = dist.kind === 'ok' && typeof dist.km === 'number' && isFinite(dist.km) ? dist.km : null;
+      }
+    });
+    return list.sort(function (a, b) {
+      var cmp = 0;
+      if (key === 'name') {
+        cmp = String(vals[a.id]).localeCompare(String(vals[b.id]), 'zh-Hans-CN');
+        return cmp !== 0 ? cmp * sign : a.id - b.id;
+      }
+      if (key === 'progress') {
+        var ra = isReferenceOpen(a), rb = isReferenceOpen(b);
+        if (ra !== rb) return ra ? 1 : -1;
+        if (ra && rb) return a.id - b.id;
+        cmp = (Number(vals[a.id]) || 0) - (Number(vals[b.id]) || 0);
+        return cmp !== 0 ? cmp * sign : a.id - b.id;
+      }
+      if (key === 'distance') {
+        var da = vals[a.id], db = vals[b.id];
+        var va = da != null, vb = db != null;
+        if (va !== vb) return va ? -1 : 1;
+        if (!va) return a.id - b.id;
+        cmp = da - db;
+        return cmp !== 0 ? cmp * sign : a.id - b.id;
+      }
+      cmp = (Number(vals[a.id]) || 0) - (Number(vals[b.id]) || 0);
+      return cmp !== 0 ? cmp * sign : a.id - b.id;
+    });
+  }
+
+  function benefitSortAnnouncerPrefix() {
+    var s = ui.ledgerSort || { key: 'default', dir: 'asc' };
+    var field = LEDGER_SORT_FIELDS[s.key];
+    if (!field || s.key === 'default') return '';
+    return '已按' + field.label + (s.dir === 'desc' ? '降序' : '升序') + '排序，';
+  }
+
+  function benefitAnnouncerText(count, viewLabel) {
+    return (viewLabel ? '已切换到' + viewLabel + '，' : '') + benefitSortAnnouncerPrefix() + '筛出 ' + count + ' 项';
+  }
 
   function ledgerKindOf(a) {
     var type = spotTypeOf(a);
@@ -1235,8 +1350,17 @@
   }
 
   function ledgerTableHTML(items) {
+    var sort = ui.ledgerSort || { key: 'default', dir: 'asc' };
     var head = '<tr>' + LEDGER_COLUMNS.map(function (label, i) {
-      return '<th scope="col"' + (i === 0 ? ' class="lt-id"' : '') + '>' + esc(label) + '</th>';
+      var sortKey = LEDGER_COLUMN_SORT_KEYS[i];
+      if (!sortKey) {
+        return '<th scope="col">' + esc(label) + '</th>';
+      }
+      var active = sort.key === sortKey;
+      var ariaSort = active ? (sort.dir === 'desc' ? 'descending' : 'ascending') : 'none';
+      return '<th scope="col"' + (i === 0 ? ' class="lt-id"' : '') + ' aria-sort="' + ariaSort + '">' +
+        '<button type="button" class="lt-sort-btn" data-action="sort-ledger" data-sort-key="' + sortKey + '">' + esc(label) + '</button>' +
+      '</th>';
     }).join('') + '</tr>';
     return (
       '<div class="ledger-table-wrap">' +
@@ -1307,6 +1431,7 @@
         '</div>' +
         '<div class="filter-bar-actions">' +
           viewSwitchHTML +
+          (isLedgerSortActive() ? '<button class="link-btn" type="button" data-action="reset-ledger-sort">默认排序</button>' : '') +
           (hasActiveFilters()
             ? '<button class="link-btn" type="button" data-action="clear-filters">清空筛选</button>'
             : '<span class="muted-line">全册 ' + ATTRACTIONS.length + ' 项年卡权益 + ' + FREE_SPOTS.length + ' 处免费开放地点 + ' + PAID_SPOTS.length + ' 处付费参考地点 · 10 城</span>') +
@@ -1329,7 +1454,7 @@
       return html;
     }
 
-    html += ledgerTableHTML(filtered);
+    html += ledgerTableHTML(sortLedgerItems(filtered));
     return html;
   }
 
@@ -1366,6 +1491,23 @@
     }
     var chips = $('#benefit-filter-chips');
     if (chips) chips.innerHTML = benefitFilterChipsHTML(entries);
+    syncBenefitSortUI();
+  }
+
+  function syncBenefitSortUI() {
+    var sel = document.querySelector('[data-ledger-sort]');
+    if (!sel) return;
+    var val = ledgerSortValue(ui.ledgerSort);
+    if (sel.value !== val) sel.value = val;
+  }
+
+  function focusWithPreventScroll(target) {
+    if (!target) return;
+    try {
+      target.focus({ preventScroll: true });
+    } catch (e) {
+      try { target.focus(); } catch (e2) { /* ignore */ }
+    }
   }
 
   function syncBenefitResults(opts) {
@@ -1376,12 +1518,23 @@
       return;
     }
     box.innerHTML = renderBenefitResults();
+    syncBenefitSortUI();
     var announcer = $('#benefit-announcer');
     if (announcer) {
       var bar = box.querySelector('.filter-bar');
       var count = bar ? bar.getAttribute('data-result-count') : '';
-      var text = (opts.viewLabel ? '已切换到' + opts.viewLabel + '，' : '') + '筛出 ' + count + ' 项';
+      var text = benefitAnnouncerText(count, opts.viewLabel);
       if (announcer.textContent !== text) announcer.textContent = text;
+    }
+    if (opts.sortFocusKey) {
+      focusWithPreventScroll(box.querySelector('[data-action="sort-ledger"][data-sort-key="' + opts.sortFocusKey + '"]'));
+    } else if (opts.sortFocusReset) {
+      var resetTarget = $('#ledger-sort');
+      var resetVisible = !!(resetTarget && resetTarget.getClientRects && resetTarget.getClientRects().length > 0 && resetTarget.getBoundingClientRect().width > 0 && resetTarget.getBoundingClientRect().height > 0);
+      if (!resetVisible) resetTarget = box.querySelector('.lt-sort-btn');
+      focusWithPreventScroll(resetTarget);
+    } else if (opts.sortFromSelect) {
+      focusWithPreventScroll($('#ledger-sort'));
     }
   }
 
@@ -1403,6 +1556,10 @@
     var monthNow = currentMonth();
     var monthActive = monthNow !== null && f.month === String(monthNow);
     var monthToggleText = monthActive ? '只看本月 · ' + monthNow + ' 月' : '只看本月';
+    var currentSortValue = ledgerSortValue(ui.ledgerSort);
+    var sortOptionsHTML = LEDGER_SORT_OPTIONS.map(function (o) {
+      return '<option value="' + esc(o.value) + '"' + (o.value === currentSortValue ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+    }).join('');
 
     return (
       '<div class="page page--ledger">' +
@@ -1427,6 +1584,7 @@
             '<div class="filter-tools">' +
               '<button class="month-toggle-btn' + (monthActive ? ' is-active' : '') + '" type="button" data-action="benefit-month-toggle" aria-pressed="' + (monthActive ? 'true' : 'false') + '">' + esc(monthToggleText) + '</button>' +
               '<button class="filter-toggle" id="benefit-filter-toggle" type="button" data-action="benefit-filter-toggle" aria-expanded="' + (filterOpen ? 'true' : 'false') + '" aria-controls="benefit-filter-panel"><span class="filter-toggle-label">' + esc(filterToggleText) + '</span></button>' +
+              '<label class="ledger-sort-mobile" for="ledger-sort"><span class="visually-hidden">排序权益明细</span><select id="ledger-sort" data-ledger-sort>' + sortOptionsHTML + '</select></label>' +
               '<div class="filter-chips" id="benefit-filter-chips" role="group" aria-label="已选筛选条件">' + benefitFilterChipsHTML(filterEntries) + '</div>' +
             '</div>' +
             '<div class="filter-grid" id="benefit-filter-panel">' +
@@ -1438,7 +1596,7 @@
               '<div class="field"><label for="filter-bookable">预约要求</label><select id="filter-bookable" data-filter="bookable">' + bookableOpts + '</select></div>' +
             '</div>' +
           '</section>' +
-          '<p id="benefit-announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">筛出 ' + initialCount + ' 项</p>' +
+          '<p id="benefit-announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">' + esc(benefitAnnouncerText(initialCount)) + '</p>' +
           '<section id="benefit-results" aria-label="筛选结果">' + renderBenefitResults() + '</section>' +
           '<div class="scope-strip">' +
             icon('info') +
@@ -5368,6 +5526,22 @@
           }
           break;
         }
+        case 'sort-ledger': {
+          var ledgerSortKey = actionEl.getAttribute('data-sort-key');
+          var ledgerSortField = LEDGER_SORT_FIELDS[ledgerSortKey];
+          if (!ledgerSortField) break;
+          if (ui.ledgerSort.key === ledgerSortKey) {
+            ui.ledgerSort = { key: ledgerSortKey, dir: ui.ledgerSort.dir === 'asc' ? 'desc' : 'asc' };
+          } else {
+            ui.ledgerSort = { key: ledgerSortKey, dir: ledgerSortField.defaultDir };
+          }
+          syncBenefitResults({ sortFocusKey: ledgerSortKey });
+          break;
+        }
+        case 'reset-ledger-sort':
+          ui.ledgerSort = { key: 'default', dir: 'asc' };
+          syncBenefitResults({ sortFocusReset: true });
+          break;
         case 'new-plan':
           openPlanEditor(null, {});
           break;
@@ -5418,6 +5592,12 @@
     document.addEventListener('change', function (e) {
       var t = e.target;
       if (!t || !t.matches) return;
+
+      if (t.matches('[data-ledger-sort]')) {
+        ui.ledgerSort = parseLedgerSortValue(t.value);
+        syncBenefitResults({ sortFromSelect: true });
+        return;
+      }
 
       if (t.matches('[data-filter]')) {
         var key = t.getAttribute('data-filter');
