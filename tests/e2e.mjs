@@ -4772,6 +4772,96 @@ const uxStale = await uxp.evaluate(() => ({
 }));
 check('记一笔：弹层关闭重开后旧的定位回调被丢弃，不污染新弹层', uxStale.nearbyItems === 0 && uxStale.btnDisabled === false && uxStale.btnText.includes('用当前位置找最近') && uxStale.status === '', JSON.stringify(uxStale));
 
+// —— 回归：定位按钮/状态节点稳定（aria-live 不重建）且键盘焦点不落回 body ——
+await uxp.keyboard.press('Escape');
+await uxp.waitForSelector('#sheet', { state: 'hidden' });
+await uxp.evaluate(() => { window.__geoMock.mode = 'pending'; window.__geoMock.pending = null; });
+await uxp.locator('.hero-actions [data-action="open-quick-log"]').click();
+await uxp.waitForSelector('#sheet[open] #quick-log-nearby-btn');
+await uxp.waitForTimeout(80);
+await uxp.evaluate(() => {
+  const btn = document.querySelector('#quick-log-nearby-btn');
+  const status = document.querySelector('#quick-log-nearby-status');
+  window.__qlNodes = { btn, status };
+  btn.focus();
+});
+await uxp.keyboard.press('Enter');
+await uxp.waitForTimeout(80);
+const uxFocusLocating = await uxp.evaluate(() => {
+  const n = window.__qlNodes;
+  const active = document.activeElement;
+  const btn = document.querySelector('#quick-log-nearby-btn');
+  const status = document.querySelector('#quick-log-nearby-status');
+  return {
+    pending: !!window.__geoMock.pending,
+    disabled: btn ? btn.disabled : null,
+    btnSame: btn === n.btn,
+    statusSame: status === n.status,
+    activeIsStatus: active === n.status,
+    activeIsBtn: active === n.btn,
+    activeIsBody: active === document.body,
+    activeTag: active ? active.tagName : '',
+    statusText: (status && status.textContent || '').trim(),
+    monthItems: document.querySelectorAll('#quick-log-month-list .quick-log-item').length
+  };
+});
+check('记一笔回归：定位中不重建按钮与状态节点，焦点从按钮停在稳定状态节点而非 body', uxFocusLocating.pending && uxFocusLocating.disabled === true && uxFocusLocating.btnSame && uxFocusLocating.statusSame && uxFocusLocating.activeIsStatus && !uxFocusLocating.activeIsBtn && !uxFocusLocating.activeIsBody && uxFocusLocating.monthItems === 5, JSON.stringify(uxFocusLocating));
+
+await uxp.evaluate(() => {
+  const p = window.__geoMock.pending;
+  window.__geoMock.pending = null;
+  if (p) p.ok({ coords: { longitude: window.__geoMock.lng, latitude: window.__geoMock.lat, accuracy: 12 } });
+});
+await uxp.waitForSelector('#quick-log-nearby-results .quick-log-item');
+await uxp.waitForTimeout(100);
+const uxFocusSuccess = await uxp.evaluate(() => {
+  const n = window.__qlNodes;
+  const active = document.activeElement;
+  const btn = document.querySelector('#quick-log-nearby-btn');
+  const status = document.querySelector('#quick-log-nearby-status');
+  return {
+    btnSame: btn === n.btn,
+    statusSame: status === n.status,
+    activeIsBtn: active === n.btn,
+    activeIsBody: active === document.body,
+    btnDisabled: btn ? btn.disabled : null,
+    btnText: btn ? btn.innerText.trim() : '',
+    statusText: (status && status.textContent || '').trim(),
+    nearbyItems: document.querySelectorAll('#quick-log-nearby-results .quick-log-item').length
+  };
+});
+check('记一笔回归：定位成功后按钮/状态节点仍是同一元素，焦点回到原按钮', uxFocusSuccess.btnSame && uxFocusSuccess.statusSame && uxFocusSuccess.activeIsBtn && !uxFocusSuccess.activeIsBody && uxFocusSuccess.btnDisabled === false && uxFocusSuccess.btnText.includes('用当前位置找最近') && uxFocusSuccess.statusText === '' && uxFocusSuccess.nearbyItems > 0, JSON.stringify(uxFocusSuccess));
+
+await uxp.evaluate(() => { window.__geoMock.mode = 'pending'; window.__geoMock.pending = null; });
+await uxp.keyboard.press('Enter');
+await uxp.waitForTimeout(80);
+await uxp.evaluate(() => {
+  const p = window.__geoMock.pending;
+  window.__geoMock.pending = null;
+  if (p) p.err({ code: 1, message: 'mock denied' });
+});
+await uxp.waitForFunction(() => (document.querySelector('#quick-log-nearby-status')?.textContent || '').indexOf('权限被拒绝') !== -1);
+await uxp.waitForTimeout(80);
+const uxFocusError = await uxp.evaluate(() => {
+  const n = window.__qlNodes;
+  const active = document.activeElement;
+  const btn = document.querySelector('#quick-log-nearby-btn');
+  const status = document.querySelector('#quick-log-nearby-status');
+  return {
+    btnSame: btn === n.btn,
+    statusSame: status === n.status,
+    activeIsBtn: active === n.btn,
+    activeIsBody: active === document.body,
+    btnDisabled: btn ? btn.disabled : null,
+    btnText: btn ? btn.innerText.trim() : '',
+    statusText: (status && status.textContent || '').trim(),
+    statusIsError: !!(status && status.classList.contains('is-error')),
+    nearbyItems: document.querySelectorAll('#quick-log-nearby-results .quick-log-item').length,
+    monthItems: document.querySelectorAll('#quick-log-month-list .quick-log-item').length
+  };
+});
+check('记一笔回归：定位失败时同一 aria-live 状态节点更新为错误提示，焦点回到原按钮', uxFocusError.btnSame && uxFocusError.statusSame && uxFocusError.statusText === '定位权限被拒绝，请在浏览器地址栏允许定位后再试。' && uxFocusError.statusIsError && uxFocusError.activeIsBtn && !uxFocusError.activeIsBody && uxFocusError.btnDisabled === false && uxFocusError.btnText.includes('用当前位置找最近') && uxFocusError.nearbyItems === 0 && uxFocusError.monthItems === 5, JSON.stringify(uxFocusError));
+
 // —— 320px 窄屏：无横向溢出、条目 ≥44px、长名称换行、Tab 焦点不逃出 ——
 await uxp.keyboard.press('Escape');
 await uxp.waitForSelector('#sheet', { state: 'hidden' });

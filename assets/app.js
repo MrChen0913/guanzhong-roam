@@ -3953,6 +3953,7 @@
   }
 
   function openQuickLog() {
+    quickLogNearbyFocusSheet = null;
     ui.sheet = { type: 'quick-log', query: '', locating: false, nearby: null, notice: '' };
     presentSheet({ focusSelector: '#quick-log-search' });
   }
@@ -3996,17 +3997,20 @@
     );
   }
 
+  function quickLogNearbyStatusText(sheet) {
+    if (sheet.notice) return sheet.notice;
+    return quickLogGeoSupported() ? '' : '当前浏览器不支持定位，请用搜索或本月可去。';
+  }
+
+  function quickLogNearbyItemsHTML(sheet) {
+    if (!sheet.nearby || !sheet.nearby.items || !sheet.nearby.items.length) return '';
+    return sheet.nearby.items.map(function (it) { return quickLogItemHTML(it.a, it.km); }).join('');
+  }
+
   function quickLogNearbySectionHTML(sheet) {
     var supported = quickLogGeoSupported();
     var locating = !!sheet.locating;
-    var statusText = sheet.notice || (supported ? '' : '当前浏览器不支持定位，请用搜索或本月可去。');
-    var nearbyHTML = '';
-    if (sheet.nearby && sheet.nearby.items && sheet.nearby.items.length) {
-      nearbyHTML =
-        '<div class="quick-log-list" id="quick-log-nearby-results">' +
-          sheet.nearby.items.map(function (it) { return quickLogItemHTML(it.a, it.km); }).join('') +
-        '</div>';
-    }
+    var statusText = quickLogNearbyStatusText(sheet);
     return (
       '<section class="quick-log-section quick-log-nearby" aria-labelledby="quick-log-nearby-heading">' +
         '<div class="quick-log-section-head">' +
@@ -4018,8 +4022,8 @@
           icon('locate') +
           '<span class="quick-log-nearby-label">' + esc(locating ? '正在定位…' : '用当前位置找最近') + '</span>' +
         '</button>' +
-        '<p class="quick-log-status' + (sheet.notice ? ' is-error' : '') + '" id="quick-log-nearby-status" role="status" aria-live="polite">' + esc(statusText) + '</p>' +
-        nearbyHTML +
+        '<p class="quick-log-status' + (sheet.notice ? ' is-error' : '') + '" id="quick-log-nearby-status" role="status" aria-live="polite" tabindex="-1">' + esc(statusText) + '</p>' +
+        '<div class="quick-log-list quick-log-nearby-results" id="quick-log-nearby-results">' + quickLogNearbyItemsHTML(sheet) + '</div>' +
       '</section>'
     );
   }
@@ -4070,17 +4074,49 @@
     );
   }
 
+  // 记录定位期间把焦点暂存在状态节点上的弹层实例（仅内存）。
+  var quickLogNearbyFocusSheet = null;
+
   function syncQuickLogNearbyButton() {
     var sheet = ui.sheet;
     if (!sheet || sheet.type !== 'quick-log') return;
     var btn = $('#quick-log-nearby-btn');
     if (!btn) return;
+    var status = $('#quick-log-nearby-status');
     var locating = !!sheet.locating;
-    btn.disabled = locating || !quickLogGeoSupported();
+    var disabled = locating || !quickLogGeoSupported();
+    if (disabled && document.activeElement === btn && status) {
+      // 原生 disabled 会让焦点掉到 body：先把焦点停在不重建的状态节点上，定位结束后再回按钮。
+      btn.disabled = true;
+      quickLogNearbyFocusSheet = sheet;
+      status.focus();
+    } else {
+      btn.disabled = disabled;
+      if (!disabled && quickLogNearbyFocusSheet === sheet && status && document.activeElement === status) {
+        quickLogNearbyFocusSheet = null;
+        btn.focus();
+      } else if (!locating && quickLogNearbyFocusSheet === sheet) {
+        quickLogNearbyFocusSheet = null;
+      }
+    }
     var text = locating ? '正在定位…' : '用当前位置找最近';
     var label = btn.querySelector('.quick-log-nearby-label');
     if (label) label.textContent = text;
     else btn.textContent = text;
+  }
+
+  function syncQuickLogNearby() {
+    // 只更新定位按钮、状态区文本与附近结果，不重建按钮与 aria-live 状态节点。
+    var sheet = ui.sheet;
+    if (!sheet || sheet.type !== 'quick-log') return;
+    syncQuickLogNearbyButton();
+    var status = $('#quick-log-nearby-status');
+    if (status) {
+      status.textContent = quickLogNearbyStatusText(sheet);
+      status.classList.toggle('is-error', !!sheet.notice);
+    }
+    var box = $('#quick-log-nearby-results');
+    if (box) box.innerHTML = quickLogNearbyItemsHTML(sheet);
   }
 
   function syncQuickLogResults() {
@@ -4099,12 +4135,12 @@
       sheet.locating = false;
       sheet.nearby = null;
       sheet.notice = '当前浏览器不支持定位，请用搜索或本月可去。';
-      syncQuickLogResults();
+      syncQuickLogNearby();
       return;
     }
     sheet.locating = true;
     sheet.notice = '';
-    syncQuickLogResults();
+    syncQuickLogNearby();
     var finish = function (ok, payload) {
       // 弹层已关闭或已切换到别的弹层时丢弃回调结果
       if (ui.sheet !== sheet || sheet.type !== 'quick-log') return;
@@ -4112,7 +4148,7 @@
       if (!ok) {
         sheet.nearby = null;
         sheet.notice = quickLogGeoErrorMessage(payload);
-        syncQuickLogResults();
+        syncQuickLogNearby();
         return;
       }
       var coords = payload && payload.coords ? payload.coords : null;
@@ -4121,7 +4157,7 @@
       if (!point) {
         sheet.nearby = null;
         sheet.notice = '定位失败，请用搜索或本月可去。';
-        syncQuickLogResults();
+        syncQuickLogNearby();
         return;
       }
       var items = [];
@@ -4135,7 +4171,7 @@
       items.sort(function (x, y) { return (x.km - y.km) || (x.a.id - y.a.id); });
       sheet.nearby = { point: point, items: items.slice(0, 5) };
       sheet.notice = '';
-      syncQuickLogResults();
+      syncQuickLogNearby();
     };
     try {
       navigator.geolocation.getCurrentPosition(

@@ -4077,13 +4077,17 @@ details[open] > .fold-summary .fold-chevron svg {
   overflow-wrap: anywhere;
 }
 
-.quick-log-status:empty {
-  display: none;
+.quick-log-status:focus {
+  outline: none;
 }
 
 .quick-log-status.is-error {
   color: var(--cinnabar-deep);
   font-weight: 600;
+}
+
+.quick-log-nearby-results:empty {
+  display: none;
 }
 
 .quick-log-empty {
