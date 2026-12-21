@@ -8778,29 +8778,48 @@ body.is-map-route .site-foot {
     font-size: 11.5px;
   }
 
+  /* 移动端权益地图：第一行模式/计数/筛选，第二行搜索常驻；展开后城市与 6 个筛选下拉依次排在其下 */
   .map-page[data-map-mode="benefits"] .map-toolbar {
     grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: 'mode count toggle';
+    grid-template-areas:
+      'mode count toggle'
+      'primary primary primary';
   }
 
   .map-page[data-map-mode="benefits"][data-filters-open="true"] .map-toolbar {
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
       'mode count toggle'
-      'primary primary primary'
+      'search search search'
+      'city city city'
       'panel panel panel';
   }
 
-  .map-page[data-filters-open="false"] .map-primary-filters {
+  .map-page[data-map-mode="benefits"] .map-primary-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .map-page[data-map-mode="benefits"][data-filters-open="false"] .map-primary-filters .map-select-wrap {
     display: none;
   }
 
-  .map-page[data-filters-open="true"] .map-primary-filters {
-    display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-    gap: 4px 6px;
+  .map-page[data-map-mode="benefits"][data-filters-open="true"] .map-primary-filters {
+    display: contents;
+  }
+
+  .map-page[data-map-mode="benefits"][data-filters-open="true"] .map-primary-filters .map-select-wrap {
+    grid-area: city;
     width: 100%;
-    min-width: 0;
+  }
+
+  .map-page[data-map-mode="benefits"][data-filters-open="true"] .map-primary-filters .map-search-wrap {
+    grid-area: search;
+    width: 100%;
+    max-width: none;
   }
 
   .map-primary-filters .map-select-wrap {
