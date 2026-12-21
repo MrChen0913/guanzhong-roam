@@ -5398,6 +5398,418 @@ for (const [vw, vh] of [[390, 844], [320, 640]]) {
   await homeRctx.close();
 }
 
+// ———————————————————————— 第三轮 UX 补全：首页「本月可去」与权益页「只看本月」（独立上下文） ————————————————————————
+const mthctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+await mthctx.addInitScript(freezeNowScript);
+const mthp = await mthctx.newPage();
+const mthErrors = [];
+mthp.on('console', m => { if (m.type() === 'error') mthErrors.push(`[console.error] ${m.text()}`); });
+mthp.on('pageerror', e => mthErrors.push(`[pageerror] ${e.message}`));
+await mthp.goto(BASE, { waitUntil: 'networkidle' });
+await mthp.waitForSelector('.home-page');
+await mthp.waitForTimeout(150);
+
+const mthHome = await mthp.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const byId = {};
+  all.forEach(a => { byId[a.id] = a; });
+  const month = R.monthOfISO(R.todayISO());
+  const visits = window.RoamApp.state.visits;
+  const block = document.querySelector('.month-block');
+  const grid = document.querySelector('.home-grid');
+  const shelf = document.querySelector('.city-shelf');
+  const afterGrid = !!(block && grid && (grid.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const beforeShelf = !!(block && shelf && (block.compareDocumentPosition(shelf) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const items = [...document.querySelectorAll('.month-block .month-pick')];
+  const ids = items.map(el => Number(el.getAttribute('data-id')));
+  const cards = data.attractions.filter(a => Array.isArray(a.bestMonths) && a.bestMonths.indexOf(month) !== -1 && !R.usageOf(a, visits).exhausted)
+    .sort((a, b) => (((R.usageOf(b, visits).remaining || 0) * b.gatePrice) - ((R.usageOf(a, visits).remaining || 0) * a.gatePrice)) || (b.gatePrice - a.gatePrice) || (a.id - b.id));
+  const refsList = (data.freeSpots || []).concat(data.paidSpots || []).filter(a => Array.isArray(a.bestMonths) && a.bestMonths.indexOf(month) !== -1).sort((a, b) => a.id - b.id);
+  const expectedIds = cards.concat(refsList).slice(0, 3).map(a => a.id);
+  const cardPositions = ids.map((id, i) => (id <= 100 ? i : -1)).filter(i => i >= 0);
+  const refPositions = ids.map((id, i) => (id > 100 ? i : -1)).filter(i => i >= 0);
+  const refBeforeCard = refPositions.some(i => cardPositions.some(ci => ci > i));
+  const itemsInfo = items.map(el => {
+    const id = Number(el.getAttribute('data-id'));
+    const a = byId[id];
+    const u = a ? R.usageOf(a, visits) : null;
+    const text = el.innerText.replace(/\s+/g, ' ').trim();
+    const valueText = (el.querySelector('.pick-value')?.innerText || '').replace(/\s+/g, ' ').trim();
+    let expectedValue = '';
+    if (a) {
+      if (R.isFreeSpot(a)) expectedValue = '免费开放地点';
+      else if (R.isPaidSpot(a)) expectedValue = '参考 ¥' + R.money(a.gatePrice);
+      else expectedValue = '+¥' + R.money(R.round2(a.gatePrice - a.cardPrice)) + ' 还剩 ' + (u.remaining || 0) + ' 次';
+    }
+    return {
+      id,
+      name: a ? a.name : '',
+      hasName: !!a && text.includes(a.name),
+      hasTag: !!el.querySelector('.pay-tag'),
+      hasMonthFlag: (el.querySelector('.season-flag')?.textContent || '').trim() === '本月',
+      valueText,
+      expectedValue,
+      valueOk: !!a && valueText.includes(expectedValue),
+      ref: id > 100,
+      sw: el.scrollWidth,
+      cw: el.clientWidth
+    };
+  });
+  const br = block ? block.getBoundingClientRect() : null;
+  return {
+    month,
+    blockExists: !!block,
+    afterGrid,
+    beforeShelf,
+    title: document.querySelector('#month-picks-title')?.textContent.trim() || '',
+    sub: (block?.querySelector('.section-sub')?.textContent || '').trim(),
+    link: document.querySelector('.month-block [data-action="go-month-benefits"]')?.innerText.trim() || '',
+    count: items.length,
+    ids,
+    expectedIds,
+    allKnown: ids.every(id => !!byId[id]),
+    allSuitable: ids.every(id => !!byId[id] && Array.isArray(byId[id].bestMonths) && byId[id].bestMonths.indexOf(12) !== -1),
+    exhaustedCards: ids.filter(id => id <= 100).filter(id => !!byId[id] && R.usageOf(byId[id], visits).exhausted),
+    refBeforeCard,
+    itemsInfo,
+    badValues: itemsInfo.filter(it => !it.hasName || !it.hasTag || !it.hasMonthFlag || !it.valueOk).map(it => ({ id: it.id, name: it.hasName, tag: it.hasTag, flag: it.hasMonthFlag, value: it.valueText, expectedValue: it.expectedValue })),
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth,
+    blockSW: block ? block.scrollWidth : -1,
+    blockCW: block ? block.clientWidth : -1,
+    blockInView: !!br && br.left >= -0.5 && br.right <= innerWidth + 0.5,
+    itemOverflow: itemsInfo.filter(it => it.sw > it.cw + 1).length
+  };
+});
+check('本月可去：首页 .month-block 位于 .home-grid 之后、.city-shelf 之前，标题/副标题/「看全部」齐全', mthHome.month === 12 && mthHome.blockExists && mthHome.afterGrid && mthHome.beforeShelf && mthHome.title === '本月可去' && mthHome.sub.includes('12 月') && mthHome.sub.includes('适宜游玩') && mthHome.sub.includes('还没用尽的年卡权益') && mthHome.link === '看全部', JSON.stringify({ month: mthHome.month, block: mthHome.blockExists, afterGrid: mthHome.afterGrid, beforeShelf: mthHome.beforeShelf, title: mthHome.title, sub: mthHome.sub, link: mthHome.link }));
+check('本月可去：首页恰 3 项，均查得且适宜 12 月、年卡未用尽、参考地点排在年卡之后，与推荐排序一致', mthHome.count === 3 && JSON.stringify(mthHome.ids) === JSON.stringify(mthHome.expectedIds) && mthHome.allKnown && mthHome.allSuitable && mthHome.exhaustedCards.length === 0 && !mthHome.refBeforeCard, JSON.stringify({ count: mthHome.count, ids: mthHome.ids, expectedIds: mthHome.expectedIds, allKnown: mthHome.allKnown, allSuitable: mthHome.allSuitable, exhausted: mthHome.exhaustedCards, refBeforeCard: mthHome.refBeforeCard }));
+check('本月可去：每项含名称、类型标签与「本月」标记，并按类型展示节省/剩余次数或参考说明', mthHome.itemsInfo.length === 3 && mthHome.badValues.length === 0, JSON.stringify(mthHome.badValues.length ? mthHome.badValues : mthHome.itemsInfo.map(it => ({ id: it.id, value: it.valueText }))));
+check('本月可去 390px：首页本月区块与条目无横向溢出', mthHome.sw <= mthHome.cw + 1 && mthHome.blockSW <= mthHome.blockCW + 1 && mthHome.blockInView && mthHome.itemOverflow === 0, JSON.stringify({ sw: mthHome.sw, cw: mthHome.cw, blockSW: mthHome.blockSW, blockCW: mthHome.blockCW, inView: mthHome.blockInView, itemOverflow: mthHome.itemOverflow }));
+
+const mthFirstPickName = await mthp.locator('.month-block .month-pick .pick-main > strong').first().textContent();
+await mthp.locator('.month-block .month-pick').first().focus();
+await mthp.keyboard.press('Enter');
+await mthp.waitForSelector('#sheet[open] #sheet-title');
+await mthp.waitForTimeout(100);
+const mthKeyOpen = await mthp.evaluate(() => ({
+  open: !!document.querySelector('#sheet')?.open,
+  title: document.querySelector('#sheet-title')?.textContent.trim() || '',
+  detail: !!document.querySelector('#sheet .sheet-body')
+}));
+check('本月可去：键盘 Enter 在首页本月条目上打开景点详情', mthKeyOpen.open && mthKeyOpen.detail && mthKeyOpen.title === (mthFirstPickName || '').trim(), JSON.stringify({ open: mthKeyOpen.open, title: mthKeyOpen.title, expected: (mthFirstPickName || '').trim() }));
+await mthp.keyboard.press('Escape');
+await mthp.waitForSelector('#sheet', { state: 'hidden' });
+await mthp.waitForTimeout(80);
+const mthFocusBack = await mthp.evaluate(() => {
+  const btn = document.querySelector('.month-block .month-pick');
+  return { activeIsTrigger: document.activeElement === btn, activeCls: document.activeElement ? document.activeElement.className : '' };
+});
+check('本月可去：关闭详情后焦点回到首页本月条目', mthFocusBack.activeIsTrigger, JSON.stringify(mthFocusBack));
+
+// 写入 1 条已用记录后，核对「看全部」的筛选结果与待用免费价值重算
+const mthSeed = await mthp.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const today = R.todayISO();
+  const month = R.monthOfISO(today);
+  const suitableFree = data.attractions.filter(a => a.cardPrice === 0 && Array.isArray(a.bestMonths) && a.bestMonths.indexOf(month) !== -1);
+  const target = suitableFree.find(a => (R.usageOf(a, []).remaining || 0) >= 2) || suitableFree[0] || data.attractions.find(a => a.cardPrice === 0);
+  const st = {
+    activationDate: null, nickname: '', cardPrice: 200, catalogVersion: data.meta.catalogVersion,
+    visits: [{ id: 'v-mth-seed', attractionId: target.id, date: today, note: '' }],
+    plans: [], home: null, myLocation: null
+  };
+  localStorage.setItem('guanzhong-roam-v1', JSON.stringify(st));
+  return { id: target.id, name: target.name, month: month };
+});
+await mthp.reload({ waitUntil: 'networkidle' });
+await mthp.waitForSelector('.month-block');
+await mthp.waitForTimeout(120);
+await mthp.locator('.month-block [data-action="go-month-benefits"]').click();
+await mthp.waitForSelector('.page--ledger');
+await mthp.waitForTimeout(150);
+
+const mthBenefit = await mthp.evaluate((seedId) => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const month = R.monthOfISO(R.todayISO());
+  const visits = window.RoamApp.state.visits;
+  const expected = all.filter(a => Array.isArray(a.bestMonths) && a.bestMonths.indexOf(month) !== -1);
+  const expCard = expected.filter(a => !R.isReferenceSpot(a)).length;
+  const expFree = expected.filter(a => R.isFreeSpot(a)).length;
+  const expPaid = expected.filter(a => R.isPaidSpot(a)).length;
+  let expWaiting = 0;
+  expected.forEach(a => {
+    if (R.isReferenceSpot(a)) return;
+    if (a.cardPrice === 0) expWaiting += (R.usageOf(a, visits).remaining || 0) * a.gatePrice;
+  });
+  expWaiting = R.round2(expWaiting);
+  let fullWaiting = 0;
+  expected.forEach(a => {
+    if (R.isReferenceSpot(a)) return;
+    if (a.cardPrice === 0) fullWaiting += (R.usageOf(a, []).remaining || 0) * a.gatePrice;
+  });
+  fullWaiting = R.round2(fullWaiting);
+  const bar = document.querySelector('#benefit-results .filter-bar');
+  const toggle = document.querySelector('[data-action="benefit-month-toggle"]');
+  const chips = [...document.querySelectorAll('#benefit-filter-chips .filter-chip')];
+  const monthChip = chips.find(c => c.getAttribute('data-filter-key') === 'month');
+  const breakdown = document.querySelector('.filter-breakdown')?.textContent || '';
+  const parts = (breakdown.match(/\d+/g) || []).map(Number);
+  const trect = toggle ? toggle.getBoundingClientRect() : null;
+  const tools = document.querySelector('.filter-tools');
+  const chipsEl = document.querySelector('#benefit-filter-chips');
+  const tr = tools ? tools.getBoundingClientRect() : null;
+  return {
+    hash: location.hash,
+    month,
+    total: all.length,
+    expectedCount: expected.length,
+    expCard,
+    expFree,
+    expPaid,
+    expWaiting,
+    expWaitingText: R.money(expWaiting),
+    fullWaiting,
+    seedUsed: visits.some(v => v && v.attractionId === seedId),
+    visits: visits.length,
+    count: bar ? Number(bar.getAttribute('data-result-count')) : -1,
+    rows: document.querySelectorAll('#benefit-results .ledger-row').length,
+    toggleExists: !!toggle,
+    togglePressed: toggle ? toggle.getAttribute('aria-pressed') : '',
+    toggleText: toggle ? toggle.innerText.trim() : '',
+    toggleActive: toggle ? toggle.classList.contains('is-active') : false,
+    toggleH: trect ? Math.round(trect.height) : 0,
+    toggleInView: !!trect && trect.left >= -0.5 && trect.right <= innerWidth + 0.5,
+    toolsSW: tools ? tools.scrollWidth : -1,
+    toolsCW: tools ? tools.clientWidth : -1,
+    toolsInView: !!tr && tr.left >= -0.5 && tr.right <= innerWidth + 0.5,
+    chipsSW: chipsEl ? chipsEl.scrollWidth : -1,
+    chipsCW: chipsEl ? chipsEl.clientWidth : -1,
+    chipsInside: chipsEl ? chipsEl.getBoundingClientRect().left >= -0.5 && chipsEl.getBoundingClientRect().right <= innerWidth + 0.5 : false,
+    monthChip: monthChip ? monthChip.innerText.replace(/\s+/g, ' ').trim() : '',
+    chipCount: chips.length,
+    summaryMain: (document.querySelector('.filter-summary-main')?.innerText || '').replace(/\s+/g, ' ').trim(),
+    summarySub: (document.querySelector('.filter-summary-sub')?.innerText || '').replace(/\s+/g, ' ').trim(),
+    breakdown,
+    breakdownSum: parts.slice(0, 3).reduce((a, b) => a + b, 0),
+    announcer: document.querySelector('#benefit-announcer')?.textContent.trim() || '',
+    hintPresent: !!document.querySelector('#benefit-results .home-hint'),
+    sw: document.documentElement.scrollWidth,
+    cw: document.documentElement.clientWidth
+  };
+}, mthSeed.id);
+check('只看本月：首页点「看全部」路由到 #/benefits，开关为按下态并含 12 月，chip 为「适宜月份 12 月」', mthBenefit.hash === '#/benefits' && mthBenefit.month === 12 && mthBenefit.seedUsed && mthBenefit.toggleExists && mthBenefit.togglePressed === 'true' && mthBenefit.toggleActive && mthBenefit.toggleText.includes('12 月') && mthBenefit.monthChip.includes('适宜月份 12 月') && mthBenefit.hintPresent, JSON.stringify({ hash: mthBenefit.hash, pressed: mthBenefit.togglePressed, text: mthBenefit.toggleText, active: mthBenefit.toggleActive, chip: mthBenefit.monthChip, seedUsed: mthBenefit.seedUsed, hint: mthBenefit.hintPresent }));
+check('只看本月：结果数等于 CARD_DATA 中适宜 12 月的项数，摘要分项之和与结果数一致', mthBenefit.count === mthBenefit.expectedCount && mthBenefit.rows === mthBenefit.expectedCount && mthBenefit.breakdownSum === mthBenefit.expectedCount && mthBenefit.summaryMain.includes('筛出 ' + mthBenefit.expectedCount + ' 项') && mthBenefit.summaryMain.includes('年卡 ' + mthBenefit.expCard) && mthBenefit.summaryMain.includes('免费地点 ' + mthBenefit.expFree) && mthBenefit.summaryMain.includes('付费地点 ' + mthBenefit.expPaid) && mthBenefit.announcer === '筛出 ' + mthBenefit.expectedCount + ' 项', JSON.stringify({ count: mthBenefit.count, rows: mthBenefit.rows, expected: mthBenefit.expectedCount, breakdown: mthBenefit.breakdown, breakdownSum: mthBenefit.breakdownSum, summary: mthBenefit.summaryMain, announcer: mthBenefit.announcer }));
+check('只看本月：待用免费价值按筛选后的年卡免费项与已用记录重算比对', mthBenefit.visits === 1 && mthBenefit.expWaiting < mthBenefit.fullWaiting && mthBenefit.summarySub.includes('待用免费价值 ¥' + mthBenefit.expWaitingText), JSON.stringify({ visits: mthBenefit.visits, expWaiting: mthBenefit.expWaiting, fullWaiting: mthBenefit.fullWaiting, sub: mthBenefit.summarySub }));
+check('只看本月 390px：开关/筛选工具条/chips 无横向溢出且开关高度 ≥44px', mthBenefit.sw <= mthBenefit.cw + 1 && mthBenefit.toggleInView && mthBenefit.toolsInView && mthBenefit.toolsSW <= mthBenefit.toolsCW + 1 && mthBenefit.chipsInside && mthBenefit.chipsSW <= mthBenefit.chipsCW + 1 && mthBenefit.toggleH >= 44, JSON.stringify({ sw: mthBenefit.sw, cw: mthBenefit.cw, toggleInView: mthBenefit.toggleInView, toggleH: mthBenefit.toggleH, toolsSW: mthBenefit.toolsSW, toolsCW: mthBenefit.toolsCW, toolsInView: mthBenefit.toolsInView, chipsSW: mthBenefit.chipsSW, chipsCW: mthBenefit.chipsCW, chipsInside: mthBenefit.chipsInside }));
+
+await mthp.locator('[data-action="benefit-month-toggle"]').click();
+await mthp.waitForTimeout(120);
+const mthOff = await mthp.evaluate(() => ({
+  pressed: document.querySelector('[data-action="benefit-month-toggle"]')?.getAttribute('aria-pressed'),
+  text: document.querySelector('[data-action="benefit-month-toggle"]')?.innerText.trim() || '',
+  active: document.querySelector('[data-action="benefit-month-toggle"]')?.classList.contains('is-active'),
+  monthChip: document.querySelectorAll('#benefit-filter-chips [data-filter-key="month"]').length,
+  count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count')),
+  rows: document.querySelectorAll('#benefit-results .ledger-row').length,
+  announcer: document.querySelector('#benefit-announcer')?.textContent.trim() || ''
+}));
+check('只看本月：再次点击开关关闭，aria-pressed=false、无月份 chip、结果恢复全量', mthOff.pressed === 'false' && !mthOff.active && mthOff.text === '只看本月' && mthOff.monthChip === 0 && mthOff.count === mthBenefit.total && mthOff.rows === mthBenefit.total && mthOff.announcer === '筛出 ' + mthBenefit.total + ' 项', JSON.stringify(mthOff));
+
+await mthp.locator('[data-action="benefit-month-toggle"]').click();
+await mthp.waitForTimeout(120);
+const mthOnAgain = await mthp.evaluate(() => ({
+  pressed: document.querySelector('[data-action="benefit-month-toggle"]')?.getAttribute('aria-pressed'),
+  text: document.querySelector('[data-action="benefit-month-toggle"]')?.innerText.trim() || '',
+  monthChip: (document.querySelector('#benefit-filter-chips [data-filter-key="month"]')?.innerText || '').replace(/\s+/g, ' ').trim(),
+  count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count'))
+}));
+check('只看本月：再次开启恢复 12 月筛选数量与月份 chip', mthOnAgain.pressed === 'true' && mthOnAgain.text.includes('12 月') && mthOnAgain.monthChip.includes('适宜月份 12 月') && mthOnAgain.count === mthBenefit.expectedCount, JSON.stringify(mthOnAgain));
+
+await mthp.locator('#benefit-filter-chips [data-filter-key="month"]').click();
+await mthp.waitForTimeout(120);
+const mthChipRemoved = await mthp.evaluate(() => ({
+  pressed: document.querySelector('[data-action="benefit-month-toggle"]')?.getAttribute('aria-pressed'),
+  text: document.querySelector('[data-action="benefit-month-toggle"]')?.innerText.trim() || '',
+  active: document.querySelector('[data-action="benefit-month-toggle"]')?.classList.contains('is-active'),
+  monthChip: document.querySelectorAll('#benefit-filter-chips [data-filter-key="month"]').length,
+  chips: document.querySelectorAll('#benefit-filter-chips .filter-chip').length,
+  count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count')),
+  rows: document.querySelectorAll('#benefit-results .ledger-row').length
+}));
+check('只看本月：点月份 chip 的移除后结果恢复全量且开关关闭', mthChipRemoved.pressed === 'false' && !mthChipRemoved.active && mthChipRemoved.text === '只看本月' && mthChipRemoved.monthChip === 0 && mthChipRemoved.chips === 0 && mthChipRemoved.count === mthBenefit.total && mthChipRemoved.rows === mthBenefit.total, JSON.stringify(mthChipRemoved));
+
+await mthp.locator('[data-action="benefit-month-toggle"]').click();
+await mthp.waitForTimeout(120);
+await mthp.locator('#benefit-results .filter-bar [data-action="clear-filters"]').click();
+await mthp.waitForTimeout(150);
+const mthCleared = await mthp.evaluate(() => ({
+  pressed: document.querySelector('[data-action="benefit-month-toggle"]')?.getAttribute('aria-pressed'),
+  text: document.querySelector('[data-action="benefit-month-toggle"]')?.innerText.trim() || '',
+  monthChip: document.querySelectorAll('#benefit-filter-chips [data-filter-key="month"]').length,
+  chips: document.querySelectorAll('#benefit-filter-chips .filter-chip').length,
+  count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count')),
+  rows: document.querySelectorAll('#benefit-results .ledger-row').length
+}));
+check('只看本月：开启后点「清空筛选」恢复全量且开关关闭', mthCleared.pressed === 'false' && mthCleared.text === '只看本月' && mthCleared.monthChip === 0 && mthCleared.chips === 0 && mthCleared.count === mthBenefit.total && mthCleared.rows === mthBenefit.total, JSON.stringify(mthCleared));
+
+// 叠加筛选：月份 × 城市 × 状态 + 矩阵视图
+await mthp.locator('[data-action="benefit-month-toggle"]').click();
+await mthp.waitForTimeout(100);
+if (await mthp.locator('#benefit-filter-panel').isHidden()) {
+  await mthp.locator('#benefit-filter-toggle').click();
+  await mthp.waitForTimeout(120);
+}
+await mthp.selectOption('#filter-city', '西安');
+await mthp.waitForTimeout(120);
+await mthp.selectOption('#filter-status', 'unused');
+await mthp.waitForTimeout(150);
+const mthCombo = await mthp.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const month = R.monthOfISO(R.todayISO());
+  const visits = window.RoamApp.state.visits;
+  const expectedIds = all.filter(a => a.city === '西安' && Array.isArray(a.bestMonths) && a.bestMonths.indexOf(month) !== -1 && R.usageOf(a, visits).used === 0).map(a => a.id);
+  const ids = [...document.querySelectorAll('#benefit-results .ledger-row')].map(el => Number(el.getAttribute('data-id')));
+  const chips = [...document.querySelectorAll('#benefit-filter-chips .filter-chip')].map(c => ({ key: c.getAttribute('data-filter-key'), text: c.innerText.replace(/\s+/g, ' ').trim() }));
+  return {
+    expectedIds,
+    ids,
+    count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count')),
+    rows: ids.length,
+    togglePressed: document.querySelector('[data-action="benefit-month-toggle"]')?.getAttribute('aria-pressed'),
+    chips,
+    announcer: document.querySelector('#benefit-announcer')?.textContent.trim() || ''
+  };
+});
+check('只看本月：与城市「西安」+ 状态「未使用」叠加，结果均满足西安/适宜 12 月/未使用且数量与页面内计算一致', mthCombo.count === mthCombo.expectedIds.length && mthCombo.rows === mthCombo.expectedIds.length && JSON.stringify(mthCombo.ids) === JSON.stringify(mthCombo.expectedIds) && mthCombo.togglePressed === 'true' && mthCombo.chips.length === 3 && mthCombo.chips.some(c => c.key === 'month' && c.text.includes('适宜月份 12 月')) && mthCombo.chips.some(c => c.key === 'city' && c.text.includes('西安')) && mthCombo.chips.some(c => c.key === 'status' && c.text.includes('未使用')) && mthCombo.announcer === '筛出 ' + mthCombo.expectedIds.length + ' 项', JSON.stringify({ count: mthCombo.count, expected: mthCombo.expectedIds.length, ids: mthCombo.ids, expectedIds: mthCombo.expectedIds, chips: mthCombo.chips, announcer: mthCombo.announcer }));
+
+await mthp.locator('[data-action="benefit-view"][data-view="matrix"]').click();
+await mthp.waitForTimeout(150);
+const mthMatrix = await mthp.evaluate(() => {
+  const R = window.RoamCore;
+  const data = window.CARD_DATA;
+  const all = data.attractions.concat(data.freeSpots || [], data.paidSpots || []);
+  const byId = {};
+  all.forEach(a => { byId[a.id] = a; });
+  const month = R.monthOfISO(R.todayISO());
+  const visits = window.RoamApp.state.visits;
+  const expectedIds = all.filter(a => a.city === '西安' && Array.isArray(a.bestMonths) && a.bestMonths.indexOf(month) !== -1 && R.usageOf(a, visits).used === 0).map(a => a.id).sort((a, b) => a - b);
+  const rows = [...document.querySelectorAll('.ledger-matrix tbody tr')];
+  const chips = [...document.querySelectorAll('.ledger-matrix .mx-chip')];
+  const chipIds = chips.map(c => Number(c.getAttribute('data-id')));
+  const bad = chipIds.filter(id => !byId[id] || !Array.isArray(byId[id].bestMonths) || byId[id].bestMonths.indexOf(month) === -1);
+  const uniq = [...new Set(chipIds)].sort((a, b) => a - b);
+  return {
+    rows: rows.length,
+    chipCount: chips.length,
+    bad,
+    uniq,
+    expectedIds,
+    hintPresent: !!document.querySelector('#benefit-results .home-hint'),
+    togglePressed: document.querySelector('[data-action="benefit-month-toggle"]')?.getAttribute('aria-pressed'),
+    count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count'))
+  };
+});
+check('只看本月：切到「月份 × 距离」仍有 12 行，所有 chip 均适宜 12 月且与叠加筛选集合一致', mthMatrix.rows === 12 && mthMatrix.chipCount > 0 && mthMatrix.bad.length === 0 && JSON.stringify(mthMatrix.uniq) === JSON.stringify(mthMatrix.expectedIds) && mthMatrix.count === mthMatrix.expectedIds.length && mthMatrix.togglePressed === 'true' && mthMatrix.hintPresent, JSON.stringify({ rows: mthMatrix.rows, chips: mthMatrix.chipCount, bad: mthMatrix.bad, uniq: mthMatrix.uniq, expected: mthMatrix.expectedIds, hint: mthMatrix.hintPresent }));
+
+await mthp.locator('#benefit-results .filter-bar [data-action="clear-filters"]').click();
+await mthp.waitForTimeout(150);
+await mthp.locator('[data-action="benefit-view"][data-view="list"]').click();
+await mthp.waitForTimeout(120);
+await mthp.locator('[data-action="benefit-month-toggle"]').click();
+await mthp.waitForTimeout(100);
+await mthp.fill('#benefit-search', '不存在的关键词task3');
+await mthp.waitForTimeout(150);
+const mthEmpty = await mthp.evaluate(() => {
+  const empty = document.querySelector('#benefit-results .empty-state--ledger');
+  const r = empty ? empty.getBoundingClientRect() : null;
+  return {
+    emptyVisible: !!empty && !!r && r.width > 0 && r.height > 0,
+    text: (empty?.innerText || '').replace(/\s+/g, ' ').trim(),
+    clearBtn: !!empty?.querySelector('[data-action="clear-filters"]'),
+    hintPresent: !!document.querySelector('#benefit-results .home-hint'),
+    togglePressed: document.querySelector('[data-action="benefit-month-toggle"]')?.getAttribute('aria-pressed'),
+    count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count'))
+  };
+});
+check('只看本月：启用后搜索不存在的词显示空态，含「只看本月」提示与清空按钮，设家提示条保留', mthEmpty.emptyVisible && mthEmpty.text.includes('只看本月') && mthEmpty.text.includes('若启用了『只看本月』，可移除该条件或放宽其他筛选。') && mthEmpty.clearBtn && mthEmpty.hintPresent && mthEmpty.togglePressed === 'true' && mthEmpty.count === 0, JSON.stringify(mthEmpty));
+await mthp.locator('#benefit-results .empty-state [data-action="clear-filters"]').click();
+await mthp.waitForTimeout(150);
+const mthRecovered = await mthp.evaluate(() => ({
+  count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count')),
+  rows: document.querySelectorAll('#benefit-results .ledger-row').length,
+  pressed: document.querySelector('[data-action="benefit-month-toggle"]')?.getAttribute('aria-pressed'),
+  text: document.querySelector('[data-action="benefit-month-toggle"]')?.innerText.trim() || '',
+  search: document.querySelector('#benefit-search')?.value
+}));
+check('只看本月：空态点「清空全部筛选」恢复全量且开关关闭、搜索清空', mthRecovered.count === mthBenefit.total && mthRecovered.rows === mthBenefit.total && mthRecovered.pressed === 'false' && mthRecovered.text === '只看本月' && mthRecovered.search === '', JSON.stringify(mthRecovered));
+check('本月可去与只看本月 390px 流程无 console.error / pageerror', mthErrors.length === 0, mthErrors.join(' || '));
+await mthctx.close();
+
+// —— 320px：首页本月区块与权益页开关/工具条/chips 不溢出 ——
+const mthSctx = await browser.newContext({ viewport: { width: 320, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+await mthSctx.addInitScript(freezeNowScript);
+const mthSp = await mthSctx.newPage();
+const mthSErrors = [];
+mthSp.on('console', m => { if (m.type() === 'error') mthSErrors.push(`[console.error] ${m.text()}`); });
+mthSp.on('pageerror', e => mthSErrors.push(`[pageerror] ${e.message}`));
+await mthSp.goto(BASE, { waitUntil: 'networkidle' });
+await mthSp.waitForSelector('.month-block');
+await mthSp.waitForTimeout(150);
+const mthHome320 = await mthSp.evaluate(() => {
+  const doc = document.documentElement;
+  const block = document.querySelector('.month-block');
+  const br = block.getBoundingClientRect();
+  const items = [...document.querySelectorAll('.month-block .month-pick')];
+  return {
+    sw: doc.scrollWidth,
+    cw: doc.clientWidth,
+    count: items.length,
+    blockSW: block.scrollWidth,
+    blockCW: block.clientWidth,
+    blockInView: br.left >= -0.5 && br.right <= innerWidth + 0.5,
+    itemOverflow: items.filter(el => el.scrollWidth > el.clientWidth + 1).length,
+    itemInView: items.every(el => { const r = el.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5; })
+  };
+});
+check('本月可去 320px：首页本月区块 3 项在视口内且无横向溢出', mthHome320.count === 3 && mthHome320.sw <= mthHome320.cw + 1 && mthHome320.blockSW <= mthHome320.blockCW + 1 && mthHome320.blockInView && mthHome320.itemOverflow === 0 && mthHome320.itemInView, JSON.stringify(mthHome320));
+await mthSp.locator('.month-block [data-action="go-month-benefits"]').click();
+await mthSp.waitForSelector('.page--ledger');
+await mthSp.waitForTimeout(150);
+const mthBenefit320 = await mthSp.evaluate(() => {
+  const doc = document.documentElement;
+  const toggle = document.querySelector('[data-action="benefit-month-toggle"]');
+  const tools = document.querySelector('.filter-tools');
+  const chips = document.querySelector('#benefit-filter-chips');
+  const tr = toggle.getBoundingClientRect();
+  const tor = tools.getBoundingClientRect();
+  const cr = chips.getBoundingClientRect();
+  return {
+    sw: doc.scrollWidth,
+    cw: doc.clientWidth,
+    toggleH: Math.round(tr.height),
+    toggleInView: tr.left >= -0.5 && tr.right <= innerWidth + 0.5,
+    toolsSW: tools.scrollWidth,
+    toolsCW: tools.clientWidth,
+    toolsInView: tor.left >= -0.5 && tor.right <= innerWidth + 0.5,
+    chipsSW: chips.scrollWidth,
+    chipsCW: chips.clientWidth,
+    chipsInView: cr.left >= -0.5 && cr.right <= innerWidth + 0.5,
+    pressed: toggle.getAttribute('aria-pressed'),
+    chipText: (chips.querySelector('[data-filter-key="month"]')?.innerText || '').replace(/\s+/g, ' ').trim(),
+    count: Number(document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count'))
+  };
+});
+check('只看本月 320px：开关高度 ≥44px，开关/筛选工具条/月份 chip 在视口内且无横向溢出', mthBenefit320.sw <= mthBenefit320.cw + 1 && mthBenefit320.toggleH >= 44 && mthBenefit320.toggleInView && mthBenefit320.toolsSW <= mthBenefit320.toolsCW + 1 && mthBenefit320.toolsInView && mthBenefit320.chipsSW <= mthBenefit320.chipsCW + 1 && mthBenefit320.chipsInView && mthBenefit320.pressed === 'true' && mthBenefit320.chipText.includes('适宜月份 12 月') && mthBenefit320.count > 0, JSON.stringify(mthBenefit320));
+check('本月可去与只看本月 320px 流程无 console.error / pageerror', mthSErrors.length === 0, mthSErrors.join(' || '));
+await mthSctx.close();
+
 // ———————————————————————— file:// 直接打开 ————————————————————————
 const fctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 const fp = await fctx.newPage();

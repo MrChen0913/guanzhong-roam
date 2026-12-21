@@ -68,7 +68,7 @@
   }
 
   function defaultFilters() {
-    return { query: '', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all' };
+    return { query: '', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', month: 'all' };
   }
 
   var FILTER_FIELDS = [
@@ -77,7 +77,8 @@
     { key: 'category', label: '类别', def: '全部' },
     { key: 'benefit', label: '权益类型', def: 'all' },
     { key: 'status', label: '使用状态', def: 'all' },
-    { key: 'bookable', label: '预约要求', def: 'all' }
+    { key: 'bookable', label: '预约要求', def: 'all' },
+    { key: 'month', label: '适宜月份', def: 'all' }
   ];
 
   function activeFilterEntries() {
@@ -93,6 +94,8 @@
         text = value === 'unused' ? '未使用' : (value === 'available' ? '仍可用' : (value === 'exhausted' ? '次数已用完' : (value === 'visited' ? '已打卡' : value)));
       } else if (field.key === 'bookable') {
         text = value === 'sameDay' ? '当日可约' : (value === 'advance' ? '需提前预约' : value);
+      } else if (field.key === 'month') {
+        text = value + ' 月';
       }
       out.push({ key: field.key, label: field.label, value: value, text: text });
     });
@@ -518,6 +521,10 @@
       ui.filters = defaultFilters();
       ui.filters.city = opts.city;
     }
+    if (opts.month) {
+      ui.filters = defaultFilters();
+      ui.filters.month = String(opts.month);
+    }
     if (opts.planId) ui.highlightPlan = opts.planId;
     updateNav();
     render();
@@ -777,11 +784,49 @@
     );
   }
 
+  function monthPickHTML(a) {
+    var u = Core.usageOf(a, state.visits);
+    var freeOpen = isFreeOpen(a);
+    var paidOpen = isPaidOpen(a);
+    var valueHTML;
+    if (freeOpen) {
+      valueHTML = '<span class="pick-value month-pick-ref"><strong>免费开放地点</strong></span>';
+    } else if (paidOpen) {
+      valueHTML = '<span class="pick-value month-pick-ref"><strong>参考 ¥' + esc(money(a.gatePrice)) + '</strong></span>';
+    } else {
+      valueHTML = '<span class="pick-value"><strong>+¥' + esc(money(Core.round2(a.gatePrice - a.cardPrice))) + '</strong><small>还剩 ' + esc(String(u.remaining || 0)) + ' 次</small></span>';
+    }
+    return (
+      '<button class="month-pick" type="button" data-action="open-attraction" data-id="' + esc(String(a.id)) + '">' +
+        '<span class="pick-main">' +
+          '<strong>' + esc(a.name) + '</strong>' +
+          '<small>' + esc(a.city + ' · ' + a.area) + '</small>' +
+          '<span class="month-pick-tags">' + ledgerTypeTag(a) + '<span class="season-flag">本月</span></span>' +
+        '</span>' +
+        valueHTML +
+        icon('arrow') +
+      '</button>'
+    );
+  }
+
   function renderHome() {
     var today = Core.todayISO();
     var stats = Core.getStats(ATTRACTIONS, state.visits, state.cardPrice);
     var info = getCardInfo(today);
     var entries = summarizePlans();
+    var monthPicks = monthPickList(3);
+    var monthNow = currentMonth();
+    var monthHTML = '';
+    if (monthPicks.length) {
+      monthHTML =
+        '<section class="folio month-block" aria-labelledby="month-picks-title">' +
+          '<div class="section-head">' +
+            '<div><h2 class="section-title" id="month-picks-title">本月可去</h2><p class="section-sub">' + esc((monthNow !== null ? monthNow : '') + ' 月适宜游玩，先看还没用尽的年卡权益。') + '</p></div>' +
+            '<button class="link-btn" type="button" data-action="go-month-benefits">看全部</button>' +
+          '</div>' +
+          '<div class="month-picks">' + monthPicks.map(monthPickHTML).join('') + '</div>' +
+        '</section>';
+    }
 
     var picks = ATTRACTIONS.filter(function (a) {
       if (a.cardPrice !== 0) return false;
@@ -868,6 +913,7 @@
             picksHTML +
           '</section>' +
         '</div>' +
+        monthHTML +
         '<section class="city-shelf" aria-labelledby="city-title">' +
           '<div class="section-head">' +
             '<div><h2 class="section-title" id="city-title">十城翻册</h2><p class="section-sub">从长安出发，沿渭河、黄河与汉水，一城一册。</p></div>' +
@@ -887,7 +933,7 @@
 
   function hasActiveFilters() {
     var f = ui.filters;
-    return !!(String(f.query || '').trim() || f.city !== '全部' || f.grade !== '全部' || f.category !== '全部' || f.benefit !== 'all' || f.status !== 'all' || f.bookable !== 'all');
+    return !!(String(f.query || '').trim() || f.city !== '全部' || f.grade !== '全部' || f.category !== '全部' || f.benefit !== 'all' || f.status !== 'all' || f.bookable !== 'all' || f.month !== 'all');
   }
 
   function monthInfoFor(a) {
@@ -1195,8 +1241,17 @@
     );
   }
 
-  function renderBenefitResults() {
+  function benefitFilteredSpots() {
     var filtered = Core.filterAttractions(ALL_SPOTS, ui.filters, state.visits);
+    if (ui.filters.month !== 'all') {
+      var month = Number(ui.filters.month);
+      filtered = filtered.filter(function (a) { return spotSuitableInMonth(a, month); });
+    }
+    return filtered;
+  }
+
+  function renderBenefitResults() {
+    var filtered = benefitFilteredSpots();
     var stats = Core.getStats(ATTRACTIONS, state.visits, state.cardPrice);
     var waitingFree = 0;
     var cardCount = 0;
@@ -1255,7 +1310,7 @@
         '<div class="empty-state empty-state--ledger">' +
           '<span class="empty-seal" aria-hidden="true">无</span>' +
           '<h3>没有符合条件的权益</h3>' +
-          '<p>换个关键词，或者放宽城市、等级、类别、状态与预约要求筛选。搜索支持名称、别名、区域、标签、开放/参考提示与简介，多个词用空格分开。</p>' +
+          '<p>换个关键词，或者放宽城市、等级、类别、状态与预约要求筛选。若启用了『只看本月』，可移除该条件或放宽其他筛选。搜索支持名称、别名、区域、标签、开放/参考提示与简介，多个词用空格分开。</p>' +
           '<button class="btn btn--primary" type="button" data-action="clear-filters">清空全部筛选</button>' +
         '</div>';
       return html;
@@ -1293,6 +1348,14 @@
       var label = btn.querySelector('.filter-toggle-label');
       if (label) label.textContent = benefitFilterToggleLabel(open, entries.length);
     }
+    var monthBtn = document.querySelector('[data-action="benefit-month-toggle"]');
+    if (monthBtn) {
+      var cm = currentMonth();
+      var monthActive = cm !== null && ui.filters.month === String(cm);
+      monthBtn.classList.toggle('is-active', monthActive);
+      monthBtn.setAttribute('aria-pressed', monthActive ? 'true' : 'false');
+      monthBtn.textContent = monthActive ? '只看本月 · ' + cm + ' 月' : '只看本月';
+    }
     var chips = $('#benefit-filter-chips');
     if (chips) chips.innerHTML = benefitFilterChipsHTML(entries);
   }
@@ -1325,10 +1388,13 @@
     var benefitOpts = benefitOptionsHTML(f.benefit);
     var statusOpts = statusOptionsHTML(f.status);
     var bookableOpts = bookableOptionsHTML(f.bookable);
-    var initialCount = Core.filterAttractions(ALL_SPOTS, ui.filters, state.visits).length;
+    var initialCount = benefitFilteredSpots().length;
     var filterOpen = !!ui.benefitFiltersOpen;
     var filterEntries = activeFilterEntries();
     var filterToggleText = benefitFilterToggleLabel(filterOpen, filterEntries.length);
+    var monthNow = currentMonth();
+    var monthActive = monthNow !== null && f.month === String(monthNow);
+    var monthToggleText = monthActive ? '只看本月 · ' + monthNow + ' 月' : '只看本月';
 
     return (
       '<div class="page page--ledger">' +
@@ -1351,6 +1417,7 @@
               '<kbd aria-hidden="true">/</kbd>' +
             '</div>' +
             '<div class="filter-tools">' +
+              '<button class="month-toggle-btn' + (monthActive ? ' is-active' : '') + '" type="button" data-action="benefit-month-toggle" aria-pressed="' + (monthActive ? 'true' : 'false') + '">' + esc(monthToggleText) + '</button>' +
               '<button class="filter-toggle" id="benefit-filter-toggle" type="button" data-action="benefit-filter-toggle" aria-expanded="' + (filterOpen ? 'true' : 'false') + '" aria-controls="benefit-filter-panel"><span class="filter-toggle-label">' + esc(filterToggleText) + '</span></button>' +
               '<div class="filter-chips" id="benefit-filter-chips" role="group" aria-label="已选筛选条件">' + benefitFilterChipsHTML(filterEntries) + '</div>' +
             '</div>' +
@@ -5095,6 +5162,9 @@
         case 'open-city':
           navigate('benefits', { city: actionEl.getAttribute('data-city') });
           break;
+        case 'go-month-benefits':
+          navigate('benefits', { month: currentMonth() });
+          break;
         case 'clear-filters':
           ui.filters = defaultFilters();
           render();
@@ -5113,6 +5183,14 @@
           ui.benefitFiltersOpen = !ui.benefitFiltersOpen;
           syncBenefitFilterChrome();
           break;
+        case 'benefit-month-toggle': {
+          var cmNow = currentMonth();
+          if (cmNow === null) break;
+          ui.filters.month = ui.filters.month === String(cmNow) ? 'all' : String(cmNow);
+          syncBenefitFilterChrome();
+          syncBenefitResults();
+          break;
+        }
         case 'remove-filter': {
           var filterKey = actionEl.getAttribute('data-filter-key');
           var fieldDef = null;
