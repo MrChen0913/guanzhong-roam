@@ -5027,6 +5027,7 @@ await homeDp.locator('#benefit-results .empty-state [data-action="clear-filters"
 await homeDp.waitForSelector('.ledger-matrix');
 await homeDp.waitForTimeout(100);
 
+await homeDp.evaluate(() => { window.__geoMock.mode = 'pending'; });
 await homeDp.locator('[data-action="go-set-home"]').click();
 await homeDp.waitForFunction(() => {
   const l = document.querySelector('#map-loading');
@@ -5058,6 +5059,57 @@ const homeDMap = await homeDp.evaluate(() => {
 });
 check('设家引导：点「去设家」进入地图并自动打开家菜单、聚焦首项且不进入点选', homeDMap.hash === '#/map' && homeDMap.menuHidden === false && homeDMap.menuVisible && homeDMap.mode === 'benefits' && homeDMap.homeMenuOpen === true && homeDMap.pickMode === null && homeDMap.pending === false && homeDMap.focusInMenu && homeDMap.focusAction === 'map-home-pick' && homeDMap.menuText.includes('在地图上选点') && homeDMap.menuText.includes('用当前位置设为家') && homeDMap.homeBtnExpanded === 'true' && homeDMap.maps === 1, JSON.stringify(homeDMap));
 
+const homeDPendingGeo = await homeDp.evaluate(() => {
+  const menu = document.querySelector('#map-home-menu');
+  const fromMe = menu ? menu.querySelector('[data-action="map-home-from-me"]') : null;
+  const locate = document.querySelector('[data-action="map-locate"]');
+  const active = document.activeElement;
+  return {
+    myLocation: RoamApp.state.myLocation,
+    locating: RoamApp.mapView.locating,
+    geoPending: !!window.__geoMock.pending,
+    geoMode: window.__geoMock.mode,
+    open: RoamApp.mapView.homeMenuOpen,
+    menuHidden: menu ? menu.hidden : null,
+    focusInMenu: !!(menu && active && menu.contains(active)),
+    focusAction: active ? active.getAttribute('data-action') : '',
+    fromMeDisabled: fromMe ? fromMe.disabled : null,
+    locateDisabled: locate ? locate.disabled : null
+  };
+});
+check('设家引导：新用户经「去设家」进图后自动定位进行中，家菜单保持打开且焦点留在首项', homeDPendingGeo.myLocation === null && homeDPendingGeo.locating === true && homeDPendingGeo.geoPending && homeDPendingGeo.geoMode === 'pending' && homeDPendingGeo.open === true && homeDPendingGeo.menuHidden === false && homeDPendingGeo.focusInMenu && homeDPendingGeo.focusAction === 'map-home-pick' && homeDPendingGeo.fromMeDisabled === true && homeDPendingGeo.locateDisabled === true, JSON.stringify(homeDPendingGeo));
+
+await homeDp.evaluate(() => { window.__geoMock.pending.ok({ coords: { longitude: 108.93977, latitude: 34.341574 } }); });
+await homeDp.waitForFunction(() => {
+  const menu = document.querySelector('#map-home-menu');
+  return !!RoamApp.state.myLocation && !RoamApp.mapView.locating && RoamApp.mapView.homeMenuOpen === true &&
+    !!menu && !menu.hidden && !!document.activeElement && menu.contains(document.activeElement);
+});
+await homeDp.waitForTimeout(120);
+const homeDGeoOk = await homeDp.evaluate(() => {
+  const menu = document.querySelector('#map-home-menu');
+  const fromMe = menu ? menu.querySelector('[data-action="map-home-from-me"]') : null;
+  const locate = document.querySelector('[data-action="map-locate"]');
+  const active = document.activeElement;
+  return {
+    myLocation: RoamApp.state.myLocation,
+    locating: RoamApp.mapView.locating,
+    open: RoamApp.mapView.homeMenuOpen,
+    pending: RoamApp.pendingHomeMenu,
+    pickMode: RoamApp.mapView.pickMode,
+    menuHidden: menu ? menu.hidden : null,
+    menuVisible: !!menu && !menu.hidden && menu.getBoundingClientRect().height > 0,
+    focusInMenu: !!(menu && active && menu.contains(active)),
+    focusAction: active ? active.getAttribute('data-action') : '',
+    focusIsMenuItem: !!(active && active.classList && active.classList.contains('map-home-menu-item')),
+    fromMeDisabled: fromMe ? fromMe.disabled : null,
+    locateDisabled: locate ? locate.disabled : null,
+    menuText: menu ? menu.innerText : ''
+  };
+});
+check('设家引导：自动定位成功后「用当前位置设为家」可用、菜单仍打开且焦点保留在菜单项', !!homeDGeoOk.myLocation && homeDGeoOk.locating === false && homeDGeoOk.open === true && homeDGeoOk.pending === false && homeDGeoOk.pickMode === null && homeDGeoOk.menuHidden === false && homeDGeoOk.menuVisible && homeDGeoOk.focusInMenu && homeDGeoOk.focusAction === 'map-home-pick' && homeDGeoOk.focusIsMenuItem && homeDGeoOk.fromMeDisabled === false && homeDGeoOk.locateDisabled === false && homeDGeoOk.menuText.includes('用当前位置设为家'), JSON.stringify(homeDGeoOk));
+await homeDp.evaluate(() => { window.__geoMock.mode = 'success'; });
+
 await homeDp.locator('#map-count').click();
 await homeDp.waitForTimeout(120);
 const homeDClosed = await homeDp.evaluate(() => ({
@@ -5086,6 +5138,67 @@ const homeDReenter = await homeDp.evaluate(() => ({
 check('设家引导：正常离开并重新进入地图不自动打开家菜单', homeDReenter.maps === 2 && homeDReenter.open === false && homeDReenter.hidden === true && homeDReenter.pending === false && !homeDReenter.focusInMenu, JSON.stringify(homeDReenter));
 check('设家引导桌面流程无 console.error / pageerror', homeDErrors.length === 0, homeDErrors.join(' || '));
 await homeDctx.close();
+
+// —— 设家引导：新用户自动定位失败时菜单保持打开且流程可用 ——
+const homeGfctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+await homeGfctx.addInitScript(freezeNowScript);
+await homeGfctx.addInitScript(geoMockScript);
+await homeGfctx.addInitScript(() => { window.__geoMock.mode = 'error'; window.__geoMock.code = 1; });
+await homeGfctx.addInitScript(mapStubScript);
+const homeGfp = await homeGfctx.newPage();
+const homeGfErrors = [];
+homeGfp.on('console', m => { if (m.type() === 'error') homeGfErrors.push(`[console.error] ${m.text()}`); });
+homeGfp.on('pageerror', e => homeGfErrors.push(`[pageerror] ${e.message}`));
+await homeGfp.goto(BASE + '#/benefits', { waitUntil: 'networkidle' });
+await homeGfp.waitForSelector('.ledger-row');
+await homeGfp.locator('[data-action="go-set-home"]').click();
+await homeGfp.waitForFunction(() => {
+  const menu = document.querySelector('#map-home-menu');
+  return location.hash === '#/map' && window.__mapStub && window.__mapStub.maps.length === 1 &&
+    document.querySelector('#map-loading')?.hidden === true &&
+    RoamApp.pendingHomeMenu === false && RoamApp.mapView.homeMenuOpen === true &&
+    !RoamApp.mapView.locating && window.__geoMock.calls === 1 &&
+    !!document.querySelector('#toast-region')?.innerText.includes('未设置我的位置') &&
+    !!menu && menu.hidden === false && !!document.activeElement && menu.contains(document.activeElement);
+});
+await homeGfp.waitForTimeout(120);
+const homeGfState = await homeGfp.evaluate(() => {
+  const menu = document.querySelector('#map-home-menu');
+  const fromMe = menu ? menu.querySelector('[data-action="map-home-from-me"]') : null;
+  const active = document.activeElement;
+  return {
+    hash: location.hash,
+    myLocation: RoamApp.state.myLocation,
+    locating: RoamApp.mapView.locating,
+    pending: RoamApp.pendingHomeMenu,
+    mode: RoamApp.mapView.mode,
+    open: RoamApp.mapView.homeMenuOpen,
+    pickMode: RoamApp.mapView.pickMode,
+    menuHidden: menu ? menu.hidden : null,
+    menuVisible: !!menu && !menu.hidden && menu.getBoundingClientRect().height > 0,
+    focusInMenu: !!(menu && active && menu.contains(active)),
+    focusAction: active ? active.getAttribute('data-action') : '',
+    fromMeDisabled: fromMe ? fromMe.disabled : null,
+    toast: document.querySelector('#toast-region')?.innerText || '',
+    count: document.querySelector('#map-count')?.textContent || '',
+    maps: window.__mapStub.maps.length
+  };
+});
+check('设家引导：新用户自动定位失败时保留家菜单打开与菜单内焦点，页面流程不中断', homeGfState.hash === '#/map' && homeGfState.myLocation === null && homeGfState.locating === false && homeGfState.pending === false && homeGfState.mode === 'benefits' && homeGfState.open === true && homeGfState.pickMode === null && homeGfState.menuHidden === false && homeGfState.menuVisible && homeGfState.focusInMenu && homeGfState.focusAction === 'map-home-pick' && homeGfState.fromMeDisabled === true && homeGfState.toast.includes('定位权限被拒绝或已关闭') && homeGfState.toast.includes('未设置我的位置') && homeGfState.count === '显示 142 / 142 处地点' && homeGfState.maps === 1, JSON.stringify(homeGfState));
+await homeGfp.locator('#map-home-menu [data-action="map-home-pick"]').click();
+await homeGfp.waitForTimeout(100);
+const homeGfPick = await homeGfp.evaluate(() => {
+  const menu = document.querySelector('#map-home-menu');
+  return {
+    pickMode: RoamApp.mapView.pickMode,
+    open: RoamApp.mapView.homeMenuOpen,
+    hidden: menu ? menu.hidden : null,
+    text: menu ? menu.innerText : ''
+  };
+});
+check('设家引导：自动定位失败后仍可从家菜单进入地图选点', homeGfPick.pickMode === 'home' && homeGfPick.open === true && homeGfPick.hidden === false && homeGfPick.text.includes('取消点选'), JSON.stringify(homeGfPick));
+check('设家引导自动定位失败流程无 console.error / pageerror', homeGfErrors.length === 0, homeGfErrors.join(' || '));
+await homeGfctx.close();
 
 // —— 设家 pending：地图未就绪时保留，离开 teardown 清空 ——
 const homePctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });

@@ -2642,8 +2642,17 @@
       if (menuOpen) {
         var html = homeMenuHTML(mv, hasHome, hasMe);
         if (menu.getAttribute('data-html') !== html) {
+          var activeInMenu = document.activeElement && menu.contains(document.activeElement) ? document.activeElement : null;
+          var activeAction = activeInMenu ? activeInMenu.getAttribute('data-action') : null;
           menu.innerHTML = html;
           menu.setAttribute('data-html', html);
+          if (activeInMenu) {
+            var restoreEl = activeAction ? $('[data-action="' + activeAction + '"]', menu) : null;
+            if (!restoreEl) restoreEl = $('.map-home-menu-item', menu);
+            if (restoreEl && restoreEl.focus) {
+              try { restoreEl.focus({ preventScroll: true }); } catch (e) { try { restoreEl.focus(); } catch (e2) { /* ignore */ } }
+            }
+          }
         }
       } else if (menu.innerHTML) {
         menu.innerHTML = '';
@@ -2730,7 +2739,7 @@
     mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
     var token = mapCtl.locateToken;
     mv.pickMode = null;
-    mv.homeMenuOpen = false;
+    if (!opts.keepHomeMenu) mv.homeMenuOpen = false;
     if (!navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
       mv.locating = false;
       syncMapControls();
@@ -2937,9 +2946,9 @@
         syncMapPage({ fit: true });
         var pendingConsumed = pendingJump && ui.pendingMapAttractionId === null && ui.mapView.selectedId === Number(pendingBefore);
         var homeMenuConsumed = pendingHomeBefore && !ui.pendingHomeMenu;
-        if (!pendingConsumed && !homeMenuConsumed) {
+        if (!pendingConsumed) {
           if (Core.normalizePlacePoint(state.myLocation)) centerOnMyLocation();
-          locateMe({ auto: true });
+          locateMe({ auto: true, keepHomeMenu: homeMenuConsumed });
         }
       };
       var ready = function () {
