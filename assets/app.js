@@ -162,6 +162,14 @@
       filterOptionHTML('advance', '需提前预约', current);
   }
 
+  function monthOptionsHTML(current) {
+    var html = filterOptionHTML('all', '全部月份', current);
+    for (var m = 1; m <= 12; m += 1) {
+      html += filterOptionHTML(String(m), m + ' 月', current);
+    }
+    return html;
+  }
+
   function signedMoney(n) {
     var v = Core.round2(Number(n) || 0);
     if (v > 0) return '+¥' + money(v);
@@ -311,7 +319,7 @@
     pendingHomeMenu: false,
     benefitView: 'list',
     benefitFiltersOpen: false,
-    mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false }
+    mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', month: 'all', query: '', planId: null, selectedId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false }
   };
 
   // ————————————————————— 查询辅助 —————————————————————
@@ -1986,6 +1994,11 @@
     return amapPromise;
   }
 
+  function mapCandidates() {
+    if (ui.mapView.month === 'all') return ALL_SPOTS;
+    return ALL_SPOTS.filter(function (a) { return spotSuitableInMonth(a, Number(ui.mapView.month)); });
+  }
+
   function renderMapPage() {
     var mv = ui.mapView;
     var cityCounts = {};
@@ -2026,6 +2039,7 @@
                 '<label class="map-select-wrap"><span class="visually-hidden">权益类型</span><select id="map-filter-benefit" data-map-filter="benefit" aria-label="按权益类型筛选">' + benefitOptionsHTML(mv.benefit) + '</select></label>' +
                 '<label class="map-select-wrap"><span class="visually-hidden">使用状态</span><select id="map-filter-status" data-map-filter="status" aria-label="按使用状态筛选">' + statusOptionsHTML(mv.status) + '</select></label>' +
                 '<label class="map-select-wrap"><span class="visually-hidden">预约要求</span><select id="map-filter-bookable" data-map-filter="bookable" aria-label="按预约要求筛选">' + bookableOptionsHTML(mv.bookable) + '</select></label>' +
+                '<label class="map-select-wrap"><span class="visually-hidden">适宜月份</span><select id="map-filter-month" data-map-filter="month" aria-label="按适宜月份筛选">' + monthOptionsHTML(mv.month) + '</select></label>' +
               '</div>' +
             '</div>' +
             '<div class="map-trip-tools" id="map-trip-tools"' + (mv.mode === 'trips' ? '' : ' hidden') + '>' +
@@ -2188,6 +2202,7 @@
     if (mv.benefit !== 'all') count += 1;
     if (mv.status !== 'all') count += 1;
     if (mv.bookable !== 'all') count += 1;
+    if (mv.month !== 'all') count += 1;
     return count;
   }
 
@@ -2210,7 +2225,7 @@
     toggle.setAttribute('aria-label', '筛选条件' + (count ? '，已启用 ' + count + ' 项' : ''));
     var label = $('.map-filter-toggle-label', toggle);
     if (label) label.textContent = mapFilterToggleText(open, count);
-    ['grade', 'category', 'benefit', 'status', 'bookable'].forEach(function (key) {
+    ['grade', 'category', 'benefit', 'status', 'bookable', 'month'].forEach(function (key) {
       var el = $('#map-filter-' + key, page);
       if (el && el.value !== mv[key]) el.value = mv[key];
     });
@@ -2551,7 +2566,7 @@
     if (!a) return;
     var mv = ui.mapView;
     if (mv.mode === 'benefits') {
-      var res = Core.selectMapAttractions(ALL_SPOTS, state.visits, mv);
+      var res = Core.selectMapAttractions(mapCandidates(), state.visits, mv);
       var visible = res.items.some(function (x) { return x.id === n; });
       if (!visible) return;
     } else {
@@ -2579,7 +2594,7 @@
     var mv = ui.mapView;
     mv.mode = 'benefits';
     mv.filtersOpen = false;
-    var res = Core.selectMapAttractions(ALL_SPOTS, state.visits, mv);
+    var res = Core.selectMapAttractions(mapCandidates(), state.visits, mv);
     var visible = res.items.some(function (x) { return x.id === a.id; });
     if (!visible) {
       mv.city = '全部';
@@ -2588,6 +2603,7 @@
       mv.benefit = 'all';
       mv.status = 'all';
       mv.bookable = 'all';
+      mv.month = 'all';
       mv.query = '';
     }
     mv.selectedId = a.id;
@@ -3201,7 +3217,7 @@
     if (fallback) { fallback.hidden = true; fallback.innerHTML = ''; }
 
     if (mv.mode === 'benefits') {
-      var res = Core.selectMapAttractions(ALL_SPOTS, state.visits, mv);
+      var res = Core.selectMapAttractions(mapCandidates(), state.visits, mv);
       var ids = {};
       res.items.forEach(function (a) { ids[a.id] = true; });
       if (mv.selectedId != null && !ids[Number(mv.selectedId)]) mv.selectedId = null;
@@ -3214,7 +3230,7 @@
             '<div class="map-empty-card">' +
               '<span class="empty-seal" aria-hidden="true">寻</span>' +
               '<h2>没有符合条件的地点</h2>' +
-              '<p>换个城市、等级、类别、权益类型、状态、预约要求或关键词试试；也可以清除筛选，重新看全部 ' + ALL_SPOTS.length + ' 处地点。</p>' +
+              '<p>换个城市、等级、类别、权益类型、状态、预约要求、月份或关键词试试；也可以清除筛选，重新看全部 ' + ALL_SPOTS.length + ' 处地点。</p>' +
               '<button class="btn btn--primary" type="button" data-action="map-clear-filters">清除筛选</button>' +
             '</div>';
           emptyEl.hidden = false;
@@ -5087,6 +5103,7 @@
           ui.mapView.benefit = 'all';
           ui.mapView.status = 'all';
           ui.mapView.bookable = 'all';
+          ui.mapView.month = 'all';
           ui.mapView.query = '';
           ui.mapView.selectedId = null;
           ui.mapView.homeMenuOpen = false;
@@ -5289,7 +5306,7 @@
 
       if (t.matches('[data-map-filter]')) {
         var mapFilterKey = t.getAttribute('data-map-filter');
-        if (['city', 'grade', 'category', 'benefit', 'status', 'bookable'].indexOf(mapFilterKey) !== -1) {
+        if (['city', 'grade', 'category', 'benefit', 'status', 'bookable', 'month'].indexOf(mapFilterKey) !== -1) {
           ui.mapView[mapFilterKey] = t.value;
           ui.mapView.selectedId = null;
           syncMapPage({ fit: true });
@@ -5452,7 +5469,7 @@
       }
       if (e.key === 'Enter' && e.target && e.target.id === 'map-search') {
         if (ui.currentRoute !== 'map' || !mapCtl.mounted || mapCtl.status !== 'ready') return;
-        var mapRes = Core.selectMapAttractions(ALL_SPOTS, state.visits, ui.mapView);
+        var mapRes = Core.selectMapAttractions(mapCandidates(), state.visits, ui.mapView);
         if (mapRes.items.length) {
           e.preventDefault();
           selectMapAttraction(mapRes.items[0].id, { pan: true });
