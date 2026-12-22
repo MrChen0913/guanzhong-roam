@@ -555,6 +555,40 @@ assert.strictEqual(coords['201'].lng, 108.9543, '免费景点 #201 坐标迁移�
   assert.strictEqual(coords[id].lat, lat, `锚点 #${id} 纬度`);
 });
 
+// —— 城市边界数据（DataV.GeoAtlas 简化，离线绘制） ——
+const boundsPath = path.join(__dirname, '..', 'assets', 'city-bounds.js');
+assert.ok(fs.existsSync(boundsPath), '缺少 assets/city-bounds.js');
+const boundsSandbox = { window: {} };
+vm.runInNewContext(fs.readFileSync(boundsPath, 'utf8'), boundsSandbox, { filename: 'city-bounds.js' });
+const cityBounds = boundsSandbox.window.ROAM_CITY_BOUNDS;
+assert.ok(cityBounds && typeof cityBounds === 'object', 'city-bounds.js 应设置 ROAM_CITY_BOUNDS');
+assert.ok(cityBounds.cities && typeof cityBounds.cities === 'object', 'ROAM_CITY_BOUNDS.cities 应为对象');
+const expectedBounds = {
+  '西安': '610100', '铜川': '610200', '咸阳': '610400', '渭南': '610500', '延安': '610600',
+  '汉中': '610700', '安康': '610900', '商洛': '611000', '运城': '140800', '十堰': '420300'
+};
+const expectedRingCounts = { '西安': 3, '铜川': 1, '咸阳': 1, '渭南': 1, '延安': 1, '汉中': 2, '安康': 1, '商洛': 3, '运城': 1, '十堰': 4 };
+assert.deepStrictEqual(Object.keys(cityBounds.cities).sort(), Object.keys(expectedBounds).sort(), '边界数据应恰覆盖 10 城');
+let totalRings = 0;
+Object.entries(expectedBounds).forEach(([city, adcode]) => {
+  const c = cityBounds.cities[city];
+  assert.ok(c, `边界数据缺少 ${city}`);
+  assert.strictEqual(c.adcode, adcode, `${city} adcode 应为 ${adcode}`);
+  assert.ok(Array.isArray(c.rings) && c.rings.length > 0, `${city} rings 应为非空数组`);
+  assert.strictEqual(c.rings.length, expectedRingCounts[city], `${city} 环数应为 ${expectedRingCounts[city]}`);
+  c.rings.forEach((ring, idx) => {
+    assert.ok(Array.isArray(ring) && ring.length >= 4, `${city} 第 ${idx + 1} 环应为至少 4 点的数组`);
+    ring.forEach((pt) => {
+      assert.ok(Array.isArray(pt) && pt.length === 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1]), `${city} 环内点应为 [lng, lat] 有限数字`);
+      assert.ok(pt[0] >= 105 && pt[0] <= 113, `${city} 经度应在合理范围：${pt[0]}`);
+      assert.ok(pt[1] >= 31 && pt[1] <= 38, `${city} 纬度应在合理范围：${pt[1]}`);
+    });
+    assert.deepStrictEqual(ring[0], ring[ring.length - 1], `${city} 第 ${idx + 1} 环应闭合`);
+  });
+  totalRings += c.rings.length;
+});
+assert.strictEqual(totalRings, 18, '10 城边界环数合计应为 18');
+
 const configPath = path.join(__dirname, '..', 'assets', 'map-config.js');
 assert.ok(fs.existsSync(configPath), '缺少 assets/map-config.js');
 const sandbox = { window: {} };
