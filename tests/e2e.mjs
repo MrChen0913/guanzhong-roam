@@ -6137,10 +6137,11 @@ const mthDesktopActive = await mthDp.evaluate(() => {
     panelVisible: visible(panel),
     filterToggleHidden: !visible(filterToggle),
     sw: doc.scrollWidth,
-    cw: doc.clientWidth
+    cw: doc.clientWidth,
+    scrollY: window.scrollY
   };
 });
-check('只看本月 1280px：首页「看全部」后开关与月份 chip 在桌面可见、在视口内且可点，筛选面板常驻', mthDesktopActive.month === 12 && mthDesktopActive.toggleVisible && mthDesktopActive.toggleInView && mthDesktopActive.toggleHit && mthDesktopActive.toggleH >= 44 && mthDesktopActive.togglePressed === 'true' && mthDesktopActive.toggleActive && mthDesktopActive.toggleText.includes(mthDesktopActive.month + ' 月') && mthDesktopActive.chipVisible && mthDesktopActive.chipInView && mthDesktopActive.chipHit && mthDesktopActive.chipText.includes('适宜月份 ' + mthDesktopActive.month + ' 月') && mthDesktopActive.toolsVisible && mthDesktopActive.panelVisible && mthDesktopActive.filterToggleHidden && mthDesktopActive.count === mthDesktopActive.expectedCount && mthDesktopActive.rows === mthDesktopActive.expectedCount && mthDesktopActive.sw <= mthDesktopActive.cw + 1, JSON.stringify(mthDesktopActive));
+check('只看本月 1280px：首页「看全部」后开关与月份 chip 在桌面可见、在视口内且可点，筛选面板常驻', mthDesktopActive.month === 12 && mthDesktopActive.toggleVisible && mthDesktopActive.toggleInView && mthDesktopActive.toggleHit && mthDesktopActive.toggleH >= 44 && mthDesktopActive.togglePressed === 'true' && mthDesktopActive.toggleActive && mthDesktopActive.toggleText.includes(mthDesktopActive.month + ' 月') && mthDesktopActive.chipVisible && mthDesktopActive.chipInView && mthDesktopActive.chipHit && mthDesktopActive.chipText.includes('适宜月份 ' + mthDesktopActive.month + ' 月') && mthDesktopActive.toolsVisible && mthDesktopActive.panelVisible && mthDesktopActive.filterToggleHidden && mthDesktopActive.count === mthDesktopActive.expectedCount && mthDesktopActive.rows === mthDesktopActive.expectedCount && mthDesktopActive.sw <= mthDesktopActive.cw + 1 && mthDesktopActive.scrollY === 0, JSON.stringify(mthDesktopActive));
 if (mthDesktopActive.toggleVisible) await mthDp.locator('[data-action="benefit-month-toggle"]').click();
 else await mthDp.evaluate(() => document.querySelector('[data-action="benefit-month-toggle"]').click());
 await mthDp.waitForTimeout(120);

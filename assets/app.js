@@ -503,14 +503,27 @@
 
   function scrollToTop() {
     var root = document.documentElement;
-    var prev = root ? root.style.scrollBehavior : '';
-    if (root) root.style.scrollBehavior = 'auto';
     try {
+      // behavior:'instant' 显式绕过 CSS scroll-behavior:smooth（现代浏览器支持；旧浏览器忽略或抛错后走下方回退）
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    } catch (e) {
+      // 旧浏览器不支持滚动选项对象，使用下方回退
+    }
+    var y = window.pageYOffset || (root ? root.scrollTop : 0) || (document.body ? document.body.scrollTop : 0) || 0;
+    if (!root || y <= 0) return;
+    var prev = root.style.scrollBehavior;
+    try {
+      root.style.scrollBehavior = 'auto';
+      // 先强制一次样式/布局计算，确保 auto 在下一次滚动调用前生效
+      void root.offsetHeight;
       window.scrollTo(0, 0);
+      // 在 auto 仍生效时再强制布局，确保滚动立即落位后再恢复内联样式
+      void root.scrollTop;
+      void root.offsetHeight;
     } catch (e) {
       // 忽略旧浏览器滚动异常
     } finally {
-      if (root) root.style.scrollBehavior = prev;
+      root.style.scrollBehavior = prev;
     }
   }
 
