@@ -92,8 +92,8 @@ function geoMockScript() {
 function mapStubScript() {
   if (window.__mapStub) return;
   var stub = {
-    maps: [], markers: [], clusters: [], polylines: [], destroyed: [], fitViewCalls: [], zoomCenterCalls: [],
-    allMarkers: [], allPolylines: [], activeMarkers: [], activePolylines: []
+    maps: [], markers: [], clusters: [], polylines: [], polygons: [], destroyed: [], fitViewCalls: [], zoomCenterCalls: [],
+    allMarkers: [], allPolylines: [], allPolygons: [], activeMarkers: [], activePolylines: [], activePolygons: []
   };
   window.__mapStub = stub;
   function removeActive(list, item) {
@@ -214,6 +214,41 @@ function mapStubScript() {
     this.map = m;
   };
   Polyline.prototype.getPath = function () { return this.path; };
+  function Polygon(opts) {
+    opts = opts || {};
+    this.opts = opts;
+    this.path = opts.path || [];
+    this.map = opts.map || null;
+    this.visible = !!opts.map;
+    this.strokeColor = opts.strokeColor;
+    this.strokeWeight = opts.strokeWeight;
+    this.strokeOpacity = opts.strokeOpacity;
+    this.fillColor = opts.fillColor;
+    this.fillOpacity = opts.fillOpacity;
+    this.strokeStyle = opts.strokeStyle;
+    this.zIndex = opts.zIndex;
+    stub.allPolygons.push(this);
+    if (opts.map) stub.activePolygons.push(this);
+  }
+  Polygon.prototype.setMap = function (m) {
+    if (m) {
+      this.visible = true;
+      if (stub.activePolygons.indexOf(this) === -1) stub.activePolygons.push(this);
+    } else {
+      this.visible = false;
+      removeActive(stub.activePolygons, this);
+    }
+    this.map = m;
+  };
+  Polygon.prototype.setOptions = function (o) {
+    o = o || {};
+    var self = this;
+    Object.keys(o).forEach(function (k) { self.opts[k] = o[k]; });
+    ['strokeColor', 'strokeWeight', 'strokeOpacity', 'fillColor', 'fillOpacity', 'strokeStyle', 'zIndex'].forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(o, k)) self[k] = o[k];
+    });
+  };
+  Polygon.prototype.getPath = function () { return this.path; };
   function Pixel(x, y) { this.x = x; this.y = y; }
   function Map(el, opts) {
     this.el = el;
@@ -261,7 +296,8 @@ function mapStubScript() {
       stopMarkers: stub.activeMarkers.filter(function (m) { return m.visible && String(m.content).indexOf('map-stop-marker') !== -1; }).length,
       benefitPins: stub.activeMarkers.filter(function (m) { return m.visible && String(m.content).indexOf('map-pin') !== -1; }).length,
       clusters: stub.activeMarkers.filter(function (m) { return m.visible && String(m.content).indexOf('map-cluster') !== -1; }).length,
-      polylines: stub.activePolylines.filter(function (p) { return p.visible; }).length
+      polylines: stub.activePolylines.filter(function (p) { return p.visible; }).length,
+      polygons: stub.activePolygons.filter(function (p) { return p.visible; }).length
     };
   };
   stub.clickMarker = function (id) {
@@ -300,7 +336,7 @@ function mapStubScript() {
   };
   stub.latestMap = function () { return stub.maps[stub.maps.length - 1] || null; };
   function buildAMap() {
-    return { version: 'stub-2.0', Map: Map, Marker: Marker, MarkerCluster: Cluster, Polyline: Polyline, Pixel: Pixel };
+    return { version: 'stub-2.0', Map: Map, Marker: Marker, MarkerCluster: Cluster, Polyline: Polyline, Polygon: Polygon, Pixel: Pixel };
   }
   stub.installAMap = function () { window.AMap = buildAMap(); };
   stub.removeAMap = function () { try { delete window.AMap; } catch (e) { window.AMap = undefined; } window.AMap = undefined; };
@@ -429,8 +465,20 @@ const amapMarks = await page.evaluate(() => {
   });
 });
 check('高德 Logo / 版权 / 审图号保持默认可见（未被样式隐藏）', amapMarks.every((m) => m.display !== 'none' && m.visibility !== 'hidden' && m.opacity !== '0'), JSON.stringify(amapMarks));
-const mapInit = await page.evaluate(() => ({ maps: window.__mapStub.maps.length, active: window.__mapStub.activeCounts(), fits: window.__mapStub.fitViewCalls.length }));
-check('地图替身构造 1 次、142 个权益点（100 年卡 + 24 免费 + 18 付费）、首次 fitView 1 次', mapInit.maps === 1 && mapInit.active.benefitPins === 142 && mapInit.fits === 1, JSON.stringify(mapInit));
+const mapInit = await page.evaluate(() => {
+  const st = window.__mapStub;
+  const polys = st.activePolygons.filter(p => p.visible);
+  const cityOf = (p) => p.opts && p.opts.extData && p.opts.extData.city;
+  return {
+    maps: st.maps.length,
+    active: st.activeCounts(),
+    fits: st.fitViewCalls.length,
+    boundaries: polys.length,
+    boundaryCities: Array.from(new Set(polys.map(cityOf).filter(Boolean))).length,
+    boundaryDefault: polys.length === 18 && polys.every(p => p.strokeColor === '#5E746B' && p.strokeWeight === 1.2 && p.strokeOpacity === 0.38 && p.fillOpacity === 0.03)
+  };
+});
+check('地图替身构造 1 次、142 个权益点（100 年卡 + 24 免费 + 18 付费）、首次 fitView 1 次，并绘制 10 城 18 环默认边界', mapInit.maps === 1 && mapInit.active.benefitPins === 142 && mapInit.fits === 1 && mapInit.boundaries === 18 && mapInit.boundaryCities === 10 && mapInit.boundaryDefault, JSON.stringify(mapInit));
 const mapStyleInfo = await page.evaluate(() => ({ maps: window.__mapStub.maps.length, style: window.__mapStub.maps[0] && window.__mapStub.maps[0].opts.mapStyle, filter: getComputedStyle(document.querySelector('#map-canvas')).filter }));
 check('高德底图使用内置浅色样式 whitesmoke、只构造 1 次且不叠 CSS 滤镜', mapStyleInfo.maps === 1 && mapStyleInfo.style === 'amap://styles/whitesmoke' && mapStyleInfo.filter === 'none', JSON.stringify(mapStyleInfo));
 const mapChrome = await page.evaluate(() => {
@@ -773,9 +821,9 @@ const legendOpen = await page.evaluate(() => {
   const stage = document.querySelector('#map-stage').getBoundingClientRect(); const dock = document.querySelector('#map-dock').getBoundingClientRect(); const tool = document.querySelector('.map-toolbar').getBoundingClientRect();
   const typeEl = (cls) => el ? el.querySelector('.map-legend-pin.map-pin--' + cls) : null;
   const typeStyle = (cls) => { const t = typeEl(cls); return t ? getComputedStyle(t).backgroundColor + '|' + getComputedStyle(t).backgroundImage : ''; };
-  return { open: !!wrap && wrap.classList.contains('is-open'), expanded: btn ? btn.getAttribute('aria-expanded') : null, toggleText: btn ? btn.innerText.trim() : '', toggleLabel: btn ? btn.getAttribute('aria-label') : '', toggleTitle: btn ? btn.getAttribute('title') : '', toggleIcon: btn ? btn.querySelectorAll('svg').length : 0, toggleSpanCount: btn ? btn.querySelectorAll('span').length : 0, toggleTop: br ? Math.round(br.top) : null, visible: !!el && !el.hidden && !!r && r.width > 0 && r.height > 0, hasXian: html.indexOf('map-legend-region--xian') !== -1, hasShaanxi: html.indexOf('map-legend-region--shaanxi') !== -1, hasOutside: html.indexOf('map-legend-region--outside') !== -1, hasFlag: html.indexOf('map-legend-flag--unvisited') !== -1 && html.indexOf('map-legend-flag--visited') !== -1 && html.indexOf('map-legend-flag--exhausted') !== -1, hasRing: html.indexOf('map-legend-ring') !== -1, hasType: html.indexOf('map-pin--card') !== -1 && html.indexOf('map-pin--discount') !== -1 && html.indexOf('map-pin--free') !== -1 && html.indexOf('map-pin--paid') !== -1, typeSampleClasses: el ? [...el.querySelectorAll('.map-legend-pin')].map(t => t.className) : [], cardTypeStyle: typeStyle('card'), discountTypeStyle: typeStyle('discount'), freeTypeStyle: typeStyle('free'), paidTypeStyle: typeStyle('paid'), rows: el ? el.querySelectorAll('.map-legend-row').length : 0, text: text, left: r && Math.round(r.left), right: r && Math.round(r.right), top: r && Math.round(r.top), bottom: r && Math.round(r.bottom), vw: innerWidth, toolBottom: Math.round(tool.bottom), stageBottom: Math.round(stage.bottom), stageRight: Math.round(stage.right), dockRight: Math.round(dock.right), dockBottom: Math.round(dock.bottom) };
+  return { open: !!wrap && wrap.classList.contains('is-open'), expanded: btn ? btn.getAttribute('aria-expanded') : null, toggleText: btn ? btn.innerText.trim() : '', toggleLabel: btn ? btn.getAttribute('aria-label') : '', toggleTitle: btn ? btn.getAttribute('title') : '', toggleIcon: btn ? btn.querySelectorAll('svg').length : 0, toggleSpanCount: btn ? btn.querySelectorAll('span').length : 0, toggleTop: br ? Math.round(br.top) : null, visible: !!el && !el.hidden && !!r && r.width > 0 && r.height > 0, hasBoundary: html.indexOf('map-legend-boundary') !== -1, hasOldRegion: /map-legend-region/.test(html), boundaryStyle: (() => { const b = el ? el.querySelector('.map-legend-boundary') : null; if (!b) return ''; const bs = getComputedStyle(b); return bs.borderTopStyle + '|' + bs.borderTopWidth + '|' + bs.borderTopColor + '|' + bs.height; })(), hasFlag: html.indexOf('map-legend-flag--unvisited') !== -1 && html.indexOf('map-legend-flag--visited') !== -1 && html.indexOf('map-legend-flag--exhausted') !== -1, hasRing: html.indexOf('map-legend-ring') !== -1, hasType: html.indexOf('map-pin--card') !== -1 && html.indexOf('map-pin--discount') !== -1 && html.indexOf('map-pin--free') !== -1 && html.indexOf('map-pin--paid') !== -1, typeSampleClasses: el ? [...el.querySelectorAll('.map-legend-pin')].map(t => t.className) : [], cardTypeStyle: typeStyle('card'), discountTypeStyle: typeStyle('discount'), freeTypeStyle: typeStyle('free'), paidTypeStyle: typeStyle('paid'), rows: el ? el.querySelectorAll('.map-legend-row').length : 0, text: text, left: r && Math.round(r.left), right: r && Math.round(r.right), top: r && Math.round(r.top), bottom: r && Math.round(r.bottom), vw: innerWidth, toolBottom: Math.round(tool.bottom), stageBottom: Math.round(stage.bottom), stageRight: Math.round(stage.right), dockRight: Math.round(dock.right), dockBottom: Math.round(dock.bottom) };
 });
-check('图例说明类型颜色、等级数字、状态图标、本月双环与角标、区域外环与距家提示（6 行）', legendOpen.visible && legendOpen.rows === 6 && legendOpen.hasXian && legendOpen.hasShaanxi && legendOpen.hasOutside && legendOpen.hasFlag && legendOpen.hasRing && legendOpen.hasType && legendOpen.text.includes('类型') && legendOpen.text.includes('年卡权益') && legendOpen.text.includes('补贴票') && legendOpen.text.includes('免费开放地点') && legendOpen.text.includes('付费参考地点') && legendOpen.text.includes('等级') && legendOpen.text.includes('状态') && legendOpen.text.includes('未打卡') && legendOpen.text.includes('已打卡') && legendOpen.text.includes('已用尽（变淡）') && legendOpen.text.includes('本月') && legendOpen.text.includes('金色双环 + 本月角标 = 本月推荐') && legendOpen.text.includes('区域') && legendOpen.text.includes('双环 · 西安') && legendOpen.text.includes('单环 · 陕西其他') && legendOpen.text.includes('虚线环 · 省外') && legendOpen.text.includes('设置家后显示') && !legendOpen.text.includes('朱砂金环') && !legendOpen.text.includes('「本」角标') && !legendOpen.text.includes('金色光环 +') && !legendOpen.text.includes('免费开放景点') && !legendOpen.text.includes('付费景点'), legendOpen.text.replace(/\n/g, ' | '));
+check('图例说明类型颜色、等级数字、状态角标、本月双环与角标、城市边界线与距家提示（6 行）', legendOpen.visible && legendOpen.rows === 6 && legendOpen.hasBoundary && !legendOpen.hasOldRegion && legendOpen.boundaryStyle === 'solid|2px|rgb(94, 116, 107)|2px' && legendOpen.hasFlag && legendOpen.hasRing && legendOpen.hasType && legendOpen.text.includes('类型') && legendOpen.text.includes('年卡权益') && legendOpen.text.includes('补贴票') && legendOpen.text.includes('免费开放地点') && legendOpen.text.includes('付费参考地点') && legendOpen.text.includes('等级') && legendOpen.text.includes('状态') && legendOpen.text.includes('未打卡') && legendOpen.text.includes('已打卡') && legendOpen.text.includes('已用尽（变淡）') && legendOpen.text.includes('本月') && legendOpen.text.includes('金色双环 + 本月角标 = 本月推荐') && legendOpen.text.includes('城市') && legendOpen.text.includes('底图线条 = 城市边界（选城市时加深）') && legendOpen.text.includes('设置家后显示') && !legendOpen.text.includes('双环 · 西安') && !legendOpen.text.includes('单环 · 陕西其他') && !legendOpen.text.includes('虚线环 · 省外') && !legendOpen.text.includes('朱砂金环') && !legendOpen.text.includes('「本」角标') && !legendOpen.text.includes('金色光环 +') && !legendOpen.text.includes('免费开放景点') && !legendOpen.text.includes('付费景点'), JSON.stringify({ style: legendOpen.boundaryStyle, text: legendOpen.text.replace(/\n/g, ' | ').slice(0, 400) }));
 check('图例类型示例年卡/补贴票/免费开放/付费参考以四种配色区分', legendOpen.cardTypeStyle && legendOpen.discountTypeStyle && legendOpen.freeTypeStyle && legendOpen.paidTypeStyle && new Set([legendOpen.cardTypeStyle, legendOpen.discountTypeStyle, legendOpen.freeTypeStyle, legendOpen.paidTypeStyle]).size === 4, JSON.stringify({ card: legendOpen.cardTypeStyle, discount: legendOpen.discountTypeStyle, free: legendOpen.freeTypeStyle, paid: legendOpen.paidTypeStyle }));
 check('图例类型样例复用图钉类型类（map-pin--年卡/补贴/免费/付费）且填充样式与图钉圆面一致', legendOpen.typeSampleClasses.length === 4 && legendOpen.typeSampleClasses.some(c => c.indexOf('map-pin--card') !== -1) && legendOpen.typeSampleClasses.some(c => c.indexOf('map-pin--discount') !== -1) && legendOpen.typeSampleClasses.some(c => c.indexOf('map-pin--free') !== -1) && legendOpen.typeSampleClasses.some(c => c.indexOf('map-pin--paid') !== -1) && legendOpen.cardTypeStyle === pinTypeStyles.card && legendOpen.discountTypeStyle === pinTypeStyles.discount && legendOpen.freeTypeStyle === pinTypeStyles.free && legendOpen.paidTypeStyle === pinTypeStyles.paid, JSON.stringify({ classes: legendOpen.typeSampleClasses, legend: [legendOpen.cardTypeStyle, legendOpen.discountTypeStyle, legendOpen.freeTypeStyle, legendOpen.paidTypeStyle], pin: pinTypeStyles }));
 const pinGeometry = await page.evaluate(() => {
@@ -959,8 +1007,20 @@ await page.locator('[data-action="map-filter-toggle"]').click(); await settle(14
 const fitsBeforeCity = await page.evaluate(() => window.__mapStub.fitViewCalls.length);
 await page.selectOption('#map-city', '商洛'); await settle(140);
 check('地图城市筛选 商洛 → 显示 14 / 142 处地点', (await page.locator('#map-count').textContent()) === '显示 14 / 142 处地点');
-const sl = await page.evaluate(() => ({ active: window.__mapStub.activeCounts().benefitPins, fits: window.__mapStub.fitViewCalls.length }));
-check('商洛筛选后活跃权益点 14 个且重新 fitView', sl.active === 14 && sl.fits === fitsBeforeCity + 1, JSON.stringify({ active: sl.active, fits: sl.fits, before: fitsBeforeCity }));
+const sl = await page.evaluate(() => {
+  const st = window.__mapStub;
+  const polys = st.activePolygons.filter(p => p.visible);
+  const cityOf = (p) => p.opts && p.opts.extData && p.opts.extData.city;
+  const slPolys = polys.filter(p => cityOf(p) === '商洛');
+  const otherPolys = polys.filter(p => cityOf(p) !== '商洛');
+  return {
+    active: st.activeCounts().benefitPins,
+    fits: st.fitViewCalls.length,
+    boundaryActive: slPolys.length > 0 && slPolys.every(p => p.strokeColor === '#1E2A24' && p.strokeWeight === 2 && p.strokeOpacity === 0.72),
+    boundaryDim: otherPolys.length > 0 && otherPolys.every(p => p.strokeColor === '#5E746B' && p.strokeWeight === 1 && p.strokeOpacity === 0.16)
+  };
+});
+check('商洛筛选后活跃权益点 14 个、重新 fitView 且高亮商洛边界 / 弱化其余边界', sl.active === 14 && sl.fits === fitsBeforeCity + 1 && sl.boundaryActive && sl.boundaryDim, JSON.stringify({ active: sl.active, fits: sl.fits, before: fitsBeforeCity, hi: sl.boundaryActive, dim: sl.boundaryDim }));
 // 状态筛选
 await page.selectOption('#map-filter-status', 'visited'); await settle(140);
 const emptyMapText = await page.locator('#map-empty').innerText();
@@ -982,9 +1042,10 @@ const cleared = await page.evaluate(() => ({
   expanded: document.querySelector('[data-action="map-filter-toggle"]').getAttribute('aria-expanded'),
   label: document.querySelector('[data-action="map-filter-toggle"] .map-filter-toggle-label').textContent.trim(),
   active: window.__mapStub.activeCounts().benefitPins,
+  boundaryDefault: window.__mapStub.activePolygons.filter(p => p.visible).length === 18 && window.__mapStub.activePolygons.filter(p => p.visible).every(p => p.strokeColor === '#5E746B' && p.strokeWeight === 1.2 && p.strokeOpacity === 0.38),
   focus: document.activeElement && document.activeElement.id
 }));
-check('清除筛选恢复 142 项、面板下拉复位并聚焦搜索框', cleared.count === '显示 142 / 142 处地点' && cleared.city === '全部' && cleared.query === '' && JSON.stringify(cleared.panel) === JSON.stringify(['全部', '全部', 'all', 'all', 'all', 'all']) && cleared.active === 142 && cleared.focus === 'map-search', JSON.stringify(cleared));
+check('清除筛选恢复 142 项、面板下拉复位、边界恢复默认并聚焦搜索框', cleared.count === '显示 142 / 142 处地点' && cleared.city === '全部' && cleared.query === '' && JSON.stringify(cleared.panel) === JSON.stringify(['全部', '全部', 'all', 'all', 'all', 'all']) && cleared.active === 142 && cleared.boundaryDefault && cleared.focus === 'map-search', JSON.stringify(cleared));
 // 搜索 + 回车
 await page.fill('#map-search', '翠华'); await settle(140);
 check('地图搜索「翠华」→ 1 项', (await page.locator('#map-count').textContent()) === '显示 1 / 142 处地点');
@@ -1145,7 +1206,7 @@ check('离开地图页前筛选面板处于展开态', (await page.evaluate(() =
 // —— 权益清单：筛选与搜索 ——
 await page.locator('.spine-nav [data-nav="benefits"]').click();
 await page.waitForSelector('.ledger-row');
-check('离开地图页销毁实例、清理覆盖物并移除 is-map-route', await page.evaluate(() => window.__mapStub.destroyed.length === 1 && window.__mapStub.activeCounts().markers === 0 && !document.body.classList.contains('is-map-route')));
+check('离开地图页销毁实例、清理覆盖物与边界并移除 is-map-route', await page.evaluate(() => window.__mapStub.destroyed.length === 1 && window.__mapStub.activeCounts().markers === 0 && window.__mapStub.activeCounts().polygons === 0 && !document.body.classList.contains('is-map-route')));
 check('离开地图页后筛选面板开合状态重置为收起', (await page.evaluate(() => RoamApp.mapView.filtersOpen)) === false);
 check('导航到权益清单并更新 hash', (await page.evaluate(() => location.hash)) === '#/benefits');
 check('权益清单全册 142 行（100 年卡 + 24 免费开放地点 + 18 付费参考地点）', (await page.locator('.ledger-row').count()) === 142);
@@ -2398,11 +2459,11 @@ const tripEmptyCard = await tp.evaluate(() => {
 });
 check('行程空态使用 .map-empty-card + 印章且不横向溢出', tripEmptyCard.card && tripEmptyCard.sealText === '程' && tripEmptyCard.sealVisible && tripEmptyCard.sw <= tripEmptyCard.cw + 1 && tripEmptyCard.left >= 0 && tripEmptyCard.right <= tripEmptyCard.vw && tripEmptyCard.docSW <= tripEmptyCard.docCW + 1, JSON.stringify(tripEmptyCard));
 const noPlanCounts = await tp.evaluate(() => window.__mapStub.activeCounts());
-check('无行程时清空权益点与折线', noPlanCounts.benefitPins === 0 && noPlanCounts.stopMarkers === 0 && noPlanCounts.polylines === 0, JSON.stringify(noPlanCounts));
+check('无行程时清空权益点与折线，保留 18 环城市边界', noPlanCounts.benefitPins === 0 && noPlanCounts.stopMarkers === 0 && noPlanCounts.polylines === 0 && noPlanCounts.polygons === 18, JSON.stringify(noPlanCounts));
 await tp.locator('#map-empty [data-action="go-trips"]').click();
 await tp.waitForSelector('.routes-section');
 check('空态按钮跳转到行程手帖', (await tp.evaluate(() => location.hash)) === '#/trips');
-check('离开地图后地图实例销毁且旧覆盖物清空', await tp.evaluate(() => window.__mapStub.destroyed.length === 1 && window.__mapStub.activeCounts().markers === 0 && window.__mapStub.activeCounts().polylines === 0 && !document.body.classList.contains('is-map-route')));
+check('离开地图后地图实例销毁且旧覆盖物清空', await tp.evaluate(() => window.__mapStub.destroyed.length === 1 && window.__mapStub.activeCounts().markers === 0 && window.__mapStub.activeCounts().polylines === 0 && window.__mapStub.activeCounts().polygons === 0 && !document.body.classList.contains('is-map-route')));
 
 // 用 API 打开编辑器并保存两站行程（标题含 XSS）
 await tp.evaluate((date) => RoamApp.openPlanEditor(null, { stops: [6, 5], date, title: '<b>地图</b>两站' }), nextSat);
@@ -2420,13 +2481,14 @@ const tripState = await tp.evaluate(() => {
   const st = window.__mapStub;
   const stops = st.activeMarkers.filter(m => m.visible && String(m.content).indexOf('map-stop-marker') !== -1).map(m => String(m.content).replace(/<[^>]+>/g, '').trim()).sort();
   const lines = st.activePolylines.filter(p => p.visible).map(p => p.path);
+  const polys = st.activePolygons.filter(p => p.visible);
   const fits = st.fitViewCalls.slice(-1)[0];
   const card = document.querySelector('#map-card');
-  return { stops, lines, fitCount: fits && fits.count, fitMaxZoom: fits && fits.maxZoom, cardTitle: card.querySelector('.map-card-title')?.textContent, cardText: card.innerText, b: card.querySelectorAll('.map-card-title b').length, xss: window.__mapXss, active: st.activeCounts() };
+  return { stops, lines, fitCount: fits && fits.count, fitMaxZoom: fits && fits.maxZoom, cardTitle: card.querySelector('.map-card-title')?.textContent, cardText: card.innerText, b: card.querySelectorAll('.map-card-title b').length, xss: window.__mapXss, active: st.activeCounts(), boundaryDefault: polys.length === 18 && polys.every(p => p.strokeColor === '#5E746B' && p.strokeWeight === 1.2 && p.strokeOpacity === 0.38) };
 });
 check('行程地图显示 2 个编号标记（1、2）', JSON.stringify(tripState.stops) === JSON.stringify(['1', '2']), JSON.stringify(tripState.stops));
 check('行程地图只画 1 条 active 示意折线且 path 长度 2', tripState.lines.length === 1 && tripState.lines[0].length === 2 && Math.abs(tripState.lines[0][0][0] - 109.009545) < 1e-6 && Math.abs(tripState.lines[0][1][0] - 108.866715) < 1e-6, JSON.stringify(tripState.lines));
-check('行程地图 fitView 使用 marker 数组', tripState.fitCount === 2 && tripState.fitMaxZoom === 12, JSON.stringify({ fitCount: tripState.fitCount, fitMaxZoom: tripState.fitMaxZoom }));
+check('行程地图 fitView 使用 marker 数组且保留 18 环默认边界', tripState.fitCount === 2 && tripState.fitMaxZoom === 12 && tripState.active.polygons === 18 && tripState.boundaryDefault, JSON.stringify({ fitCount: tripState.fitCount, fitMaxZoom: tripState.fitMaxZoom, polygons: tripState.active.polygons, boundaryDefault: tripState.boundaryDefault }));
 check('行程卡标题按文本转义显示且脚本未执行', tripState.cardTitle === '<b>地图</b>两站' && tripState.b === 0 && tripState.xss === undefined, String(tripState.cardTitle));
 check('行程卡显示日期、2 站与示意连线提示', tripState.cardText.includes('2 站') && tripState.cardText.includes('示意连线，非实际导航路线') && tripState.cardText.includes(nextSat), tripState.cardText.replace(/\n/g, ' | ').slice(0, 200));
 // 点站点 2 -> 预览
@@ -2445,7 +2507,7 @@ check('行程站点聚焦到该站坐标', !!zcTrip && Math.abs(zcTrip.center[0]
 await tp.locator('#map-card [data-action="go-plan"]').click();
 await tp.waitForSelector('.plan-card.is-highlight');
 check('行程卡「去行程手帖」跳转并高亮对应行程', (await tp.evaluate(() => location.hash)) === '#/trips' && (await tp.locator('.plan-card.is-highlight').getAttribute('data-plan-id')) === tripPlanId);
-check('离开地图后地图实例销毁且旧覆盖物清空（行程）', await tp.evaluate(() => window.__mapStub.destroyed.length === 2 && window.__mapStub.activeCounts().markers === 0 && window.__mapStub.activeCounts().polylines === 0 && !document.body.classList.contains('is-map-route')));
+check('离开地图后地图实例销毁且旧覆盖物清空（行程）', await tp.evaluate(() => window.__mapStub.destroyed.length === 2 && window.__mapStub.activeCounts().markers === 0 && window.__mapStub.activeCounts().polylines === 0 && window.__mapStub.activeCounts().polygons === 0 && !document.body.classList.contains('is-map-route')));
 await tSettle(3500); // 等高亮计时结束
 
 // 新增单站行程并切换
@@ -3092,7 +3154,7 @@ const mLegendOpen = await mp.evaluate(() => {
   const stage = document.querySelector('#map-stage').getBoundingClientRect();
   return { open: wrap.classList.contains('is-open'), expanded: btn.getAttribute('aria-expanded'), text: btn.innerText.trim(), label: btn.getAttribute('aria-label'), title: btn.title, icon: btn.querySelectorAll('svg').length, spans: btn.querySelectorAll('span').length, legendVisible: getComputedStyle(lg).display !== 'none' && lr.width > 0 && lr.height > 0, left: Math.round(lr.left), right: Math.round(lr.right), top: Math.round(lr.top), bottom: Math.round(lr.bottom), sw: lg.scrollWidth, cw: lg.clientWidth, rows: lg.querySelectorAll('.map-legend-row').length, legendText: lg.innerText, btnTop: Math.round(br.top), btnBottom: Math.round(br.bottom), toolBottom: Math.round(tr.bottom), toolLeft: Math.round(tr.left), toolRight: Math.round(tr.right), toolSW: tb.scrollWidth, toolCW: tb.clientWidth, stageTop: Math.round(stage.top), stageBottom: Math.round(stage.bottom), vw: innerWidth };
 });
-check('移动端图例在右下角按钮行上方展开，6 行完整可见、图标按钮 aria-label 变收起图例、不溢出且不遮工具条', mLegendOpen.open && mLegendOpen.expanded === 'true' && mLegendOpen.text === '' && mLegendOpen.label === '收起图例' && mLegendOpen.title === '收起图例' && mLegendOpen.icon === 1 && mLegendOpen.spans === 0 && mLegendOpen.legendVisible && mLegendOpen.rows === 6 && ['区域', '等级', '状态', '本月', '类型', '距家'].every(t => mLegendOpen.legendText.includes(t)) && ['年卡权益', '补贴票', '免费开放地点', '付费参考地点', '未打卡', '已打卡', '已用尽（变淡）', '双环 · 西安', '单环 · 陕西其他', '虚线环 · 省外'].every(t => mLegendOpen.legendText.includes(t)) && mLegendOpen.legendText.includes('本月角标') && !mLegendOpen.legendText.includes('「本」角标') && !mLegendOpen.legendText.includes('免费开放景点') && !mLegendOpen.legendText.includes('付费景点') && mLegendOpen.left >= 0 && mLegendOpen.right <= mLegendOpen.vw && mLegendOpen.right >= mLegendOpen.vw - 24 && mLegendOpen.sw <= mLegendOpen.cw + 1 && mLegendOpen.top >= mLegendOpen.toolBottom && mLegendOpen.bottom >= mLegendOpen.btnTop - 12 && mLegendOpen.bottom <= mLegendOpen.btnTop + 1 && mLegendOpen.btnBottom <= mLegendOpen.stageBottom && mLegendOpen.toolSW <= mLegendOpen.toolCW + 1, JSON.stringify(mLegendOpen));
+check('移动端图例在右下角按钮行上方展开，6 行完整可见、图标按钮 aria-label 变收起图例、不溢出且不遮工具条', mLegendOpen.open && mLegendOpen.expanded === 'true' && mLegendOpen.text === '' && mLegendOpen.label === '收起图例' && mLegendOpen.title === '收起图例' && mLegendOpen.icon === 1 && mLegendOpen.spans === 0 && mLegendOpen.legendVisible && mLegendOpen.rows === 6 && ['城市', '等级', '状态', '本月', '类型', '距家'].every(t => mLegendOpen.legendText.includes(t)) && ['年卡权益', '补贴票', '免费开放地点', '付费参考地点', '未打卡', '已打卡', '已用尽（变淡）', '底图线条 = 城市边界（选城市时加深）'].every(t => mLegendOpen.legendText.includes(t)) && mLegendOpen.legendText.includes('本月角标') && !mLegendOpen.legendText.includes('「本」角标') && !mLegendOpen.legendText.includes('免费开放景点') && !mLegendOpen.legendText.includes('付费景点') && mLegendOpen.left >= 0 && mLegendOpen.right <= mLegendOpen.vw && mLegendOpen.right >= mLegendOpen.vw - 24 && mLegendOpen.sw <= mLegendOpen.cw + 1 && mLegendOpen.top >= mLegendOpen.toolBottom && mLegendOpen.bottom >= mLegendOpen.btnTop - 12 && mLegendOpen.bottom <= mLegendOpen.btnTop + 1 && mLegendOpen.btnBottom <= mLegendOpen.stageBottom && mLegendOpen.toolSW <= mLegendOpen.toolCW + 1, JSON.stringify(mLegendOpen));
 await mp.locator('[data-action="map-legend-toggle"]').click(); await mp.waitForTimeout(140);
 const mLegendClosed = await mp.evaluate(() => { const wrap = document.querySelector('#map-legend-wrap'); const lg = document.querySelector('#map-legend'); const btn = document.querySelector('[data-action="map-legend-toggle"]'); return { open: wrap.classList.contains('is-open'), expanded: btn.getAttribute('aria-expanded'), text: btn.innerText.trim(), label: btn.getAttribute('aria-label'), title: btn.title, legendH: Math.round(lg.getBoundingClientRect().height) }; });
 check('移动端再次点按恢复默认折叠：图标按钮 aria-label/title 回到图例', !mLegendClosed.open && mLegendClosed.expanded === 'false' && mLegendClosed.text === '' && mLegendClosed.label === '图例' && mLegendClosed.title === '图例' && mLegendClosed.legendH === 0, JSON.stringify(mLegendClosed));
@@ -3565,7 +3627,7 @@ const xLegend = await xp.evaluate(() => {
   const doc = document.documentElement;
   return { open: document.querySelector('#map-legend-wrap').classList.contains('is-open'), expanded: btn.getAttribute('aria-expanded'), text: btn.innerText.trim(), label: btn.getAttribute('aria-label'), title: btn.title, icon: btn.querySelectorAll('svg').length, spans: btn.querySelectorAll('span').length, sw: doc.scrollWidth, cw: doc.clientWidth, legendLeft: Math.round(lr.left), legendRight: Math.round(lr.right), legendTop: Math.round(lr.top), legendBottom: Math.round(lr.bottom), legendSW: lg.scrollWidth, legendCW: lg.clientWidth, rows: lg.querySelectorAll('.map-legend-row').length, legendText: lg.innerText, typeClasses: [...lg.querySelectorAll('.map-legend-pin')].map(t => t.className), toolLeft: Math.round(tr.left), toolRight: Math.round(tr.right), toolBottom: Math.round(tr.bottom), toolSW: tb.scrollWidth, toolCW: tb.clientWidth, stageBottom: Math.round(stage.bottom), btnTop: Math.round(br.top), btnBottom: Math.round(br.bottom), btnLeft: Math.round(br.left), btnRight: Math.round(br.right), btnSW: btn.scrollWidth, btnCW: btn.clientWidth };
 });
-check('320px 图例在右下角按钮上方展开，图标按钮 aria-label 变收起图例，6 行完整不溢出不遮工具条', xLegend.open && xLegend.expanded === 'true' && xLegend.text === '' && xLegend.label === '收起图例' && xLegend.title === '收起图例' && xLegend.icon === 1 && xLegend.spans === 0 && xLegend.sw <= xLegend.cw + 1 && xLegend.rows === 6 && ['区域', '等级', '状态', '本月', '类型', '距家'].every(t => xLegend.legendText.includes(t)) && ['年卡权益', '补贴票', '免费开放地点', '付费参考地点', '未打卡', '已打卡', '已用尽（变淡）', '双环 · 西安', '单环 · 陕西其他', '虚线环 · 省外'].every(t => xLegend.legendText.includes(t)) && xLegend.legendText.includes('本月角标') && !xLegend.legendText.includes('「本」角标') && !xLegend.legendText.includes('免费开放景点') && !xLegend.legendText.includes('付费景点') && xLegend.typeClasses.length === 4 && xLegend.typeClasses.every(c => c.indexOf('map-pin--') !== -1) && xLegend.legendLeft >= 0 && xLegend.legendRight <= 320 && xLegend.legendRight >= 320 - 24 && xLegend.legendSW <= xLegend.legendCW + 1 && xLegend.legendTop >= xLegend.toolBottom && xLegend.legendBottom >= xLegend.btnTop - 12 && xLegend.legendBottom <= xLegend.btnTop + 1 && xLegend.btnBottom <= xLegend.stageBottom && xLegend.btnLeft >= 0 && xLegend.btnRight <= 320 && xLegend.btnSW <= xLegend.btnCW + 1 && xLegend.toolSW <= xLegend.toolCW + 1, JSON.stringify(xLegend));
+check('320px 图例在右下角按钮上方展开，图标按钮 aria-label 变收起图例，6 行完整不溢出不遮工具条', xLegend.open && xLegend.expanded === 'true' && xLegend.text === '' && xLegend.label === '收起图例' && xLegend.title === '收起图例' && xLegend.icon === 1 && xLegend.spans === 0 && xLegend.sw <= xLegend.cw + 1 && xLegend.rows === 6 && ['城市', '等级', '状态', '本月', '类型', '距家'].every(t => xLegend.legendText.includes(t)) && ['年卡权益', '补贴票', '免费开放地点', '付费参考地点', '未打卡', '已打卡', '已用尽（变淡）', '底图线条 = 城市边界（选城市时加深）'].every(t => xLegend.legendText.includes(t)) && xLegend.legendText.includes('本月角标') && !xLegend.legendText.includes('「本」角标') && !xLegend.legendText.includes('免费开放景点') && !xLegend.legendText.includes('付费景点') && xLegend.typeClasses.length === 4 && xLegend.typeClasses.every(c => c.indexOf('map-pin--') !== -1) && xLegend.legendLeft >= 0 && xLegend.legendRight <= 320 && xLegend.legendRight >= 320 - 24 && xLegend.legendSW <= xLegend.legendCW + 1 && xLegend.legendTop >= xLegend.toolBottom && xLegend.legendBottom >= xLegend.btnTop - 12 && xLegend.legendBottom <= xLegend.btnTop + 1 && xLegend.btnBottom <= xLegend.stageBottom && xLegend.btnLeft >= 0 && xLegend.btnRight <= 320 && xLegend.btnSW <= xLegend.btnCW + 1 && xLegend.toolSW <= xLegend.toolCW + 1, JSON.stringify(xLegend));
 await xp.locator('[data-action="map-legend-toggle"]').click(); await xp.waitForTimeout(140);
 const xLegendClosed = await xp.evaluate(() => { const lg = document.querySelector('#map-legend'); const wrap = document.querySelector('#map-legend-wrap'); const btn = document.querySelector('[data-action="map-legend-toggle"]'); return { open: wrap.classList.contains('is-open'), expanded: btn.getAttribute('aria-expanded'), label: btn.getAttribute('aria-label'), title: btn.title, text: btn.innerText.trim(), h: Math.round(lg.getBoundingClientRect().height), sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; });
 check('320px 图例再次点按恢复折叠且 aria-label/title 回到图例', !xLegendClosed.open && xLegendClosed.expanded === 'false' && xLegendClosed.label === '图例' && xLegendClosed.title === '图例' && xLegendClosed.text === '' && xLegendClosed.h === 0 && xLegendClosed.sw <= xLegendClosed.cw + 1, JSON.stringify(xLegendClosed));
@@ -4124,6 +4186,10 @@ const jReadJumpState = async () => jp.evaluate(() => {
   const allItems = (window.CARD_DATA.attractions || []).concat(window.CARD_DATA.freeSpots || [], window.CARD_DATA.paidSpots || []);
   const selItem = allItems.filter(x => x.id === sid)[0] || null;
   const cardHoursExpected = selItem ? (!selItem.openTime || !selItem.closeTime ? ((typeof selItem.amapHours === 'string' && selItem.amapHours.trim()) ? selItem.amapHours : '以官方公告为准') : (selItem.openTime === '00:00' && selItem.closeTime === '24:00' ? '全天开放' : selItem.openTime + '–' + selItem.closeTime)) : '';
+  const activePolys = window.__mapStub.activePolygons.filter(p => p.visible);
+  const cityOfPoly = (p) => p.opts && p.opts.extData && p.opts.extData.city;
+  const boundaryHi = Array.from(new Set(activePolys.filter(p => p.strokeColor === '#1E2A24' && p.strokeWeight === 2 && p.strokeOpacity === 0.72).map(cityOfPoly).filter(Boolean)));
+  const boundaryDim = activePolys.some(p => p.strokeOpacity === 0.16);
   return {
     sheetOpen: !!(sheet && sheet.open),
     hash: location.hash,
@@ -4132,6 +4198,10 @@ const jReadJumpState = async () => jp.evaluate(() => {
     benefitsPressed: document.querySelector('[data-action="map-mode"][data-mode="benefits"]')?.getAttribute('aria-pressed') || '',
     maps: window.__mapStub.maps.length,
     destroyed: window.__mapStub.destroyed.length,
+    polygons: window.__mapStub.activeCounts().polygons,
+    boundaryDefault: activePolys.length === 18 && activePolys.every(p => p.strokeColor === '#5E746B' && p.strokeWeight === 1.2 && p.strokeOpacity === 0.38),
+    boundaryHi: boundaryHi,
+    boundaryDim: boundaryDim,
     selectedId: RoamApp.mapView.selectedId,
     pending: RoamApp.pendingMapAttractionId,
     cardVisible: !!card && !card.hidden,
@@ -4206,7 +4276,7 @@ check('场景 A（未挂载地图）：详情跳转后关闭弹层、到 #/map �
   jumpA.maps === 1 && jumpA.destroyed === 0 && jumpA.selectedId === 5 && jumpA.pending === null &&
   jumpA.cardVisible && jumpA.cardTitle.includes('秦岭野生动物园') && jumpA.cardText.includes('开放时间：' + jumpA.cardHoursExpected) &&
   jumpA.pinDomCount === 142 && jumpA.selectedPinCount === 1 && jumpA.selectedPinId === '5' && jumpA.selectedPinClass.includes('is-selected') &&
-  jumpA.filtersOpen === false && jumpA.panelHidden === true && jumpA.activePins === 142 &&
+  jumpA.filtersOpen === false && jumpA.panelHidden === true && jumpA.activePins === 142 && jumpA.polygons === 18 && jumpA.boundaryDefault &&
   zoomedTo5(jumpA.zoomCenters),
   JSON.stringify(jumpA));
 
@@ -4224,6 +4294,7 @@ const filterBeforeReset = await jp.evaluate(() => ({ city: RoamApp.mapView.city,
 check('场景 B 前置：地图已设隐藏 5 号的组合筛选（含月份 12 月）', filterBeforeReset.city === '商洛' && filterBeforeReset.grade === '5A' && filterBeforeReset.category === '自然山水' && filterBeforeReset.benefit === 'free' && filterBeforeReset.status === 'unused' && filterBeforeReset.bookable === 'sameDay' && filterBeforeReset.month === '12' && filterBeforeReset.query === '金', JSON.stringify(filterBeforeReset));
 await jp.locator('.spine-nav [data-nav="benefits"]').click();
 await jp.waitForSelector('.ledger-row');
+await jp.evaluate(() => { window.__roamCityBounds = window.ROAM_CITY_BOUNDS; window.ROAM_CITY_BOUNDS = null; });
 await jOpenDetail5Map();
 await jWaitJumpMap(2, 142);
 const jumpB1 = await jReadJumpState();
@@ -4231,11 +4302,12 @@ check('场景 B（筛选重置）：目标被筛选隐藏时重置全部 8 项�
   !jumpB1.sheetOpen && jumpB1.hash === '#/map' && jumpB1.mode === 'benefits' && jumpB1.maps === 2 && jumpB1.destroyed === 1 &&
   jumpB1.city === '全部' && jumpB1.grade === '全部' && jumpB1.category === '全部' && jumpB1.benefit === 'all' && jumpB1.status === 'all' && jumpB1.bookable === 'all' && jumpB1.month === 'all' && jumpB1.query === '' &&
   jumpB1.citySel === '全部' && jumpB1.monthSel === 'all' && jumpB1.searchVal === '' && jumpB1.filterText === '筛选' && jumpB1.filterExpanded === 'false' && jumpB1.panelHidden === true && jumpB1.filtersOpen === false &&
-  jumpB1.count === '显示 142 / 142 处地点' && jumpB1.activePins === 142 && jumpB1.pinDomCount === 142 &&
+  jumpB1.count === '显示 142 / 142 处地点' && jumpB1.activePins === 142 && jumpB1.pinDomCount === 142 && jumpB1.polygons === 0 &&
   jumpB1.selectedId === 5 && jumpB1.pending === null && jumpB1.cardVisible && jumpB1.cardTitle.includes('秦岭野生动物园') &&
   jumpB1.selectedPinCount === 1 && jumpB1.selectedPinId === '5' && jumpB1.selectedPinClass.includes('is-selected') &&
   zoomedTo5(jumpB1.zoomCenters),
   JSON.stringify(jumpB1));
+await jp.evaluate(() => { window.ROAM_CITY_BOUNDS = window.__roamCityBounds; });
 
 // 场景 B2：当前筛选已包含目标（城市西安）→ 跳转保留筛选
 await jp.selectOption('#map-city', '西安'); await jSettle(180);
@@ -4251,7 +4323,7 @@ check('场景 B（筛选保留）：目标在当前筛选结果内时保留城�
   !jumpB2.sheetOpen && jumpB2.hash === '#/map' && jumpB2.mode === 'benefits' && jumpB2.maps === 3 && jumpB2.destroyed === 2 &&
   jumpB2.city === '西安' && jumpB2.citySel === '西安' && jumpB2.grade === '全部' && jumpB2.category === '全部' && jumpB2.benefit === 'all' && jumpB2.status === 'all' && jumpB2.bookable === 'all' && jumpB2.month === 'all' && jumpB2.monthSel === 'all' && jumpB2.query === '' &&
   jumpB2.filtersOpen === false && jumpB2.panelHidden === true &&
-  jumpB2.count === '显示 53 / 142 处地点' && jumpB2.activePins === 53 && jumpB2.pinDomCount === 53 &&
+  jumpB2.count === '显示 53 / 142 处地点' && jumpB2.activePins === 53 && jumpB2.pinDomCount === 53 && jumpB2.polygons === 18 && JSON.stringify(jumpB2.boundaryHi) === JSON.stringify(['西安']) && jumpB2.boundaryDim &&
   jumpB2.selectedId === 5 && jumpB2.pending === null && jumpB2.cardVisible && jumpB2.cardTitle.includes('秦岭野生动物园') &&
   jumpB2.selectedPinCount === 1 && jumpB2.selectedPinId === '5' && jumpB2.selectedPinClass.includes('is-selected') &&
   zoomedTo5(jumpB2.zoomCenters),
@@ -4621,14 +4693,14 @@ await ep.evaluate(mapStubScript);
 await ep.locator('#map-fallback [data-action="map-retry"]').click();
 await ep.waitForFunction(() => { const l = document.querySelector('#map-loading'); return l && l.hidden && window.__mapStub.maps.length === 1 && document.querySelector('#map-count')?.textContent === '显示 142 / 142 处地点'; });
 await ep.waitForTimeout(150);
-check('点击重试后地图恢复并显示 142 点', (await ep.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 142 && (await ep.locator('#map-fallback').isHidden()));
+check('点击重试后地图恢复并显示 142 点与 18 环边界', (await ep.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 142 && (await ep.evaluate(() => window.__mapStub.activeCounts().polygons)) === 18 && (await ep.locator('#map-fallback').isHidden()));
 check('失败脚本已被移除', (await ep.locator('script[data-roam-amap]').count()) === 0);
 await ep.locator('.spine-nav [data-nav="benefits"]').click();
 await ep.waitForSelector('.ledger-row');
-check('离开地图销毁实例并移除 is-map-route（回退上下文）', await ep.evaluate(() => window.__mapStub.destroyed.length === 1 && window.__mapStub.activeCounts().markers === 0 && !document.body.classList.contains('is-map-route')));
+check('离开地图销毁实例并移除 is-map-route（回退上下文）', await ep.evaluate(() => window.__mapStub.destroyed.length === 1 && window.__mapStub.activeCounts().markers === 0 && window.__mapStub.activeCounts().polygons === 0 && !document.body.classList.contains('is-map-route')));
 await ep.locator('.spine-nav [data-nav="map"]').click();
 await ep.waitForFunction(() => { const l = document.querySelector('#map-loading'); return l && l.hidden && window.__mapStub.maps.length === 2 && document.querySelector('#map-count')?.textContent === '显示 142 / 142 处地点'; });
-check('再次进入地图复用已加载 AMap 并新建 1 个实例', (await ep.evaluate(() => window.__mapStub.maps.length)) === 2 && (await ep.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 142);
+check('再次进入地图复用已加载 AMap 并新建 1 个实例（边界重建 18 环）', (await ep.evaluate(() => window.__mapStub.maps.length)) === 2 && (await ep.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 142 && (await ep.evaluate(() => window.__mapStub.activeCounts().polygons)) === 18);
 // 离线：移除 AMap，断网后重新进入地图
 await ep.locator('.spine-nav [data-nav="benefits"]').click();
 await ep.waitForSelector('.ledger-row');
@@ -4654,7 +4726,7 @@ await ectx.setOffline(false);
 await ep.evaluate(() => window.__mapStub.installAMap());
 await ep.locator('#map-fallback [data-action="map-retry"]').click();
 await ep.waitForFunction(() => { const l = document.querySelector('#map-loading'); return l && l.hidden && window.__mapStub.maps.length === 3 && document.querySelector('#map-count')?.textContent === '显示 142 / 142 处地点'; });
-check('恢复在线后重试可重新出图', (await ep.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 142 && (await ep.locator('#map-fallback').isHidden()));
+check('恢复在线后重试可重新出图并重建 18 环边界', (await ep.evaluate(() => window.__mapStub.activeCounts().benefitPins)) === 142 && (await ep.evaluate(() => window.__mapStub.activeCounts().polygons)) === 18 && (await ep.locator('#map-fallback').isHidden()));
 check('回退/重试流程无 pageerror', eErrors.length === 0, eErrors.join(' || '));
 await ectx.close();
 

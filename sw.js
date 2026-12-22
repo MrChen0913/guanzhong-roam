@@ -1,7 +1,7 @@
 /* 关中漫游册 · 离线缓存（零依赖） */
 'use strict';
 
-var CACHE_NAME = 'guanzhong-roam-2027-v20';
+var CACHE_NAME = 'guanzhong-roam-2027-v21';
 var PRECACHE = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ var PRECACHE = [
   './assets/core.js',
   './assets/map-config.js',
   './assets/coords.js',
+  './assets/city-bounds.js',
   './assets/app.js',
   './assets/icon.svg',
   './assets/icons/icon-192.png',

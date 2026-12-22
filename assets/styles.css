@@ -7901,22 +7901,15 @@ body.is-map-route .site-foot {
   background: linear-gradient(180deg, #FBE7AE, #D8A33E 68%, #B9822A);
 }
 
-.map-legend-region {
+.map-legend-boundary {
   display: inline-block;
   flex: 0 0 auto;
   box-sizing: border-box;
-  width: 11px;
-  height: 11px;
-  border: 1.5px solid rgba(16, 46, 41, 0.7);
-  border-radius: 50%;
-}
-
-.map-legend-region--xian {
-  box-shadow: 0 0 0 1.5px #FBF6EA, 0 0 0 2.5px rgba(16, 46, 41, 0.7);
-}
-
-.map-legend-region--outside {
-  border-style: dashed;
+  width: 26px;
+  height: 0;
+  margin-right: 6px;
+  border-top: 2px solid #5E746B;
+  vertical-align: middle;
 }
 
 .map-legend-grades {

@@ -2112,6 +2112,7 @@
     amap: null,
     overlays: [],
     markers: [],
+    boundaries: [],
     token: 0,
     locateToken: 0,
     resizeHandler: null,
@@ -2366,10 +2367,8 @@
         '<span class="map-legend-item"><i class="map-legend-ring" aria-hidden="true"></i>金色双环 + 本月角标 = 本月推荐</span>' +
       '</div>' +
       '<div class="map-legend-row">' +
-        '<span class="map-legend-label">区域</span>' +
-        '<span class="map-legend-item"><i class="map-legend-region map-legend-region--xian" aria-hidden="true"></i>双环 · 西安</span>' +
-        '<span class="map-legend-item"><i class="map-legend-region map-legend-region--shaanxi" aria-hidden="true"></i>单环 · 陕西其他</span>' +
-        '<span class="map-legend-item"><i class="map-legend-region map-legend-region--outside" aria-hidden="true"></i>虚线环 · 省外</span>' +
+        '<span class="map-legend-label">城市</span>' +
+        '<span class="map-legend-item"><i class="map-legend-boundary" aria-hidden="true"></i>底图线条 = 城市边界（选城市时加深）</span>' +
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">距家</span>' +
@@ -2442,6 +2441,66 @@
       }
       selectMapAttraction(Number(id), { pan: true });
     });
+  }
+
+  var CITY_BOUNDARY_STYLES = {
+    normal: { strokeColor: '#5E746B', strokeWeight: 1.2, strokeOpacity: 0.38, fillColor: '#5E746B', fillOpacity: 0.03 },
+    active: { strokeColor: '#1E2A24', strokeWeight: 2, strokeOpacity: 0.72, fillColor: '#2E6B5D', fillOpacity: 0.08 },
+    dim: { strokeColor: '#5E746B', strokeWeight: 1, strokeOpacity: 0.16, fillColor: '#5E746B', fillOpacity: 0.015 }
+  };
+
+  function renderCityBoundaries() {
+    var map = mapCtl.map;
+    var AMap = mapCtl.amap;
+    var bounds = window.ROAM_CITY_BOUNDS;
+    if (!map || !AMap || typeof AMap.Polygon !== 'function' || !bounds || !bounds.cities) return;
+    Object.keys(bounds.cities).forEach(function (city) {
+      var entry = bounds.cities[city];
+      if (!entry || !entry.rings) return;
+      entry.rings.forEach(function (ring) {
+        if (!ring || ring.length < 3) return;
+        try {
+          var polygon = new AMap.Polygon({
+            path: ring,
+            strokeColor: CITY_BOUNDARY_STYLES.normal.strokeColor,
+            strokeWeight: CITY_BOUNDARY_STYLES.normal.strokeWeight,
+            strokeOpacity: CITY_BOUNDARY_STYLES.normal.strokeOpacity,
+            strokeStyle: 'solid',
+            fillColor: CITY_BOUNDARY_STYLES.normal.fillColor,
+            fillOpacity: CITY_BOUNDARY_STYLES.normal.fillOpacity,
+            bubble: true,
+            cursor: 'default',
+            zIndex: 80,
+            map: map,
+            extData: { city: city, adcode: entry.adcode }
+          });
+          mapCtl.boundaries.push({ city: city, adcode: entry.adcode, polygon: polygon });
+        } catch (e) { /* ignore */ }
+      });
+    });
+  }
+
+  function applyCityBoundaryStyle() {
+    if (!mapCtl.boundaries.length) return;
+    var mv = ui.mapView;
+    var focusCity = mv.mode === 'benefits' && mv.city && mv.city !== '全部' ? mv.city : '';
+    mapCtl.boundaries.forEach(function (item) {
+      var style = !focusCity ? CITY_BOUNDARY_STYLES.normal : (item.city === focusCity ? CITY_BOUNDARY_STYLES.active : CITY_BOUNDARY_STYLES.dim);
+      try { if (item.polygon && typeof item.polygon.setOptions === 'function') item.polygon.setOptions(style); } catch (e) { /* ignore */ }
+    });
+  }
+
+  function syncCityBoundaries() {
+    if (!mapCtl.map || !mapCtl.amap) return;
+    if (!mapCtl.boundaries.length) renderCityBoundaries();
+    applyCityBoundaryStyle();
+  }
+
+  function clearCityBoundaries() {
+    mapCtl.boundaries.forEach(function (item) {
+      try { if (item.polygon && typeof item.polygon.setMap === 'function') item.polygon.setMap(null); } catch (e) { /* ignore */ }
+    });
+    mapCtl.boundaries = [];
   }
 
   function clearMapOverlays() {
@@ -3293,6 +3352,7 @@
     mapCtl.amap = null;
     mapCtl.overlays = [];
     mapCtl.markers = [];
+    mapCtl.boundaries = [];
     ui.mapView.pickMode = null;
     ui.mapView.locating = false;
     ui.mapView.homeMenuOpen = false;
@@ -3383,6 +3443,7 @@
     ui.mapView.justVisitedId = null;
     var map = mapCtl.map;
     clearMapOverlays();
+    clearCityBoundaries();
     if (map) {
       try { if (typeof map.destroy === 'function') map.destroy(); } catch (e1) { /* ignore */ }
     }
@@ -3397,6 +3458,7 @@
     mapCtl.amap = null;
     mapCtl.overlays = [];
     mapCtl.markers = [];
+    mapCtl.boundaries = [];
     mapCtl.lastPinClickAt = 0;
     mapCtl.mounted = false;
     mapCtl.status = 'idle';
@@ -3529,6 +3591,7 @@
     }
     if (loading) loading.hidden = true;
     if (fallback) { fallback.hidden = true; fallback.innerHTML = ''; }
+    syncCityBoundaries();
 
     if (mv.mode === 'benefits') {
       var res = Core.selectMapAttractions(mapCandidates(), state.visits, mv);
