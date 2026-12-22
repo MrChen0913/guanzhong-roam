@@ -8056,10 +8056,15 @@ body.is-map-route .site-foot {
 .map-pin-body::after {
   content: '';
   position: absolute;
-  inset: -5px;
+  inset: -7px;
   box-sizing: border-box;
   border-radius: 50%;
   pointer-events: none;
+}
+
+/* 本月图钉自带 5 层光环，区域外环退到金环之外避免互相切割（主体 scale 1.12 后仍留出间隙） */
+.map-pin.is-season:not(.is-selected) .map-pin-body::after {
+  inset: -15px;
 }
 
 .map-pin--region-xian .map-pin-body::after {
@@ -8137,6 +8142,10 @@ body.is-map-route .site-foot {
   font-size: 10.5px;
 }
 
+.map-pin--grade-3a .map-pin-grade { right: -7px; }
+.map-pin--grade-2a .map-pin-grade { right: -8px; }
+.map-pin--grade-a .map-pin-grade { right: -9px; }
+
 .map-pin::after {
   content: '';
   position: absolute;
@@ -8168,11 +8177,10 @@ body.is-map-route .site-foot {
   opacity: 0.78;
 }
 
-.map-pin--exhausted .map-pin-grade {
+.map-pin--exhausted:not(.is-season):not(.is-selected):not(:hover):not(:focus-visible) .map-pin-grade {
   opacity: 0.72;
 }
 
-.map-pin.is-selected .map-pin-body,
 .map-pin:hover .map-pin-body {
   opacity: 1;
   filter: none;
@@ -8182,16 +8190,6 @@ body.is-map-route .site-foot {
 
 .map-pin.is-selected {
   z-index: 5;
-}
-
-.map-pin.is-selected .map-pin-body {
-  transform: scale(1.14);
-  animation: map-pin-stamp 0.32s ease-out 1;
-}
-
-.map-pin.is-selected::after,
-.map-pin:hover::after {
-  opacity: 1;
 }
 
 .map-pin.is-season .map-pin-body {
@@ -8206,15 +8204,27 @@ body.is-map-route .site-foot {
     1px 2px 4px rgba(16, 46, 41, 0.26);
 }
 
-.map-pin.is-season.is-selected .map-pin-body,
-.map-pin.is-season:hover .map-pin-body {
+.map-pin.is-season:not(.is-selected):hover .map-pin-body {
   box-shadow:
     0 0 0 1px rgba(30, 42, 36, 0.66),
     0 0 0 3px #FFF7EA,
-    0 0 0 7px var(--cinnabar),
-    0 0 0 11px var(--gold),
+    0 0 0 6px var(--cinnabar),
+    0 0 0 9px var(--gold),
     0 0 0 16px rgba(216, 163, 62, 0.3),
     2px 2px 5px rgba(16, 46, 41, 0.3);
+}
+
+.map-pin.is-selected .map-pin-body {
+  opacity: 1;
+  filter: none;
+  transform: scale(1.06);
+  box-shadow: 0 0 0 3px var(--pine), inset 0 0 0 1.5px rgba(30, 42, 36, 0.4), 2px 3px 6px rgba(16, 46, 41, 0.34);
+  animation: map-pin-stamp 0.32s ease-out 1;
+}
+
+.map-pin.is-selected::after,
+.map-pin:hover::after {
+  opacity: 1;
 }
 
 .map-pin.is-just-visited .map-pin-body {
@@ -8223,15 +8233,11 @@ body.is-map-route .site-foot {
 
 @keyframes map-pin-stamp {
   0% {
-    transform: scale(1.32);
-    opacity: 0.82;
-  }
-  60% {
-    transform: scale(1.08);
-    opacity: 1;
+    transform: scale(1.25);
+    opacity: 0.85;
   }
   100% {
-    transform: scale(1.14);
+    transform: scale(1.06);
     opacity: 1;
   }
 }
@@ -8253,7 +8259,7 @@ body.is-map-route .site-foot {
 
 .map-pin-season-flag {
   position: absolute;
-  right: calc(100% - 8px);
+  right: calc(100% - 4px);
   bottom: 2px;
   z-index: 5;
   display: inline-grid;
@@ -8277,9 +8283,12 @@ body.is-map-route .site-foot {
   transform: rotate(-3deg);
 }
 
-.map-pin--grade-5a .map-pin-season-flag,
-.map-pin--grade-4a .map-pin-season-flag {
+.map-pin--grade-5a .map-pin-season-flag {
   right: calc(100% - 10px);
+}
+
+.map-pin--grade-4a .map-pin-season-flag {
+  right: calc(100% - 8px);
 }
 
 .map-pin-label {
@@ -9084,11 +9093,6 @@ body.is-map-route .site-foot {
     min-width: 2.1em;
   }
 
-  .map-legend-dot {
-    width: 8px;
-    height: 8px;
-  }
-
   .lg-grade {
     width: 13px;
     height: 13px;
@@ -9111,12 +9115,6 @@ body.is-map-route .site-foot {
   .map-legend-ring {
     width: 11px;
     height: 11px;
-  }
-
-  .map-legend-type {
-    width: 14px;
-    height: 14px;
-    font-size: 7.5px;
   }
 
   .map-card {

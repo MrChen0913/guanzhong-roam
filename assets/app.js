@@ -2287,7 +2287,7 @@
     var referenceOpen = freeOpen || paidOpen;
     var typeKey = mapTypeKey(a);
     var gradeNum = MAP_GRADE_NUM[gk] || '';
-    var typeLabel = typeKey === 'paid' ? '付费参考地点' : (typeKey === 'free' ? '免费开放地点' : '免费权益');
+    var typeLabel = typeKey === 'paid' ? '付费参考地点' : (typeKey === 'free' ? '免费开放地点' : (typeKey === 'discount' ? '补贴票' : '免费权益'));
     var gradeLabel = (referenceOpen && gk === 'none') ? typeLabel : ((gk === 'none' ? '演艺' : gk.toUpperCase()) + ' · ' + typeLabel);
     var short = a.shortName || a.name;
     var seasonInfo = season || seasonInfoFor(a);
@@ -3353,6 +3353,7 @@
     ui.mapView.legendOpen = false;
     ui.mapView.filtersOpen = false;
     ui.mapView.activePinId = null;
+    ui.mapView.justVisitedId = null;
     var map = mapCtl.map;
     clearMapOverlays();
     if (map) {
@@ -4695,7 +4696,9 @@
     }
     var referenceOpen = isReferenceOpen(a);
     var save = referenceOpen ? 0 : Core.round2(a.gatePrice - a.cardPrice);
-    ui.mapView.justVisitedId = a.id;
+    if (ui.currentRoute === 'map' && ui.mapView.mode === 'benefits' && mapCtl.mounted) {
+      ui.mapView.justVisitedId = a.id;
+    }
     state.visits.push({ id: genId('v'), attractionId: a.id, date: date, note: note });
     saveState();
     render();
@@ -5394,6 +5397,7 @@
           if ((nextMode === 'benefits' || nextMode === 'trips') && ui.mapView.mode !== nextMode) {
             ui.mapView.mode = nextMode;
             ui.mapView.selectedId = null;
+            ui.mapView.justVisitedId = null;
             syncMapPage({ fit: true });
           }
           break;
