@@ -7967,9 +7967,9 @@ body.is-map-route .site-foot {
 }
 
 .map-legend-flag--unvisited {
-  color: #FFF7EA;
-  background: var(--ink-faint);
-  border-color: #FFF7EA;
+  color: transparent;
+  background: #EFE6D2;
+  border-color: var(--ink-faint);
 }
 
 .map-legend-flag--visited {
@@ -7994,7 +7994,7 @@ body.is-map-route .site-foot {
   box-shadow: 0 0 0 1.5px #FFF7EA, 0 0 0 3px var(--cinnabar), 0 0 0 4.5px var(--gold), 0 0 0 6px rgba(216, 163, 62, 0.24);
 }
 
-/* ————— 地图标记：印章式图钉（大小=等级 · 颜色=类型 · 图标=状态 · 角标=等级数字 · 外环=区域） ————— */
+/* ————— 地图标记：印章式图钉（大小=等级 · 颜色=类型 · 中心图标=地点类别 · 角标=等级数字 · 右下=状态） ————— */
 .map-pin {
   --pin-color: var(--cinnabar);
   --pin-ring: rgba(16, 46, 41, 0.62);
@@ -8052,62 +8052,46 @@ body.is-map-route .site-foot {
   background: linear-gradient(180deg, #FBE7AE, #D8A33E 68%, #B9822A);
 }
 
-/* 区域 = 外环线型（西安 双环 / 陕西其他 单环 / 省外 虚线环） */
-.map-pin-body::after {
-  content: '';
-  position: absolute;
-  inset: -7px;
-  box-sizing: border-box;
-  border-radius: 50%;
+/* 类别 = 圆面中心图标（按地点类别，如城墙 / 动物园 / 博物馆 / 山 / 演出 …） */
+.map-pin-cat {
+  display: block;
+  width: 54%;
+  height: 54%;
+  fill: none;
+  stroke: #FFF7EA;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   pointer-events: none;
 }
 
-/* 本月图钉自带 5 层光环，区域外环退到金环之外避免互相切割（主体 scale 1.12 后仍留出间隙） */
-.map-pin.is-season:not(.is-selected) .map-pin-body::after {
-  inset: -15px;
-}
-
-.map-pin--region-xian .map-pin-body::after {
-  border: 1.5px solid var(--pin-ring);
-  box-shadow: 0 0 0 2px rgba(251, 246, 234, 0.92), 0 0 0 3.5px var(--pin-ring);
-}
-
-.map-pin--region-shaanxi .map-pin-body::after {
-  border: 1.5px solid var(--pin-ring);
-}
-
-.map-pin--region-outside .map-pin-body::after {
-  border: 1.5px dashed var(--pin-ring);
-}
-
-/* 状态 = 圈内图标（未打卡 · / 已打卡 ✓ / 已用尽 ×） */
+/* 状态 = 右下角小圆牌（已打卡 ✓ / 已用尽 ×；未打卡不渲染，靠主体变淡表达） */
 .map-pin-status {
-  display: block;
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
   font-family: var(--font-body);
-  font-size: 12px;
+  font-size: 8px;
   font-weight: 800;
   line-height: 1;
-  color: #FFF7EA;
-  text-shadow: 0 1px 1px rgba(7, 22, 19, 0.32);
+  color: var(--pine);
   pointer-events: none;
-}
-
-.map-pin--grade-5a .map-pin-status { font-size: 17px; }
-.map-pin--grade-4a .map-pin-status { font-size: 15px; }
-.map-pin--grade-3a .map-pin-status { font-size: 13px; }
-
-.map-pin-dot {
-  display: block;
-  width: 6px;
-  height: 6px;
-  background: rgba(255, 247, 234, 0.82);
+  background: #FFF7EA;
+  border: 1px solid rgba(30, 42, 36, 0.55);
   border-radius: 50%;
-  box-shadow: 0 1px 1px rgba(7, 22, 19, 0.25);
-  pointer-events: none;
+  box-shadow: 0 1px 2px rgba(7, 22, 19, 0.3);
 }
 
-.map-pin--grade-5a .map-pin-dot { width: 8px; height: 8px; }
-.map-pin--grade-4a .map-pin-dot { width: 7px; height: 7px; }
+.map-pin--grade-3a .map-pin-status { width: 11px; height: 11px; font-size: 8.5px; }
+.map-pin--grade-4a .map-pin-status { width: 12px; height: 12px; font-size: 9px; }
+.map-pin--grade-5a .map-pin-status { width: 14px; height: 14px; font-size: 10.5px; }
+.map-pin--exhausted .map-pin-status { color: var(--cinnabar); }
 
 /* 等级 = 右上角数字牌（5 / 4 / 3 / 2 / 1；无等级不显示） */
 .map-pin-grade {

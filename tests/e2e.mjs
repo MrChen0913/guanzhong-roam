@@ -481,7 +481,9 @@ const pinAudit = await page.evaluate(() => {
       ox: m.offset && m.offset.x,
       oy: m.offset && m.offset.y,
       grade: (html.match(/map-pin--grade-([a-z0-9]+)/) || [])[1],
-      region: (html.match(/map-pin--region-([a-z]+)/) || [])[1],
+      icon: (html.match(/map-pin-cat--([a-z]+)/) || [])[1] || '',
+      catSvg: /<svg class="map-pin-cat map-pin-cat--[a-z]+" aria-hidden="true" focusable="false"><use href="#i-cat-[a-z]+"><\/use><\/svg>/.test(html),
+      regionClass: /map-pin--region-/.test(html),
       gradeText: (html.match(/map-pin-grade"[^>]*>([^<]+)</) || [])[1] || '',
       typeCls: (html.match(/map-pin--(card|discount|free|paid)\b/) || [])[1] || '',
       statusText: (html.match(/map-pin-status"[^>]*>([^<]+)</) || [])[1] || '',
@@ -507,6 +509,9 @@ const pinAudit = await page.evaluate(() => {
     gradeNums: pins.reduce((acc, m) => { const g = (htmlOf(m).match(/map-pin-grade"[^>]*>([^<]+)</) || [])[1]; if (g) acc[g] = (acc[g] || 0) + 1; return acc; }, {}),
     statusIconCount: pins.filter(m => String(m.content).indexOf('map-pin-status') !== -1).length,
     dotCount: pins.filter(m => String(m.content).indexOf('map-pin-dot') !== -1).length,
+    catCount: pins.filter(m => /<svg class="map-pin-cat map-pin-cat--[a-z]+"/.test(String(m.content))).length,
+    regionClassCount: pins.filter(m => /map-pin--region-/.test(String(m.content))).length,
+    iconCounts: pins.reduce((acc, m) => { const ic = (htmlOf(m).match(/map-pin-cat--([a-z]+)/) || [])[1]; if (ic) acc[ic] = (acc[ic] || 0) + 1; return acc; }, {}),
     typeBadgeCount: pins.filter(m => String(m.content).indexOf('map-pin-type') !== -1).length,
     cornerFlagCount: pins.filter(m => String(m.content).indexOf('map-pin-flag') !== -1).length,
     seasonFlagCount: pins.filter(m => /<span class="map-pin-season-flag" aria-hidden="true">本月<\/span>/.test(String(m.content))).length,
@@ -514,14 +519,17 @@ const pinAudit = await page.evaluate(() => {
     oldSeasonBadgeCount: pins.filter(m => String(m.content).indexOf('>本<') !== -1 || String(m.content).indexOf('map-pin-season"') !== -1).length,
     distCount: pins.filter(m => String(m.content).indexOf('map-pin-dist') !== -1).length,
     p5: info(4), p5off: info(3), p4: info(47), p3: info(16), p2: info(70), p2b: info(84), pa: info(10), pn: info(12),
-    xian: info(6), shaanxi: info(2), outside: info(1), summer: info(98), ski: info(24), free201: info(201), paid301: info(301)
+    xian: info(6), shaanxi: info(2), outside: info(1), summer: info(98), ski: info(24), free201: info(201), paid301: info(301),
+    wall: info(3), zoo: info(5), ocean: info(11)
   };
 });
-check('142 个独立图钉且未打卡时无状态图标（仅圆心点）、无类型角标、无状态旗标、无距离标签（24 免费 + 18 付费）', pinAudit.count === 142 && pinAudit.cardCount === 92 && pinAudit.discountCount === 8 && pinAudit.freeCount === 24 && pinAudit.paidCount === 18 && pinAudit.statusIconCount === 0 && pinAudit.dotCount === 142 && pinAudit.typeBadgeCount === 0 && pinAudit.cornerFlagCount === 0 && pinAudit.distCount === 0, JSON.stringify({ count: pinAudit.count, card: pinAudit.cardCount, discount: pinAudit.discountCount, free: pinAudit.freeCount, paid: pinAudit.paidCount, status: pinAudit.statusIconCount, dots: pinAudit.dotCount, badges: pinAudit.typeBadgeCount, flags: pinAudit.cornerFlagCount, dist: pinAudit.distCount }));
-check('免费/付费参考图钉不显示等级数字牌，类型由填充色类区分，标题含参考口径', pinAudit.free201 && pinAudit.free201.grade === 'none' && pinAudit.free201.gradeText === '' && pinAudit.free201.typeCls === 'free' && pinAudit.free201.hasDot && pinAudit.free201.title.includes('免费开放地点') && pinAudit.paid301 && pinAudit.paid301.grade === '5a' && pinAudit.paid301.gradeText === '5' && pinAudit.paid301.typeCls === 'paid' && pinAudit.paid301.title.includes('付费参考地点'), JSON.stringify({ free: pinAudit.free201 && [pinAudit.free201.gradeText, pinAudit.free201.typeCls], paid: pinAudit.paid301 && [pinAudit.paid301.grade, pinAudit.paid301.gradeText, pinAudit.paid301.typeCls, pinAudit.paid301.title] }));
+const expectedIconCounts = { wall: 1, zoo: 2, ocean: 1, mountain: 37, historic: 39, ferris: 6, resort: 7, theater: 7, museum: 20, snow: 2, redflag: 3, street: 10, park: 5, book: 1, palette: 1 };
+const iconCountsOk = Object.keys(expectedIconCounts).every((k) => pinAudit.iconCounts[k] === expectedIconCounts[k]) && Object.keys(pinAudit.iconCounts).length === Object.keys(expectedIconCounts).length;
+check('142 个独立图钉且未打卡时无状态角标、无圆点，全部显示类别图标、无旧类型角标、无状态旗标、无距离标签（24 免费 + 18 付费）', pinAudit.count === 142 && pinAudit.cardCount === 92 && pinAudit.discountCount === 8 && pinAudit.freeCount === 24 && pinAudit.paidCount === 18 && pinAudit.statusIconCount === 0 && pinAudit.dotCount === 0 && pinAudit.catCount === 142 && pinAudit.regionClassCount === 0 && pinAudit.typeBadgeCount === 0 && pinAudit.cornerFlagCount === 0 && pinAudit.distCount === 0, JSON.stringify({ count: pinAudit.count, card: pinAudit.cardCount, discount: pinAudit.discountCount, free: pinAudit.freeCount, paid: pinAudit.paidCount, status: pinAudit.statusIconCount, dots: pinAudit.dotCount, cats: pinAudit.catCount, region: pinAudit.regionClassCount, badges: pinAudit.typeBadgeCount, flags: pinAudit.cornerFlagCount, dist: pinAudit.distCount }));
+check('免费/付费参考图钉不显示等级数字牌，类型由填充色类区分，圆面显示博物馆类别图标，标题含参考口径', pinAudit.free201 && pinAudit.free201.grade === 'none' && pinAudit.free201.gradeText === '' && pinAudit.free201.typeCls === 'free' && pinAudit.free201.catSvg && pinAudit.free201.icon === 'museum' && pinAudit.free201.hasDot === false && pinAudit.free201.title.includes('免费开放地点') && pinAudit.paid301 && pinAudit.paid301.grade === '5a' && pinAudit.paid301.gradeText === '5' && pinAudit.paid301.typeCls === 'paid' && pinAudit.paid301.catSvg && pinAudit.paid301.icon === 'museum' && pinAudit.paid301.title.includes('付费参考地点'), JSON.stringify({ free: pinAudit.free201 && [pinAudit.free201.gradeText, pinAudit.free201.typeCls, pinAudit.free201.icon], paid: pinAudit.paid301 && [pinAudit.paid301.grade, pinAudit.paid301.gradeText, pinAudit.paid301.typeCls, pinAudit.paid301.icon, pinAudit.paid301.title] }));
 check('图钉类型填充：92 年卡（card）、8 补贴票（discount）、24 免费开放（free）、18 付费参考（paid）', pinAudit.cardCount === 92 && pinAudit.discountCount === 8 && pinAudit.freeCount === 24 && pinAudit.paidCount === 18 && pinAudit.p5.typeCls === 'discount' && pinAudit.free201.typeCls === 'free' && pinAudit.paid301.typeCls === 'paid' && pinAudit.p4.typeCls === 'card' && pinAudit.xian.typeCls === 'card' && pinAudit.outside.typeCls === 'discount' && pinAudit.shaanxi.typeCls === 'discount' && pinAudit.pn.typeCls === 'discount' && pinAudit.summer.typeCls === 'card', JSON.stringify({ card: pinAudit.cardCount, discount: pinAudit.discountCount, free: pinAudit.freeCount, paid: pinAudit.paidCount, p5: pinAudit.p5.typeCls, p4: pinAudit.p4.typeCls }));
 check('图钉按等级缩放并动态偏移：5A 44 / 4A 36 / 3A 30 / 2A 26 / A 24 / 演 24，等级牌数字 5/4/3/2/1，无等级不显示', pinAudit.p5.grade === '5a' && pinAudit.p5.ox === -22 && pinAudit.p5.oy === -50 && pinAudit.p5.gradeText === '5' && pinAudit.p4 && pinAudit.p4.grade === '4a' && pinAudit.p4.ox === -18 && pinAudit.p4.oy === -42 && pinAudit.p4.gradeText === '4' && pinAudit.p3.grade === '3a' && pinAudit.p3.ox === -15 && pinAudit.p3.oy === -36 && pinAudit.p3.gradeText === '3' && pinAudit.p2.grade === '2a' && pinAudit.p2.ox === -13 && pinAudit.p2.oy === -32 && pinAudit.p2.gradeText === '2' && pinAudit.p2b.grade === '2a' && pinAudit.p2b.ox === -13 && pinAudit.p2b.oy === -32 && pinAudit.pa.grade === 'a' && pinAudit.pa.ox === -12 && pinAudit.pa.oy === -30 && pinAudit.pa.gradeText === '1' && pinAudit.pn.grade === 'none' && pinAudit.pn.ox === -12 && pinAudit.pn.oy === -30 && pinAudit.pn.gradeText === '' && pinAudit.gradeChipCount === 113 && pinAudit.gradeNums['5'] === 11 && pinAudit.gradeNums['4'] === 58 && pinAudit.gradeNums['3'] === 23 && pinAudit.gradeNums['2'] === 2 && pinAudit.gradeNums['1'] === 19, JSON.stringify({ p5: pinAudit.p5 && [pinAudit.p5.grade, pinAudit.p5.ox, pinAudit.p5.oy, pinAudit.p5.gradeText], p4: [pinAudit.p4 && pinAudit.p4.ox, pinAudit.p4.oy, pinAudit.p4 && pinAudit.p4.gradeText], p3: pinAudit.p3 && [pinAudit.p3.grade, pinAudit.p3.ox, pinAudit.p3.oy, pinAudit.p3.gradeText], p2: pinAudit.p2 && [pinAudit.p2.grade, pinAudit.p2.ox, pinAudit.p2.oy, pinAudit.p2.gradeText], pa: pinAudit.pa && [pinAudit.pa.grade, pinAudit.pa.gradeText], pn: pinAudit.pn && [pinAudit.pn.grade, pinAudit.pn.gradeText], chips: pinAudit.gradeChipCount, nums: pinAudit.gradeNums }));
-check('图钉按区域标注外环：西安双环 / 陕西其他单环 / 省外虚线环', pinAudit.xian.region === 'xian' && pinAudit.shaanxi.region === 'shaanxi' && pinAudit.outside.region === 'outside' && pinAudit.ski.region === 'shaanxi', JSON.stringify({ xian: pinAudit.xian.region, shaanxi: pinAudit.shaanxi.region, outside: pinAudit.outside.region }));
+check('图钉按地点类别显示 15 类图标：城墙/动物园/海洋馆特例 + 12 类兜底，且不再输出区域类', iconCountsOk && pinAudit.wall.icon === 'wall' && pinAudit.zoo.icon === 'zoo' && pinAudit.ocean.icon === 'ocean' && pinAudit.p5.icon === 'historic' && pinAudit.p4.icon === 'mountain' && pinAudit.pn.icon === 'theater' && pinAudit.pa.icon === 'resort' && pinAudit.p2b.icon === 'ferris' && pinAudit.ski.icon === 'snow' && pinAudit.xian.icon === 'mountain' && pinAudit.shaanxi.icon === 'mountain' && pinAudit.outside.icon === 'mountain', JSON.stringify({ counts: pinAudit.iconCounts, wall: pinAudit.wall.icon, zoo: pinAudit.zoo.icon, ocean: pinAudit.ocean.icon }));
 check('本月与全年未用尽项高亮（12 月共 51 项：32 项年卡 + 13 处免费 + 6 处付费），非本月不高亮', pinAudit.seasonCount === 51 && pinAudit.p4.season && pinAudit.p4.z === 132 && pinAudit.ski.season && pinAudit.ski.z === 132 && pinAudit.p2.season && pinAudit.p2.z === 132 && pinAudit.pa.season && pinAudit.pa.z === 132 && pinAudit.pn.season && pinAudit.pn.z === 132 && pinAudit.p5.season && pinAudit.p5.z === 132 && pinAudit.free201.season && pinAudit.free201.z === 132 && pinAudit.paid301.season && pinAudit.paid301.z === 132 && !pinAudit.summer.season && pinAudit.summer.z === 120 && !pinAudit.p5off.season && pinAudit.p5off.z === 120, JSON.stringify({ seasonCount: pinAudit.seasonCount, p4z: pinAudit.p4.z, summerz: pinAudit.summer.z, p3z: pinAudit.p5off && pinAudit.p5off.z }));
 check('本月图钉均带「本月」小印章角标（51 项），非本月无角标且不再出现旧「本」角标', pinAudit.seasonCount === 51 && pinAudit.seasonFlagCount === 51 && pinAudit.seasonFlagOutsideSeasonCount === 0 && pinAudit.oldSeasonBadgeCount === 0 && pinAudit.p4.season && pinAudit.p4.seasonFlag && !pinAudit.summer.season && !pinAudit.summer.seasonFlag, JSON.stringify({ season: pinAudit.seasonCount, seasonFlag: pinAudit.seasonFlagCount, outside: pinAudit.seasonFlagOutsideSeasonCount, oldBadge: pinAudit.oldSeasonBadgeCount, p4: pinAudit.p4.season, summer: pinAudit.summer.season }));
 check('图钉 title 含短名、等级、类型与推荐游玩月份（不再含季节，补贴票标为补贴票）', pinAudit.p4.title.indexOf('圣天湖') !== -1 && pinAudit.p4.title.indexOf('4A') !== -1 && pinAudit.p4.title.indexOf('免费权益') !== -1 && pinAudit.p4.title.indexOf('12–2 月') !== -1 && pinAudit.p4.title.indexOf('冬季') === -1 && pinAudit.p5.title.includes('补贴票') && pinAudit.p5.title.indexOf('免费权益') === -1 && pinAudit.p5off.title.includes('补贴票') && pinAudit.free201.title.includes('免费开放地点') && pinAudit.paid301.title.includes('付费参考地点'), pinAudit.p4.title + ' | ' + pinAudit.p5.title);
@@ -564,10 +572,8 @@ const pinVisualAudit = await page.evaluate(() => {
       boxShadow: cs ? cs.boxShadow : '',
       animationName: cs ? cs.animationName : '',
       rippleAnimationName: body ? getComputedStyle(body, '::before').animationName : '',
-      ringStyle: body ? getComputedStyle(body, '::after').borderTopStyle : '',
-      ringShadow: body ? getComputedStyle(body, '::after').boxShadow : '',
-      ringTop: body ? getComputedStyle(body, '::after').top : '',
-      ringLeft: body ? getComputedStyle(body, '::after').left : '',
+      ringContent: body ? getComputedStyle(body, '::after').content : '',
+      catCount: pin ? pin.querySelectorAll('.map-pin-cat').length : 0,
       flagText: flag ? flag.textContent : '',
       flagHtml: html.indexOf('map-pin-season-flag') !== -1,
       season: !!pin && pin.classList.contains('is-season')
@@ -587,10 +593,10 @@ const pinVisualAudit = await page.evaluate(() => {
   };
 });
 const pinBodyBorders = [pinVisualAudit.free201, pinVisualAudit.paid301, pinVisualAudit.discount, pinVisualAudit.annual];
-const ringShadowLayers = (s) => (String(s).match(/rgba?\(/g) || []).length;
-check('所有图钉主体共用同一印章边框：四类均 solid 2px；区域外环 西安双环 / 陕西其他单环 / 省外虚线环', pinBodyBorders.every(p => p.exists && p.borderTopStyle === 'solid' && p.borderTopWidth === pinBodyBorders[0].borderTopWidth) && pinBodyBorders[0].borderTopWidth === '2px' && !pinBodyBorders.some(p => p.borderTopStyle === 'dashed' || p.borderTopStyle === 'double') && pinVisualAudit.xian.ringStyle === 'solid' && ringShadowLayers(pinVisualAudit.xian.ringShadow) >= 2 && pinVisualAudit.shaanxi.ringStyle === 'solid' && ringShadowLayers(pinVisualAudit.shaanxi.ringShadow) === 0 && pinVisualAudit.outside.ringStyle === 'dashed', JSON.stringify({ borders: pinBodyBorders.map(p => ({ s: p.borderTopStyle, w: p.borderTopWidth })), xian: [pinVisualAudit.xian.ringStyle, ringShadowLayers(pinVisualAudit.xian.ringShadow)], shaanxi: [pinVisualAudit.shaanxi.ringStyle, ringShadowLayers(pinVisualAudit.shaanxi.ringShadow)], outside: pinVisualAudit.outside.ringStyle }));
+const pinProbes = [pinVisualAudit.free201, pinVisualAudit.paid301, pinVisualAudit.discount, pinVisualAudit.annual, pinVisualAudit.season, pinVisualAudit.nonSeason, pinVisualAudit.xian, pinVisualAudit.shaanxi, pinVisualAudit.outside];
+check('所有图钉主体共用同一印章边框：四类均 solid 2px，圆面内均有 1 个类别图标且不再有区域外环 ::after', pinBodyBorders.every(p => p.exists && p.borderTopStyle === 'solid' && p.borderTopWidth === pinBodyBorders[0].borderTopWidth) && pinBodyBorders[0].borderTopWidth === '2px' && !pinBodyBorders.some(p => p.borderTopStyle === 'dashed' || p.borderTopStyle === 'double') && pinProbes.every(p => p.catCount === 1 && p.ringContent === 'none'), JSON.stringify({ borders: pinBodyBorders.map(p => ({ s: p.borderTopStyle, w: p.borderTopWidth })), cats: pinProbes.map(p => p.catCount), rings: pinProbes.map(p => p.ringContent) }));
 const seasonTransformScale = (() => { const m = /^matrix\(([^,]+),\s*([^,]+),/.exec(pinVisualAudit.season.transform || ''); return m ? Math.hypot(parseFloat(m[1]), parseFloat(m[2])) : 0; })();
-check('本月图钉主体放大（scale > 1）并带朱砂金环多层阴影与「本月」角标，区域外环退到金环外侧，非本月无角标', pinVisualAudit.season.season && seasonTransformScale > 1.05 && pinVisualAudit.seasonShadowLayers >= 4 && pinVisualAudit.season.flagText === '本月' && pinVisualAudit.season.flagHtml && !pinVisualAudit.nonSeason.flagHtml && pinVisualAudit.nonSeason.flagText === '' && pinVisualAudit.season.ringTop === '-15px' && pinVisualAudit.season.ringLeft === '-15px' && pinVisualAudit.nonSeason.ringTop === '-7px', JSON.stringify({ scale: seasonTransformScale, transform: pinVisualAudit.season.transform, layers: pinVisualAudit.seasonShadowLayers, flag: pinVisualAudit.season.flagText, seasonRing: [pinVisualAudit.season.ringTop, pinVisualAudit.season.ringLeft], nonSeasonRing: pinVisualAudit.nonSeason.ringTop }));
+check('本月图钉主体放大（scale > 1）并带朱砂金环多层阴影与「本月」角标，非本月无角标', pinVisualAudit.season.season && seasonTransformScale > 1.05 && pinVisualAudit.seasonShadowLayers >= 4 && pinVisualAudit.season.flagText === '本月' && pinVisualAudit.season.flagHtml && !pinVisualAudit.nonSeason.flagHtml && pinVisualAudit.nonSeason.flagText === '', JSON.stringify({ scale: seasonTransformScale, transform: pinVisualAudit.season.transform, layers: pinVisualAudit.seasonShadowLayers, flag: pinVisualAudit.season.flagText }));
 check('非本月图钉主体略降对比（opacity < 1 且低于本月），本月保持全对比', pinVisualAudit.season.opacity === '1' && parseFloat(pinVisualAudit.nonSeason.opacity) < 1 && parseFloat(pinVisualAudit.nonSeason.opacity) < parseFloat(pinVisualAudit.season.opacity) && pinVisualAudit.nonSeason.opacity === '0.78', JSON.stringify({ season: pinVisualAudit.season.opacity, nonSeason: pinVisualAudit.nonSeason.opacity }));
 const selectedProbe = await page.evaluate(() => {
   const st = window.__mapStub;
@@ -617,7 +623,7 @@ const selectedProbe = await page.evaluate(() => {
       animationName: cs ? cs.animationName : '',
       gradeOpacity: grade ? getComputedStyle(grade).opacity : '',
       flagText: flag ? flag.textContent : '',
-      ringTop: body ? getComputedStyle(body, '::after').top : ''
+      catCount: pin ? pin.querySelectorAll('.map-pin-cat').length : 0
     };
     host.remove();
     return out;
@@ -670,7 +676,7 @@ const exhaustedHover = await page.evaluate(() => {
 });
 await page.mouse.move(5, 5);
 const pineRgb = 'rgb(16, 46, 41)';
-check('非本月图钉选中或 hover 时恢复全对比，选中为墨绿 3px 粗环 + scale 1.06 落印（含本月选中保留纸签），已用尽默认变淡且选中 / hover 恢复', hoverProbe.before === '0.78' && selectedProbe.normalSelected.opacity === '1' && hoverOpacity === '1' && selectedProbe.normalSelected.animationName === 'map-pin-stamp' && selectedProbe.normalSelected.boxShadow.indexOf(pineRgb) !== -1 && selectedProbe.normalSelected.boxShadow.indexOf('0px 0px 0px 3px') !== -1 && Math.abs(selectedProbe.normalSelected.scale - 1.06) < 0.01 && selectedProbe.seasonSelected.opacity === '1' && selectedProbe.seasonSelected.flagText === '本月' && selectedProbe.seasonSelected.animationName === 'map-pin-stamp' && selectedProbe.seasonSelected.boxShadow.indexOf(pineRgb) !== -1 && selectedProbe.seasonSelected.boxShadow.indexOf('0px 0px 0px 3px') !== -1 && selectedProbe.seasonSelected.boxShadow.indexOf('216, 163, 62') === -1 && Math.abs(selectedProbe.seasonSelected.scale - 1.06) < 0.01 && selectedProbe.exhaustedDefault.opacity === '0.55' && selectedProbe.exhaustedDefault.filter.indexOf('0.45') !== -1 && selectedProbe.exhaustedDefault.gradeOpacity === '0.72' && selectedProbe.exhaustedSelected.opacity === '1' && selectedProbe.exhaustedSelected.filter === 'none' && selectedProbe.exhaustedSelected.gradeOpacity === '1' && exhaustedHover.opacity === '1' && exhaustedHover.filter === 'none' && exhaustedHover.gradeOpacity === '1', JSON.stringify({ selected: selectedProbe.normalSelected, seasonSelected: selectedProbe.seasonSelected, exhausted: selectedProbe.exhaustedDefault, exhaustedSelected: selectedProbe.exhaustedSelected, exhaustedHover: exhaustedHover, hoverBefore: hoverProbe.before, hover: hoverOpacity }));
+check('非本月图钉选中或 hover 时恢复全对比，选中为墨绿 3px 粗环 + scale 1.06 落印（含本月选中保留纸签），已用尽默认变淡且选中 / hover 恢复', hoverProbe.before === '0.78' && selectedProbe.normalSelected.opacity === '1' && hoverOpacity === '1' && selectedProbe.normalSelected.animationName === 'map-pin-stamp' && selectedProbe.normalSelected.catCount === 1 && selectedProbe.normalSelected.boxShadow.indexOf(pineRgb) !== -1 && selectedProbe.normalSelected.boxShadow.indexOf('0px 0px 0px 3px') !== -1 && Math.abs(selectedProbe.normalSelected.scale - 1.06) < 0.01 && selectedProbe.seasonSelected.opacity === '1' && selectedProbe.seasonSelected.flagText === '本月' && selectedProbe.seasonSelected.animationName === 'map-pin-stamp' && selectedProbe.seasonSelected.catCount === 1 && selectedProbe.seasonSelected.boxShadow.indexOf(pineRgb) !== -1 && selectedProbe.seasonSelected.boxShadow.indexOf('0px 0px 0px 3px') !== -1 && selectedProbe.seasonSelected.boxShadow.indexOf('216, 163, 62') === -1 && Math.abs(selectedProbe.seasonSelected.scale - 1.06) < 0.01 && selectedProbe.exhaustedDefault.opacity === '0.55' && selectedProbe.exhaustedDefault.filter.indexOf('0.45') !== -1 && selectedProbe.exhaustedDefault.gradeOpacity === '0.72' && selectedProbe.exhaustedSelected.opacity === '1' && selectedProbe.exhaustedSelected.filter === 'none' && selectedProbe.exhaustedSelected.gradeOpacity === '1' && exhaustedHover.opacity === '1' && exhaustedHover.filter === 'none' && exhaustedHover.gradeOpacity === '1', JSON.stringify({ selected: selectedProbe.normalSelected, seasonSelected: selectedProbe.seasonSelected, exhausted: selectedProbe.exhaustedDefault, exhaustedSelected: selectedProbe.exhaustedSelected, exhaustedHover: exhaustedHover, hoverBefore: hoverProbe.before, hover: hoverOpacity }));
 const seasonMotionNormal = await page.evaluate(() => {
   const st = window.__mapStub;
   const pins = st.activeMarkers.filter(m => m.visible && String(m.content).indexOf('class="map-pin ') !== -1);
@@ -773,16 +779,19 @@ check('图例说明类型颜色、等级数字、状态图标、本月双环与�
 check('图例类型示例年卡/补贴票/免费开放/付费参考以四种配色区分', legendOpen.cardTypeStyle && legendOpen.discountTypeStyle && legendOpen.freeTypeStyle && legendOpen.paidTypeStyle && new Set([legendOpen.cardTypeStyle, legendOpen.discountTypeStyle, legendOpen.freeTypeStyle, legendOpen.paidTypeStyle]).size === 4, JSON.stringify({ card: legendOpen.cardTypeStyle, discount: legendOpen.discountTypeStyle, free: legendOpen.freeTypeStyle, paid: legendOpen.paidTypeStyle }));
 check('图例类型样例复用图钉类型类（map-pin--年卡/补贴/免费/付费）且填充样式与图钉圆面一致', legendOpen.typeSampleClasses.length === 4 && legendOpen.typeSampleClasses.some(c => c.indexOf('map-pin--card') !== -1) && legendOpen.typeSampleClasses.some(c => c.indexOf('map-pin--discount') !== -1) && legendOpen.typeSampleClasses.some(c => c.indexOf('map-pin--free') !== -1) && legendOpen.typeSampleClasses.some(c => c.indexOf('map-pin--paid') !== -1) && legendOpen.cardTypeStyle === pinTypeStyles.card && legendOpen.discountTypeStyle === pinTypeStyles.discount && legendOpen.freeTypeStyle === pinTypeStyles.free && legendOpen.paidTypeStyle === pinTypeStyles.paid, JSON.stringify({ classes: legendOpen.typeSampleClasses, legend: [legendOpen.cardTypeStyle, legendOpen.discountTypeStyle, legendOpen.freeTypeStyle, legendOpen.paidTypeStyle], pin: pinTypeStyles }));
 const pinGeometry = await page.evaluate(() => {
+  const catHtml = '<svg class="map-pin-cat map-pin-cat--mountain" aria-hidden="true" focusable="false"><use href="#i-cat-mountain"></use></svg>';
   function probe(sizeCls, kindCls, inner, gradeText, flagText) {
     const pin = document.createElement('div');
     pin.className = 'map-pin ' + sizeCls + ' ' + kindCls;
     pin.style.cssText = 'position:fixed;left:-2000px;top:-2000px;visibility:hidden;';
-    pin.innerHTML = '<span class="map-pin-body">' + inner + '</span>' + (gradeText ? '<span class="map-pin-grade">' + gradeText + '</span>' : '') + (flagText ? '<span class="map-pin-season-flag">' + flagText + '</span>' : '');
+    pin.innerHTML = '<span class="map-pin-body">' + catHtml + inner + '</span>' + (gradeText ? '<span class="map-pin-grade">' + gradeText + '</span>' : '') + (flagText ? '<span class="map-pin-season-flag">' + flagText + '</span>' : '');
     document.body.appendChild(pin);
     const pr = pin.getBoundingClientRect();
     const body = pin.querySelector('.map-pin-body');
     const br = body.getBoundingClientRect();
-    const st = pin.querySelector('.map-pin-status') || pin.querySelector('.map-pin-dot');
+    const cat = pin.querySelector('.map-pin-cat');
+    const cr = cat.getBoundingClientRect();
+    const st = pin.querySelector('.map-pin-status');
     const sr = st ? st.getBoundingClientRect() : null;
     const gr = pin.querySelector('.map-pin-grade');
     const fr = pin.querySelector('.map-pin-season-flag');
@@ -790,15 +799,19 @@ const pinGeometry = await page.evaluate(() => {
     const frr = fr ? fr.getBoundingClientRect() : null;
     const overlap = (a, b) => !!a && !!b && !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
     const cx = (br.left + br.right) / 2, cy = (br.top + br.bottom) / 2, radius = br.width / 2;
-    const statusContained = !!sr && [[sr.left, sr.top], [sr.right, sr.top], [sr.left, sr.bottom], [sr.right, sr.bottom]].every(([x, y]) => Math.hypot(x - cx, y - cy) <= radius + 0.5);
+    const contained = (r) => !!r && [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]].every(([x, y]) => Math.hypot(x - cx, y - cy) <= radius + 0.5);
     const out = {
       pinW: Math.round(pr.width),
       gradeText: gr ? gr.textContent : '',
       flagText: fr ? fr.textContent : '',
-      statusText: pin.querySelector('.map-pin-status') ? pin.querySelector('.map-pin-status').textContent : '',
-      dot: !!pin.querySelector('.map-pin-dot'),
-      statusCentered: !!sr && Math.abs((sr.left + sr.right) / 2 - cx) <= 1 && Math.abs((sr.top + sr.bottom) / 2 - cy) <= 1,
-      statusContained: statusContained,
+      statusText: st ? st.textContent : '',
+      hasStatus: !!st,
+      hasCat: !!cat,
+      catCentered: Math.abs((cr.left + cr.right) / 2 - cx) <= 1 && Math.abs((cr.top + cr.bottom) / 2 - cy) <= 1,
+      catContained: contained(cr),
+      statusCorner: !sr ? true : ((sr.left + sr.right) / 2 > cx && (sr.top + sr.bottom) / 2 > cy),
+      statusInPin: !sr ? true : (sr.top >= br.top && sr.left >= br.left && sr.bottom <= pr.bottom + 0.5 && sr.right <= br.right + 5),
+      statusCatOverlap: overlap(sr, cr),
       statusGradeOverlap: overlap(sr, grr),
       statusFlagOverlap: overlap(sr, frr),
       gradeFlagOverlap: overlap(grr, frr)
@@ -818,15 +831,16 @@ const pinGeometry = await page.evaluate(() => {
     exhaustedA: probe('map-pin--grade-a', 'map-pin--card map-pin--exhausted', '<span class="map-pin-status">×</span>', '1', ''),
     visitedSmall: probe('map-pin--grade-none', 'map-pin--free map-pin--visited', '<span class="map-pin-status">✓</span>', '', ''),
     exhaustedSmall: probe('map-pin--grade-none', 'map-pin--free map-pin--exhausted', '<span class="map-pin-status">×</span>', '', ''),
-    season5a: probe('map-pin--grade-5a', 'map-pin--card is-season', '<span class="map-pin-dot"></span>', '5', '本月'),
+    season4aVisited: probe('map-pin--grade-4a', 'map-pin--card is-season map-pin--visited', '<span class="map-pin-status">✓</span>', '4', '本月'),
+    season5a: probe('map-pin--grade-5a', 'map-pin--card is-season', '', '5', '本月'),
     season2a: probe('map-pin--grade-2a', 'map-pin--card is-season map-pin--visited', '<span class="map-pin-status">✓</span>', '2', '本月'),
     seasonA: probe('map-pin--grade-a', 'map-pin--card is-season map-pin--exhausted', '<span class="map-pin-status">×</span>', '1', '本月'),
-    seasonSmall: probe('map-pin--grade-none', 'map-pin--card is-season', '<span class="map-pin-dot"></span>', '', '本月'),
+    seasonSmall: probe('map-pin--grade-none', 'map-pin--card is-season', '', '', '本月'),
     seasonSmallVisited: probe('map-pin--grade-none', 'map-pin--card is-season map-pin--visited', '<span class="map-pin-status">✓</span>', '', '本月'),
     seasonSmallExhausted: probe('map-pin--grade-none', 'map-pin--card is-season map-pin--exhausted', '<span class="map-pin-status">×</span>', '', '本月')
   };
 });
-check('状态图标在圆面内居中且不越界，与等级数字牌、本月纸签互不重叠（5A/4A/3A/2A/A/24px 各状态含本月）', Object.values(pinGeometry).every(g => g.statusCentered && g.statusContained && !g.statusGradeOverlap && !g.statusFlagOverlap && !g.gradeFlagOverlap) && pinGeometry.visited5a.pinW === 44 && pinGeometry.exhausted5a.pinW === 44 && pinGeometry.visited4a.pinW === 36 && pinGeometry.visited3a.pinW === 30 && pinGeometry.visited2a.pinW === 26 && pinGeometry.visitedA.pinW === 24 && pinGeometry.visitedSmall.pinW === 24 && pinGeometry.visited5a.statusText === '✓' && pinGeometry.exhausted5a.statusText === '×' && pinGeometry.exhaustedA.statusText === '×' && pinGeometry.visitedSmall.statusText === '✓' && pinGeometry.visitedSmall.dot === false && pinGeometry.season5a.gradeText === '5' && pinGeometry.season5a.flagText === '本月' && pinGeometry.season2a.gradeText === '2' && pinGeometry.seasonA.flagText === '本月' && pinGeometry.seasonSmall.gradeText === '' && pinGeometry.seasonSmall.flagText === '本月' && pinGeometry.seasonSmall.dot === true && pinGeometry.seasonSmallVisited.statusText === '✓', JSON.stringify(pinGeometry));
+check('类别图标在圆面内居中且不越界，状态角标位于右下角且与类别图标、等级数字牌、本月纸签互不重叠（5A/4A/3A/2A/A/24px 各状态含本月）', Object.values(pinGeometry).every(g => g.hasCat && g.catCentered && g.catContained && g.statusCorner && g.statusInPin && !g.statusCatOverlap && !g.statusGradeOverlap && !g.statusFlagOverlap && !g.gradeFlagOverlap) && pinGeometry.visited5a.pinW === 44 && pinGeometry.exhausted5a.pinW === 44 && pinGeometry.visited4a.pinW === 36 && pinGeometry.visited3a.pinW === 30 && pinGeometry.visited2a.pinW === 26 && pinGeometry.visitedA.pinW === 24 && pinGeometry.visitedSmall.pinW === 24 && pinGeometry.visited5a.statusText === '✓' && pinGeometry.visited5a.hasStatus && pinGeometry.exhausted5a.statusText === '×' && pinGeometry.exhaustedA.statusText === '×' && pinGeometry.exhaustedA.hasStatus && pinGeometry.visitedSmall.statusText === '✓' && pinGeometry.visitedSmall.hasStatus && pinGeometry.season5a.hasStatus === false && pinGeometry.season5a.gradeText === '5' && pinGeometry.season5a.flagText === '本月' && pinGeometry.season4aVisited.hasStatus && pinGeometry.season2a.gradeText === '2' && pinGeometry.seasonA.flagText === '本月' && pinGeometry.seasonSmall.gradeText === '' && pinGeometry.seasonSmall.flagText === '本月' && pinGeometry.seasonSmall.hasStatus === false && pinGeometry.seasonSmallVisited.statusText === '✓', JSON.stringify(pinGeometry));
 check('桌面图例在右下角按钮列上方展开，纯图标按钮 aria-label/title 变收起图例且不遮工具条', legendOpen.open && legendOpen.expanded === 'true' && legendOpen.toggleText === '' && legendOpen.toggleLabel === '收起图例' && legendOpen.toggleTitle === '收起图例' && legendOpen.toggleIcon === 1 && legendOpen.toggleSpanCount === 0 && legendOpen.left >= 0 && legendOpen.right <= legendOpen.vw && legendOpen.right >= legendOpen.vw - 48 && legendOpen.bottom <= legendOpen.toggleTop - 1 && legendOpen.bottom <= legendOpen.stageBottom && legendOpen.top >= legendOpen.toolBottom && legendOpen.dockRight >= legendOpen.stageRight - 20 && legendOpen.dockBottom >= legendOpen.stageBottom - 20, JSON.stringify({ l: legendOpen.left, r: legendOpen.right, b: legendOpen.bottom, tt: legendOpen.toggleTop, tb: legendOpen.toolBottom, vw: legendOpen.vw, dockR: legendOpen.dockRight, dockB: legendOpen.dockBottom }));
 await page.locator('[data-action="map-legend-toggle"]').click(); await settle(120);
 const legendReclosed = await page.evaluate(() => { const wrap = document.querySelector('#map-legend-wrap'); const lg = document.querySelector('#map-legend'); const btn = document.querySelector('[data-action="map-legend-toggle"]'); return { open: wrap.classList.contains('is-open'), expanded: btn.getAttribute('aria-expanded'), text: btn.innerText.trim(), label: btn.getAttribute('aria-label'), title: btn.getAttribute('title'), h: Math.round(lg.getBoundingClientRect().height), legendOpen: RoamApp.mapView.legendOpen }; });
@@ -1107,7 +1121,7 @@ const afterDel = await page.evaluate(() => {
   const st = window.__mapStub;
   const m = st.activeMarkers.filter(x => x.visible && x.extData && String(x.extData.attractionId) === '6' && String(x.content).indexOf('map-pin') !== -1)[0];
   const html = m ? String(m.content) : '';
-  const cleared = !!m && html.indexOf('map-pin--visited') === -1 && html.indexOf('map-pin--exhausted') === -1 && html.indexOf('map-pin-status') === -1 && html.indexOf('map-pin-dot') !== -1 && html.indexOf('is-just-visited') === -1 && html.indexOf('map-pin--grade-4a') !== -1;
+  const cleared = !!m && html.indexOf('map-pin--visited') === -1 && html.indexOf('map-pin--exhausted') === -1 && html.indexOf('map-pin-status') === -1 && html.indexOf('map-pin-cat') !== -1 && html.indexOf('is-just-visited') === -1 && html.indexOf('map-pin--grade-4a') !== -1;
   const justResidual = st.activeMarkers.filter(x => x.visible && String(x.content).indexOf('is-just-visited') !== -1).length;
   return { maps: st.maps.length, fits: st.fitViewCalls.length, unvisited: cleared, justResidual: justResidual, card: document.querySelector('#map-card').innerText };
 });

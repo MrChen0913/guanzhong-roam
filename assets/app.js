@@ -2277,15 +2277,42 @@
   }
 
   var MAP_GRADE_NUM = { '5a': '5', '4a': '4', '3a': '3', '2a': '2', 'a': '1' };
+  var MAP_PIN_CAT_ICONS = {
+    '自然山水': 'mountain',
+    '历史人文': 'historic',
+    '亲子乐园': 'ferris',
+    '休闲度假': 'resort',
+    '演艺演出': 'theater',
+    '博物馆': 'museum',
+    '冰雪运动': 'snow',
+    '红色旅游': 'redflag',
+    '街区': 'street',
+    '公园': 'park',
+    '图书馆': 'book',
+    '美术馆': 'palette'
+  };
+
+  function mapPinIconKey(a) {
+    var name = String(a && a.name || '');
+    var tags = (a && a.tags) || [];
+    if (name.indexOf('城墙') !== -1) return 'wall';
+    if (name.indexOf('动物园') !== -1 || tags.indexOf('动物') !== -1) return 'zoo';
+    if (tags.indexOf('海洋') !== -1) return 'ocean';
+    return MAP_PIN_CAT_ICONS[a && a.category] || 'mountain';
+  }
+
+  function mapPinIconHTML(key) {
+    return '<svg class="map-pin-cat map-pin-cat--' + key + '" aria-hidden="true" focusable="false"><use href="#i-cat-' + key + '"></use></svg>';
+  }
 
   function mapPinHTML(a, status, season, distKm) {
     var gk = Core.gradeKey(a);
-    var region = Core.regionOf(a);
     var size = MAP_PIN_SIZES[gk] || 24;
     var freeOpen = isFreeOpen(a);
     var paidOpen = isPaidOpen(a);
     var referenceOpen = freeOpen || paidOpen;
     var typeKey = mapTypeKey(a);
+    var iconKey = mapPinIconKey(a);
     var gradeNum = MAP_GRADE_NUM[gk] || '';
     var typeLabel = typeKey === 'paid' ? '付费参考地点' : (typeKey === 'free' ? '免费开放地点' : (typeKey === 'discount' ? '补贴票' : '免费权益'));
     var gradeLabel = (referenceOpen && gk === 'none') ? typeLabel : ((gk === 'none' ? '演艺' : gk.toUpperCase()) + ' · ' + typeLabel);
@@ -2295,7 +2322,7 @@
     var distCompact = dist != null ? Core.formatDistance(dist, true) : '';
     var title = short + ' · ' + gradeLabel + ' · 推荐游玩：' + seasonInfo.text;
     if (distCompact) title += ' · 距家 ' + Core.formatDistance(dist, false);
-    var cls = 'map-pin map-pin--grade-' + gk + ' map-pin--region-' + region + ' map-pin--' + typeKey;
+    var cls = 'map-pin map-pin--grade-' + gk + ' map-pin--' + typeKey;
     if (status === 'visited') cls += ' map-pin--visited';
     if (status === 'exhausted') cls += ' map-pin--exhausted';
     if (seasonInfo.highlight) cls += ' is-season';
@@ -2304,10 +2331,10 @@
       ? '<span class="map-pin-status" aria-hidden="true">✓</span>'
       : (status === 'exhausted'
         ? '<span class="map-pin-status" aria-hidden="true">×</span>'
-        : '<span class="map-pin-dot" aria-hidden="true"></span>');
+        : '');
     return '<button type="button" class="' + cls + '" data-attraction-id="' + a.id + '" tabindex="-1" style="--pin-size:' + size + 'px" title="' + esc(title) + '" aria-label="' + esc(title) + '">' +
       '<span class="map-pin-label">' + esc(short) + '</span>' +
-      '<span class="map-pin-body">' + statusHTML + '</span>' +
+      '<span class="map-pin-body">' + mapPinIconHTML(iconKey) + statusHTML + '</span>' +
       (gradeNum ? '<span class="map-pin-grade" aria-hidden="true">' + gradeNum + '</span>' : '') +
       (seasonInfo.highlight ? '<span class="map-pin-season-flag" aria-hidden="true">本月</span>' : '') +
       (distCompact ? '<span class="map-pin-dist">' + esc(distCompact) + '</span>' : '') +
@@ -2330,7 +2357,7 @@
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">状态</span>' +
-        '<span class="map-legend-item"><i class="map-legend-flag map-legend-flag--unvisited" aria-hidden="true">·</i>未打卡</span>' +
+        '<span class="map-legend-item"><i class="map-legend-flag map-legend-flag--unvisited" aria-hidden="true"></i>未打卡</span>' +
         '<span class="map-legend-item"><i class="map-legend-flag map-legend-flag--visited" aria-hidden="true">✓</i>已打卡</span>' +
         '<span class="map-legend-item"><i class="map-legend-flag map-legend-flag--exhausted" aria-hidden="true">×</i>已用尽（变淡）</span>' +
       '</div>' +
