@@ -7885,18 +7885,39 @@ body.is-map-route .site-foot {
   white-space: nowrap;
 }
 
-.map-legend-dot {
+.map-legend-pin {
   display: inline-block;
   flex: 0 0 auto;
-  width: 10px;
-  height: 10px;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  background: var(--pin-color, var(--cinnabar));
+  border: 1.5px solid #FFF7EA;
   border-radius: 50%;
-  box-shadow: 0 0 0 1.5px #FFF7EA;
+  box-shadow: 0 0 0 1px rgba(7, 22, 19, 0.45);
 }
 
-.map-legend-dot--xian { background: var(--cinnabar); }
-.map-legend-dot--shaanxi { background: var(--teal); }
-.map-legend-dot--outside { background: var(--indigo); }
+.map-legend-pin.map-pin--discount {
+  background: linear-gradient(180deg, #FBE7AE, #D8A33E 68%, #B9822A);
+}
+
+.map-legend-region {
+  display: inline-block;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid rgba(16, 46, 41, 0.7);
+  border-radius: 50%;
+}
+
+.map-legend-region--xian {
+  box-shadow: 0 0 0 1.5px #FBF6EA, 0 0 0 2.5px rgba(16, 46, 41, 0.7);
+}
+
+.map-legend-region--outside {
+  border-style: dashed;
+}
 
 .map-legend-grades {
   gap: 3px;
@@ -7939,19 +7960,28 @@ body.is-map-route .site-foot {
   font-style: normal;
   font-weight: 800;
   line-height: 1;
+  color: var(--pine);
+  background: #FFF7EA;
+  border: 1.5px solid var(--ink-faint);
   border-radius: 50%;
 }
 
+.map-legend-flag--unvisited {
+  color: #FFF7EA;
+  background: var(--ink-faint);
+  border-color: #FFF7EA;
+}
+
 .map-legend-flag--visited {
-  color: var(--pine);
-  background: #FFF7EA;
-  border: 1.5px solid var(--teal);
+  color: #FFF7EA;
+  background: var(--pine);
+  border-color: #FFF7EA;
 }
 
 .map-legend-flag--exhausted {
-  color: #FFF7EA;
-  background: var(--ink-faint);
-  border: 1.5px solid #FFF7EA;
+  color: var(--ink-soft);
+  background: #EFE6D2;
+  border-color: var(--ink-faint);
 }
 
 .map-legend-ring {
@@ -7964,25 +7994,10 @@ body.is-map-route .site-foot {
   box-shadow: 0 0 0 1.5px #FFF7EA, 0 0 0 3px var(--cinnabar), 0 0 0 4.5px var(--gold), 0 0 0 6px rgba(216, 163, 62, 0.24);
 }
 
-.map-legend-type {
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
-  font-size: 8.5px;
-  font-style: normal;
-  font-weight: 800;
-  line-height: 1;
-  color: #FFF7EA;
-  border: 1.5px solid #FFF7EA;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px rgba(7, 22, 19, 0.35);
-}
-
-/* ————— 地图标记：印章式图钉 ————— */
+/* ————— 地图标记：印章式图钉（大小=等级 · 颜色=类型 · 图标=状态 · 角标=等级数字 · 外环=区域） ————— */
 .map-pin {
   --pin-color: var(--cinnabar);
+  --pin-ring: rgba(16, 46, 41, 0.62);
   --pin-size: 28px;
   position: relative;
   display: block;
@@ -8005,9 +8020,11 @@ body.is-map-route .site-foot {
   border-radius: 6px;
 }
 
-.map-pin--region-xian { --pin-color: var(--cinnabar); }
-.map-pin--region-shaanxi { --pin-color: var(--teal); }
-.map-pin--region-outside { --pin-color: var(--indigo); }
+/* 类型 = 填充色（年卡权益 朱砂 / 补贴票 金 / 免费开放 青 / 付费参考 靛） */
+.map-pin--card { --pin-color: var(--cinnabar); }
+.map-pin--discount { --pin-color: #B9822A; }
+.map-pin--free { --pin-color: var(--teal); }
+.map-pin--paid { --pin-color: var(--indigo); }
 
 .map-pin--grade-5a { --pin-size: 44px; }
 .map-pin--grade-4a { --pin-size: 36px; }
@@ -8031,27 +8048,93 @@ body.is-map-route .site-foot {
   transition: box-shadow 0.18s, opacity 0.18s, filter 0.18s, transform 0.18s;
 }
 
-.map-pin-grade {
+.map-pin--discount .map-pin-body {
+  background: linear-gradient(180deg, #FBE7AE, #D8A33E 68%, #B9822A);
+}
+
+/* 区域 = 外环线型（西安 双环 / 陕西其他 单环 / 省外 虚线环） */
+.map-pin-body::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.map-pin--region-xian .map-pin-body::after {
+  border: 1.5px solid var(--pin-ring);
+  box-shadow: 0 0 0 2px rgba(251, 246, 234, 0.92), 0 0 0 3.5px var(--pin-ring);
+}
+
+.map-pin--region-shaanxi .map-pin-body::after {
+  border: 1.5px solid var(--pin-ring);
+}
+
+.map-pin--region-outside .map-pin-body::after {
+  border: 1.5px dashed var(--pin-ring);
+}
+
+/* 状态 = 圈内图标（未打卡 · / 已打卡 ✓ / 已用尽 ×） */
+.map-pin-status {
   display: block;
   font-family: var(--font-body);
   font-size: 12px;
   font-weight: 800;
   line-height: 1;
-  letter-spacing: -0.02em;
   color: #FFF7EA;
-  text-shadow: 0 1px 1px rgba(7, 22, 19, 0.28);
+  text-shadow: 0 1px 1px rgba(7, 22, 19, 0.32);
   pointer-events: none;
 }
 
-.map-pin--grade-5a .map-pin-grade { font-size: 15px; }
-.map-pin--grade-4a .map-pin-grade { font-size: 13px; }
-.map-pin--grade-3a .map-pin-grade { font-size: 11px; }
-.map-pin--grade-2a .map-pin-grade { font-size: 10px; }
-.map-pin--grade-a .map-pin-grade { font-size: 10px; }
-.map-pin--grade-none .map-pin-grade {
-  font-family: var(--font-title);
-  font-size: 11px;
-  font-weight: 700;
+.map-pin--grade-5a .map-pin-status { font-size: 17px; }
+.map-pin--grade-4a .map-pin-status { font-size: 15px; }
+.map-pin--grade-3a .map-pin-status { font-size: 13px; }
+
+.map-pin-dot {
+  display: block;
+  width: 6px;
+  height: 6px;
+  background: rgba(255, 247, 234, 0.82);
+  border-radius: 50%;
+  box-shadow: 0 1px 1px rgba(7, 22, 19, 0.25);
+  pointer-events: none;
+}
+
+.map-pin--grade-5a .map-pin-dot { width: 8px; height: 8px; }
+.map-pin--grade-4a .map-pin-dot { width: 7px; height: 7px; }
+
+/* 等级 = 右上角数字牌（5 / 4 / 3 / 2 / 1；无等级不显示） */
+.map-pin-grade {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 2px;
+  font-family: var(--font-body);
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--pine);
+  pointer-events: none;
+  background: #FFF7EA;
+  border: 1.5px solid var(--pin-ring);
+  border-radius: 3px;
+  box-shadow: 0 1px 2px rgba(7, 22, 19, 0.28);
+}
+
+.map-pin--grade-5a .map-pin-grade,
+.map-pin--grade-4a .map-pin-grade {
+  top: -8px;
+  right: -8px;
+  min-width: 18px;
+  height: 18px;
+  font-size: 10.5px;
 }
 
 .map-pin::after {
@@ -8073,8 +8156,8 @@ body.is-map-route .site-foot {
 }
 
 .map-pin--exhausted:not(.is-season):not(.is-selected):not(:hover):not(:focus-visible) .map-pin-body {
-  opacity: 0.62;
-  filter: saturate(0.55);
+  opacity: 0.55;
+  filter: saturate(0.45);
 }
 
 .map-pin--exhausted::after {
@@ -8085,11 +8168,25 @@ body.is-map-route .site-foot {
   opacity: 0.78;
 }
 
+.map-pin--exhausted .map-pin-grade {
+  opacity: 0.72;
+}
+
 .map-pin.is-selected .map-pin-body,
 .map-pin:hover .map-pin-body {
   opacity: 1;
   filter: none;
-  box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.66), 0 0 0 4px var(--gold), inset 0 0 0 1.5px rgba(30, 42, 36, 0.4), 2px 2px 4px rgba(16, 46, 41, 0.26);
+  transform: scale(1.08);
+  box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.66), inset 0 0 0 1.5px rgba(30, 42, 36, 0.4), 2px 3px 6px rgba(16, 46, 41, 0.34);
+}
+
+.map-pin.is-selected {
+  z-index: 5;
+}
+
+.map-pin.is-selected .map-pin-body {
+  transform: scale(1.14);
+  animation: map-pin-stamp 0.32s ease-out 1;
 }
 
 .map-pin.is-selected::after,
@@ -8098,7 +8195,7 @@ body.is-map-route .site-foot {
 }
 
 .map-pin.is-season .map-pin-body {
-  transform: scale(1.18);
+  transform: scale(1.12);
   transform-origin: 50% 100%;
   box-shadow:
     0 0 0 1px rgba(30, 42, 36, 0.62),
@@ -8107,17 +8204,6 @@ body.is-map-route .site-foot {
     0 0 0 9px var(--gold),
     0 0 0 14px rgba(216, 163, 62, 0.24),
     1px 2px 4px rgba(16, 46, 41, 0.26);
-  animation: map-season-breathe 2.4s ease-in-out infinite;
-}
-
-.map-pin.is-season .map-pin-body::before {
-  content: '';
-  position: absolute;
-  inset: -6px;
-  border: 2px solid rgba(216, 163, 62, 0.55);
-  border-radius: 50%;
-  pointer-events: none;
-  animation: map-season-ripple 2.4s ease-out infinite;
 }
 
 .map-pin.is-season.is-selected .map-pin-body,
@@ -8129,127 +8215,40 @@ body.is-map-route .site-foot {
     0 0 0 11px var(--gold),
     0 0 0 16px rgba(216, 163, 62, 0.3),
     2px 2px 5px rgba(16, 46, 41, 0.3);
-  animation: none;
 }
 
-.map-pin.is-season.is-selected .map-pin-body::before,
-.map-pin.is-season:hover .map-pin-body::before {
-  animation: none;
-  opacity: 0;
+.map-pin.is-just-visited .map-pin-body {
+  animation: map-pin-stamp-visited 0.7s ease-out 1;
 }
 
-@keyframes map-season-breathe {
-  0%, 100% {
-    box-shadow:
-      0 0 0 1px rgba(30, 42, 36, 0.62),
-      0 0 0 3px #FFF7EA,
-      0 0 0 6px var(--cinnabar),
-      0 0 0 9px var(--gold),
-      0 0 0 14px rgba(216, 163, 62, 0.24),
-      1px 2px 4px rgba(16, 46, 41, 0.26);
-  }
-  50% {
-    box-shadow:
-      0 0 0 1px rgba(30, 42, 36, 0.62),
-      0 0 0 3px #FFF7EA,
-      0 0 0 6px var(--cinnabar),
-      0 0 0 9px var(--gold),
-      0 0 0 18px rgba(216, 163, 62, 0.08),
-      1px 2px 4px rgba(16, 46, 41, 0.26);
-  }
-}
-
-@keyframes map-season-ripple {
+@keyframes map-pin-stamp {
   0% {
-    transform: scale(0.9);
-    opacity: 0.7;
+    transform: scale(1.32);
+    opacity: 0.82;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
   }
   100% {
-    transform: scale(1.35);
-    opacity: 0;
+    transform: scale(1.14);
+    opacity: 1;
   }
 }
 
-.map-pin-type {
-  position: absolute;
-  top: -7px;
-  left: -7px;
-  z-index: 4;
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  width: 16px;
-  height: 16px;
-  font-family: var(--font-body);
-  font-size: 9px;
-  font-weight: 800;
-  line-height: 1;
-  color: #FFF7EA;
-  pointer-events: none;
-  border: 1.5px solid #FFF7EA;
-  border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(7, 22, 19, 0.3);
-}
-
-.map-pin-type--discount {
-  color: #3A2508;
-  background: linear-gradient(180deg, #FBE7AE, #D8A33E 68%, #B9822A);
-}
-
-.map-pin-type--free {
-  background: var(--teal);
-}
-
-.map-pin-type--paid {
-  background: var(--indigo);
-}
-
-.map-pin--grade-5a .map-pin-type,
-.map-pin--grade-4a .map-pin-type {
-  top: -9px;
-  left: -9px;
-  width: 19px;
-  height: 19px;
-  font-size: 10.5px;
-}
-
-.map-pin-flag {
-  position: absolute;
-  top: -4px;
-  right: -5px;
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  width: 15px;
-  height: 15px;
-  font-family: var(--font-body);
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1;
-  border-radius: 50%;
-  box-shadow: 0 1px 3px rgba(7, 22, 19, 0.3);
-  pointer-events: none;
-}
-
-.map-pin--grade-5a .map-pin-flag,
-.map-pin--grade-4a .map-pin-flag {
-  top: -5px;
-  right: -6px;
-  width: 18px;
-  height: 18px;
-  font-size: 11px;
-}
-
-.map-pin-flag--visited {
-  color: var(--pine);
-  background: #FFF7EA;
-  border: 1.5px solid var(--pin-color);
-}
-
-.map-pin-flag--exhausted {
-  color: #FFF7EA;
-  background: var(--pine);
-  border: 1.5px solid #FFF7EA;
+@keyframes map-pin-stamp-visited {
+  0% {
+    transform: scale(1.55);
+    box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.66), 0 0 0 7px rgba(216, 163, 62, 0.92), inset 0 0 0 1.5px rgba(30, 42, 36, 0.4);
+  }
+  55% {
+    transform: scale(0.94);
+    box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.66), 0 0 0 10px rgba(216, 163, 62, 0.28), inset 0 0 0 1.5px rgba(30, 42, 36, 0.4);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.66), 0 0 0 0 rgba(216, 163, 62, 0), inset 0 0 0 1.5px rgba(30, 42, 36, 0.4);
+  }
 }
 
 .map-pin-season-flag {
@@ -9216,12 +9215,8 @@ body.is-map-route .site-foot {
     transition: none;
   }
 
-  .map-pin.is-season .map-pin-body {
+  .map-pin.is-selected .map-pin-body,
+  .map-pin.is-just-visited .map-pin-body {
     animation: none;
-  }
-
-  .map-pin.is-season .map-pin-body::before {
-    animation: none;
-    opacity: 0;
   }
 }

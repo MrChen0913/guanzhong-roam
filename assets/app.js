@@ -320,7 +320,7 @@
     benefitView: 'list',
     benefitFiltersOpen: false,
     ledgerSort: { key: 'default', dir: 'asc' },
-    mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', month: 'all', query: '', planId: null, selectedId: null, activePinId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false }
+    mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', month: 'all', query: '', planId: null, selectedId: null, activePinId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false, justVisitedId: null }
   };
 
   // ————————————————————— 查询辅助 —————————————————————
@@ -2268,13 +2268,15 @@
     return '以官方公告为准';
   }
 
-  function mapTypeBadge(a) {
+  function mapTypeKey(a) {
     var type = spotTypeOf(a);
-    if (type === 'paid') return { text: '付', cls: 'map-pin-type--paid', label: '付费参考地点' };
-    if (type === 'freeOpen') return { text: '免', cls: 'map-pin-type--free', label: '免费开放地点' };
-    if (type === 'discount') return { text: '折', cls: 'map-pin-type--discount', label: '补贴票' };
-    return null;
+    if (type === 'paid') return 'paid';
+    if (type === 'freeOpen') return 'free';
+    if (type === 'discount') return 'discount';
+    return 'card';
   }
+
+  var MAP_GRADE_NUM = { '5a': '5', '4a': '4', '3a': '3', '2a': '2', 'a': '1' };
 
   function mapPinHTML(a, status, season, distKm) {
     var gk = Core.gradeKey(a);
@@ -2283,29 +2285,31 @@
     var freeOpen = isFreeOpen(a);
     var paidOpen = isPaidOpen(a);
     var referenceOpen = freeOpen || paidOpen;
-    var badge = mapTypeBadge(a);
-    var gradeText = gk === 'none' ? (referenceOpen ? '—' : '演') : gk.toUpperCase();
-    var typeLabel = badge ? badge.label : '免费权益';
-    var gradeLabel = (referenceOpen && gk === 'none') ? typeLabel : ((gk === 'none' ? '演艺' : gradeText) + ' · ' + typeLabel);
+    var typeKey = mapTypeKey(a);
+    var gradeNum = MAP_GRADE_NUM[gk] || '';
+    var typeLabel = typeKey === 'paid' ? '付费参考地点' : (typeKey === 'free' ? '免费开放地点' : '免费权益');
+    var gradeLabel = (referenceOpen && gk === 'none') ? typeLabel : ((gk === 'none' ? '演艺' : gk.toUpperCase()) + ' · ' + typeLabel);
     var short = a.shortName || a.name;
     var seasonInfo = season || seasonInfoFor(a);
     var dist = distKm === undefined ? pinDistanceKm(a) : distKm;
     var distCompact = dist != null ? Core.formatDistance(dist, true) : '';
     var title = short + ' · ' + gradeLabel + ' · 推荐游玩：' + seasonInfo.text;
     if (distCompact) title += ' · 距家 ' + Core.formatDistance(dist, false);
-    var cls = 'map-pin map-pin--grade-' + gk + ' map-pin--region-' + region;
-    if (freeOpen) cls += ' map-pin--free';
-    if (paidOpen) cls += ' map-pin--paid';
+    var cls = 'map-pin map-pin--grade-' + gk + ' map-pin--region-' + region + ' map-pin--' + typeKey;
     if (status === 'visited') cls += ' map-pin--visited';
     if (status === 'exhausted') cls += ' map-pin--exhausted';
     if (seasonInfo.highlight) cls += ' is-season';
+    if (ui.mapView && ui.mapView.justVisitedId === a.id) cls += ' is-just-visited';
+    var statusHTML = status === 'visited'
+      ? '<span class="map-pin-status" aria-hidden="true">✓</span>'
+      : (status === 'exhausted'
+        ? '<span class="map-pin-status" aria-hidden="true">×</span>'
+        : '<span class="map-pin-dot" aria-hidden="true"></span>');
     return '<button type="button" class="' + cls + '" data-attraction-id="' + a.id + '" tabindex="-1" style="--pin-size:' + size + 'px" title="' + esc(title) + '" aria-label="' + esc(title) + '">' +
       '<span class="map-pin-label">' + esc(short) + '</span>' +
-      '<span class="map-pin-body"><span class="map-pin-grade">' + esc(gradeText) + '</span></span>' +
+      '<span class="map-pin-body">' + statusHTML + '</span>' +
+      (gradeNum ? '<span class="map-pin-grade" aria-hidden="true">' + gradeNum + '</span>' : '') +
       (seasonInfo.highlight ? '<span class="map-pin-season-flag" aria-hidden="true">本月</span>' : '') +
-      (badge ? '<span class="map-pin-type ' + badge.cls + '" aria-hidden="true">' + badge.text + '</span>' : '') +
-      (status === 'visited' ? '<span class="map-pin-flag map-pin-flag--visited" aria-hidden="true">✓</span>' : '') +
-      (status === 'exhausted' ? '<span class="map-pin-flag map-pin-flag--exhausted" aria-hidden="true">×</span>' : '') +
       (distCompact ? '<span class="map-pin-dist">' + esc(distCompact) + '</span>' : '') +
     '</button>';
   }
@@ -2314,30 +2318,31 @@
     var hasHome = !!Core.normalizePlacePoint(state.home);
     return (
       '<div class="map-legend-row">' +
-        '<span class="map-legend-label">区域</span>' +
-        '<span class="map-legend-item"><i class="map-legend-dot map-legend-dot--xian" aria-hidden="true"></i>西安</span>' +
-        '<span class="map-legend-item"><i class="map-legend-dot map-legend-dot--shaanxi" aria-hidden="true"></i>陕西其他</span>' +
-        '<span class="map-legend-item"><i class="map-legend-dot map-legend-dot--outside" aria-hidden="true"></i>省外</span>' +
+        '<span class="map-legend-label">类型</span>' +
+        '<span class="map-legend-item"><i class="map-legend-pin map-pin--card" aria-hidden="true"></i>年卡权益</span>' +
+        '<span class="map-legend-item"><i class="map-legend-pin map-pin--discount" aria-hidden="true"></i>补贴票</span>' +
+        '<span class="map-legend-item"><i class="map-legend-pin map-pin--free" aria-hidden="true"></i>免费开放地点</span>' +
+        '<span class="map-legend-item"><i class="map-legend-pin map-pin--paid" aria-hidden="true"></i>付费参考地点</span>' +
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">等级</span>' +
-        '<span class="map-legend-item map-legend-grades" aria-label="图钉大小按等级递减"><b class="lg-grade lg-grade--5a">5A</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--4a">4A</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--3a">3A</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--2a">2A</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--a">A</b><i aria-hidden="true">/</i><b class="lg-grade lg-grade--none">—</b></span>' +
+        '<span class="map-legend-item map-legend-grades" aria-label="图钉大小与右上数字按等级递减"><b class="lg-grade lg-grade--5a">5</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--4a">4</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--3a">3</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--2a">2</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--a">1</b><i aria-hidden="true">/</i><b class="lg-grade lg-grade--none">无</b></span>' +
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">状态</span>' +
+        '<span class="map-legend-item"><i class="map-legend-flag map-legend-flag--unvisited" aria-hidden="true">·</i>未打卡</span>' +
         '<span class="map-legend-item"><i class="map-legend-flag map-legend-flag--visited" aria-hidden="true">✓</i>已打卡</span>' +
         '<span class="map-legend-item"><i class="map-legend-flag map-legend-flag--exhausted" aria-hidden="true">×</i>已用尽（变淡）</span>' +
-        '<span class="map-legend-item">无角标为未打卡</span>' +
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">本月</span>' +
-        '<span class="map-legend-item"><i class="map-legend-ring" aria-hidden="true"></i>朱砂金环 + 本月角标 = 本月推荐</span>' +
+        '<span class="map-legend-item"><i class="map-legend-ring" aria-hidden="true"></i>金色双环 + 本月角标 = 本月推荐</span>' +
       '</div>' +
       '<div class="map-legend-row">' +
-        '<span class="map-legend-label">类型</span>' +
-        '<span class="map-legend-item"><i class="map-legend-type map-pin-type--discount" aria-hidden="true">折</i>补贴票</span>' +
-        '<span class="map-legend-item"><i class="map-legend-type map-pin-type--free" aria-hidden="true">免</i>免费开放地点</span>' +
-        '<span class="map-legend-item"><i class="map-legend-type map-pin-type--paid" aria-hidden="true">付</i>付费参考地点</span>' +
+        '<span class="map-legend-label">区域</span>' +
+        '<span class="map-legend-item"><i class="map-legend-region map-legend-region--xian" aria-hidden="true"></i>双环 · 西安</span>' +
+        '<span class="map-legend-item"><i class="map-legend-region map-legend-region--shaanxi" aria-hidden="true"></i>单环 · 陕西其他</span>' +
+        '<span class="map-legend-item"><i class="map-legend-region map-legend-region--outside" aria-hidden="true"></i>虚线环 · 省外</span>' +
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">距家</span>' +
@@ -2485,13 +2490,15 @@
     clearMapOverlays();
     var map = mapCtl.map;
     var AMap = mapCtl.amap;
-    if (!map || !AMap) return;
-    items.forEach(function (a) {
-      var c = COORDS[String(a.id)];
-      if (!c || typeof c.lng !== 'number' || typeof c.lat !== 'number' || !isFinite(c.lng) || !isFinite(c.lat)) return;
-      addPlainBenefitMarker(a, Core.mapStatusOf(a, state.visits));
-    });
-    renderPlaceMarkers();
+    if (map && AMap) {
+      items.forEach(function (a) {
+        var c = COORDS[String(a.id)];
+        if (!c || typeof c.lng !== 'number' || typeof c.lat !== 'number' || !isFinite(c.lng) || !isFinite(c.lat)) return;
+        addPlainBenefitMarker(a, Core.mapStatusOf(a, state.visits));
+      });
+      renderPlaceMarkers();
+    }
+    if (ui.mapView.justVisitedId != null) ui.mapView.justVisitedId = null;
   }
 
   function resolveMapPlan() {
@@ -4688,6 +4695,7 @@
     }
     var referenceOpen = isReferenceOpen(a);
     var save = referenceOpen ? 0 : Core.round2(a.gatePrice - a.cardPrice);
+    ui.mapView.justVisitedId = a.id;
     state.visits.push({ id: genId('v'), attractionId: a.id, date: date, note: note });
     saveState();
     render();
