@@ -233,7 +233,63 @@ git commit -m "feat: 月份距离二维表冻结表头与首列"
 
 ---
 
-### Task 5: README、meta、真实环境验收与截图
+### Task 5: 月份 × 距离表默认隐藏 50 km 以上列
+
+**Files:**
+- Modify: `assets/app.js`
+- Modify: `assets/styles.css`
+- Modify: `tests/e2e.mjs`
+
+**Interfaces:**
+- Consumes: 现有 `benefitMatrixHTML(items)`、`.ledger-matrix` 列结构、`ui` 状态、`syncBenefitResults(opts)`、矩阵既有桌面 / 移动 e2e。
+- Produces:
+  - `ui.matrixShowWide`（默认 `false`，仅内存；离开权益页重置为 `false`）。
+  - 设家后默认表格 `class="ledger-matrix is-wide-hidden"`；50–100 km / 100–200 km / >200 km 的 `th.mx-col` 与 `td.mx-cell` 带 `mx-wide` 类；隐藏时这三列 `display: none`，其他列（≤5 / 5–10 / 10–20 / 20–50 km 及距离未知）可见。
+  - 矩阵上方控制条按钮 `data-action="matrix-wide-toggle"`，`aria-controls="ledger-matrix"`，默认文案「显示 50 km 以上」/ `aria-pressed="false"`；展开后「隐藏 50 km 以上」/ `aria-pressed="true"`；未设家（无 50 km 以上列）时不渲染控制条。
+  - 点击切换后重渲染矩阵、焦点留在切换按钮，读屏状态区播报「已显示 50 km 以上距离列，筛出 N 项」/「已隐藏 50 km 以上距离列，筛出 N 项」。
+
+- [ ] **Step 1: 扩展 e2e 既有矩阵 check（保持 880 项，静态 `check(` 812 / 行首 754）**
+
+在 `tests/e2e.mjs` 既有矩阵断言中补充（不新增 / 不删除 `check()`）：
+- 设家默认：`.ledger-matrix` 带 `is-wide-hidden`；7 个列头中仅前 4 档（≤5 km、5–10 km、10–20 km、20–50 km）有可见矩形（`getClientRects().length > 0` / `getBoundingClientRect().width > 0`），`50–100 km` / `100–200 km` / `>200 km` 的 `th` 与首行对应 `td` 计算 `display === 'none'` 且无可见矩形；三列仍保留 `mx-wide` 类和列头计数；`matrixHome.chips === 1694` 等 DOM 口径不变。
+- 控制条：`.matrix-wide-toggle` 存在、文案「显示 50 km 以上」、`aria-pressed="false"`、`aria-controls="ledger-matrix"`；点击后 7 列全部可见、按钮文案「隐藏 50 km 以上」、`aria-pressed="true"`、焦点在按钮、announcer 含「已显示 50 km 以上距离列」；再次点击恢复隐藏与默认文案、焦点仍在按钮、announcer 含「已隐藏 50 km 以上距离列」。
+- 未设家 / 搜索空态：无 `matrix-wide-toggle`（或未渲染控制条），原有「未设家」单列断言保持。
+- 移动端 390 / 320 既有矩阵断言补充：默认 `is-wide-hidden`、4 个窄列可见 + 宽列隐藏、切换按钮可见且不横向溢出；点击展开后仍可横向滚动、页面 `scrollWidth <= clientWidth`；点击恢复隐藏。
+- 离开权益页再回来恢复默认隐藏（可在既有离页 / 视图重置附近断言 `RoamApp.ui.matrixShowWide === false` 或重新进入后矩阵带 `is-wide-hidden`）。
+- 运行 `node tests/e2e.mjs`，期望 FAIL（旧实现无隐藏 / 按钮）。
+
+- [ ] **Step 2: 实现 `assets/app.js`**
+
+- `ui` 初始化增加 `matrixShowWide: false`；`applyRoute` 离开 benefits 时重置 `ui.matrixShowWide = false`（与 `ledgerSort` 重置并列）。
+- 新增常量 / 辅助判断宽列：`['50–100 km', '100–200 km', '>200 km']`（按 `Core.DISTANCE_BANDS` 的 key 匹配），为 `benefitMatrixHTML` 的 `th.mx-col` 与对应 `td.mx-cell` 输出 `mx-wide` 类。
+- `benefitMatrixHTML`：
+  - 当存在宽列（设家）时，在表格前输出控制条：
+    `<div class="matrix-wide-bar"><span class="matrix-wide-note">…</span><button class="matrix-wide-toggle" type="button" data-action="matrix-wide-toggle" aria-controls="ledger-matrix" aria-pressed="…">…</button></div>`
+    默认 note「默认隐藏 50 km 以上距离列」、按钮「显示 50 km 以上」/false；`ui.matrixShowWide` 为 true 时 note「已显示 50 km 以上距离列」、按钮「隐藏 50 km 以上」/true。未设家时 cols 只有 `unset`，不输出控制条。
+  - `<table class="ledger-matrix' + (ui.matrixShowWide ? '' : ' is-wide-hidden') + '" id="ledger-matrix">`（仅设家时加 `is-wide-hidden`；未设家不必加，或保持不隐藏单列）。
+- 事件委托增加 `case 'matrix-wide-toggle'`：切换 `ui.matrixShowWide`；调用 `syncBenefitResults({})` 重渲染；重新聚焦 `#benefit-results [data-action="matrix-wide-toggle"]`（使用 `focusWithPreventScroll`）；把 `#benefit-announcer` 文本更新为「已显示 50 km 以上距离列，筛出 N 项」/「已隐藏 50 km 以上距离列，筛出 N 项」（N 取 `.filter-bar[data-result-count]`）。
+- 不改筛选 / 行计数 / 矩阵 chip 数据与 `benefitSpotDistance()`。
+
+- [ ] **Step 3: 实现 `assets/styles.css`**
+
+- `.ledger-matrix.is-wide-hidden .mx-wide { display: none; }`（放在矩阵样式附近，确保覆盖表格单元格默认 display）。
+- `.matrix-wide-bar`：`display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 12px 26px 0;`；`.matrix-wide-note` 小字（与 `.matrix-hint` 协调）；`.matrix-wide-toggle` 可点击按钮（最小高度 ≥36px，`:focus-visible` 轮廓，纸色底/墨线，样式与台账页按钮一致）；移动端 ≤720px 适当 margin `10px 16px 0`、按钮最小高度 ≥44px，320px 不溢出 / 换行。
+- 确保隐藏列不影响表头 / 首列 sticky 与横向滚动布局；显示宽列后与原冻结行为一致。
+
+- [ ] **Step 4: 运行测试验证通过**
+
+Run: `node tests/e2e.mjs` → 期望 880/880 PASS；`node tests/dataset.test.js`、`node tests/core.test.js` PASS；静态 `check(` 总数 812 / 行首 754 不变；`git restore docs/screenshots` 还原 e2e 改写的非地图标准截图后再提交（如需保留新的 `desktop-benefits-matrix.png` 留给 Task 6 重拍并提交）。
+
+- [ ] **Step 5: 提交**
+
+```bash
+git add assets/app.js assets/styles.css tests/e2e.mjs
+git commit -m "feat: 月份距离表默认隐藏 50 km 以上距离列"
+```
+
+---
+
+### Task 6: README、meta、真实环境验收与截图
 
 **Files:**
 - Modify: `README.md`
