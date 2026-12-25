@@ -8,7 +8,7 @@ const vm = require('vm');
 const dataPath = path.join(__dirname, '..', 'assets', 'data.js');
 assert.ok(fs.existsSync(dataPath), '缺少 assets/data.js');
 
-const { meta, cities, attractions, freeSpots, paidSpots, routes, legacyIdMap } = require(dataPath);
+const { meta, cities, attractions, freeSpots, paidSpots, routes, legacyIdMap, referenceIdMap } = require(dataPath);
 const core = require(path.join(__dirname, '..', 'assets', 'core.js'));
 
 // —— 规模与元信息 ——
@@ -19,6 +19,7 @@ assert.strictEqual(meta.cardPrice, 200, '平台售价应为 200');
 assert.strictEqual(meta.validDays, 365, '有效期应为 365 天');
 assert.strictEqual(meta.compiledAt, '2026-12-18', '目录版本日期应为 2026-12-18');
 assert.strictEqual(meta.checkedAt, '2026-12-20', '核对日期应为 2026-12-20');
+assert.strictEqual(meta.referenceVersion, '2027.4', '参考地点目录版本应为 2027.4');
 assert.ok(meta.disclaimer && meta.disclaimer.indexOf('官方小程序') !== -1, '必须有以官方小程序为准的声明');
 assert.ok(meta.disclaimer.indexOf('100 项') !== -1, '声明应写 100 项');
 
@@ -258,6 +259,41 @@ assert.strictEqual(new Set(migrationTargets).size, 83);
 assert.ok(migrationTargets.every((v) => v >= 1 && v <= 100 && byId[v]), '旧 ID 映射目标应全部存在');
 assert.strictEqual(legacyIdMap[String(1)], 3, '旧 #1 西安城墙 → 新 #3');
 
+// —— 参考地点重编映射（2027.4：旧 101–112 / 201–224 / 301–324 → 新编号） ——
+assert.ok(referenceIdMap && typeof referenceIdMap === 'object', '应导出 referenceIdMap');
+const referenceKeys = Object.keys(referenceIdMap);
+assert.strictEqual(referenceKeys.length, 60, 'referenceIdMap 应恰有 60 个键');
+const expectedReferenceKeys = [];
+for (let oldId = 101; oldId <= 112; oldId += 1) expectedReferenceKeys.push(String(oldId));
+for (let oldId = 201; oldId <= 224; oldId += 1) expectedReferenceKeys.push(String(oldId));
+for (let oldId = 301; oldId <= 324; oldId += 1) expectedReferenceKeys.push(String(oldId));
+assert.deepStrictEqual(referenceKeys.slice().sort(), expectedReferenceKeys.slice().sort(), 'referenceIdMap 键集合应恰为 101..112 ∪ 201..224 ∪ 301..324');
+const referenceSamples = {
+  '101': 201, '110': 210, '111': 219, '112': 220,
+  '201': 201, '211': 219, '212': 220, '213': 211, '217': 233, '218': 224, '224': 253,
+  '301': 301, '306': 306, '307': 317, '308': 318, '309': 324, '310': 345, '311': 346, '312': 350,
+  '313': 307, '314': 325, '315': 333, '316': 329, '317': 337, '318': 341, '319': 308, '320': 309,
+  '321': 319, '322': 310, '323': 311, '324': 312,
+};
+Object.keys(referenceSamples).forEach((key) => {
+  assert.strictEqual(referenceIdMap[key], referenceSamples[key], `旧参考编号 ${key} 应映射到 ${referenceSamples[key]}`);
+});
+for (let oldId = 101; oldId <= 110; oldId += 1) {
+  assert.strictEqual(referenceIdMap[String(oldId)], oldId + 100, `旧免费 ${oldId} 应映射到 ${oldId + 100}`);
+}
+for (let oldId = 201; oldId <= 210; oldId += 1) {
+  assert.strictEqual(referenceIdMap[String(oldId)], oldId, `旧免费 ${oldId} 编号不变`);
+}
+for (let oldId = 301; oldId <= 306; oldId += 1) {
+  assert.strictEqual(referenceIdMap[String(oldId)], oldId, `旧付费 ${oldId} 编号不变`);
+}
+const referenceTargets = Object.values(referenceIdMap);
+assert.ok(referenceTargets.every((v) => v != null), 'referenceIdMap 不应有 null 值');
+const referenceById = Object.fromEntries(freeSpots.concat(paidSpots).map((a) => [a.id, a]));
+referenceTargets.forEach((v) => {
+  assert.ok(referenceById[v], `referenceIdMap 目标 #${v} 应存在对应新参考地点`);
+});
+
 // —— 路线 ——
 assert.ok(Array.isArray(routes) && routes.length >= 8, '至少 8 条精选路线');
 const routeIds = new Set();
@@ -290,20 +326,43 @@ assert.deepStrictEqual(routeStops['tongchuan-zhaojin'], [[48, 46]]);
 assert.deepStrictEqual(routeStops['yuncheng-two-days'], [[21, 45], [37, 30]]);
 assert.deepStrictEqual(routeStops['shiyan-yunyang-two-days'], [[54, 79], [22, 84]]);
 
-// —— 免费开放地点（年卡之外，24 项，编号 201–224） ——
+// —— 免费开放地点（年卡之外，56 项，编号 201–256） ——
 assert.ok(Array.isArray(freeSpots), '应导出 freeSpots 数组');
-assert.strictEqual(freeSpots.length, 24, '免费开放地点应为 24 项');
-assert.deepStrictEqual(freeSpots.map((a) => a.id), Array.from({ length: 24 }, (_, i) => i + 201), '免费开放地点 ID 应为 201..224');
+assert.strictEqual(freeSpots.length, 56, '免费开放地点应为 56 项');
+assert.deepStrictEqual(freeSpots.map((a) => a.id), Array.from({ length: 56 }, (_, i) => i + 201), '免费开放地点 ID 应为 201..256');
 assert.deepStrictEqual(freeSpots.map((a) => a.name), [
   '陕西历史博物馆', '西安博物院', '大唐不夜城', '大明宫国家遗址公园', '曲江池遗址公园', '兴庆宫公园',
-  '汉城湖景区', '昆明池·七夕公园', '永兴坊', '诗经里', '茯茶镇', '袁家村',
-  '回民街', '西安图书馆', '西安美术馆', '陕西考古博物馆', '陈炉古镇', '韩城古城',
-  '棣花古镇', '安康博物馆', '汉中天汉湿地公园', '延安革命纪念馆', '运城博物馆', '十堰博物馆',
-], '免费开放地点名单应固定');
+  '汉城湖景区', '昆明池·七夕公园', '永兴坊', '诗经里', '回民街', '西安图书馆',
+  '西安美术馆', '陕西考古博物馆', '西安世博园', '西安浐灞国家湿地公园', '白鹿原·白鹿仓景区', '陕西科学技术馆',
+  '茯茶镇', '袁家村', '兴平马嵬驿民俗文化村', '咸阳湖景区', '清渭楼美术博物馆',
+  '韩城古城', '渭南市博物馆', '富平中华郡文化旅游景区', '大荔同州湖景区', '渭南老街',
+  '棣花古镇', '山阳漫川古镇', '柞水凤凰古镇', '商洛市博物馆',
+  '陈炉古镇', '陕甘边革命根据地照金纪念馆', '铜川博物馆', '铜川人民公园',
+  '安康博物馆', '石泉老街', '后柳水乡', '安康汉江龙舟文化园',
+  '汉中天汉湿地公园', '汉中市博物馆（古汉台）', '勉县诸葛古镇', '宁强青木川古镇',
+  '延安革命纪念馆', '枣园革命旧址', '杨家岭革命旧址', '延安红街',
+  '运城博物馆', '运城禹都公园', '永济市博物馆', '河津市博物馆',
+  '十堰博物馆', '十堰人民公园', '十堰四方山植物园', '郧阳汉江公园',
+], '免费开放地点名单与顺序应固定');
+const freeCityCounts = {};
+freeSpots.forEach((a) => { freeCityCounts[a.city] = (freeCityCounts[a.city] || 0) + 1; });
+assert.deepStrictEqual(freeCityCounts, {
+  西安: 18, 咸阳: 5, 渭南: 5, 商洛: 4, 铜川: 4,
+  安康: 4, 汉中: 4, 延安: 4, 运城: 4, 十堰: 4,
+}, '免费开放地点城市分布应固定');
 assert.deepStrictEqual(freeSpots.map((a) => a.city), [
-  '西安', '西安', '西安', '西安', '西安', '西安', '西安', '西安', '西安', '西安', '咸阳', '咸阳',
-  '西安', '西安', '西安', '西安', '铜川', '渭南', '商洛', '安康', '汉中', '延安', '运城', '十堰',
-], '免费开放地点城市分布应固定');
+  '西安', '西安', '西安', '西安', '西安', '西安', '西安', '西安', '西安', '西安',
+  '西安', '西安', '西安', '西安', '西安', '西安', '西安', '西安',
+  '咸阳', '咸阳', '咸阳', '咸阳', '咸阳',
+  '渭南', '渭南', '渭南', '渭南', '渭南',
+  '商洛', '商洛', '商洛', '商洛',
+  '铜川', '铜川', '铜川', '铜川',
+  '安康', '安康', '安康', '安康',
+  '汉中', '汉中', '汉中', '汉中',
+  '延安', '延安', '延安', '延安',
+  '运城', '运城', '运城', '运城',
+  '十堰', '十堰', '十堰', '十堰',
+], '免费开放地点城市顺序应固定（每城先旧后新）');
 assert.ok(freeSpots.some((a) => a.city !== '西安' && a.city !== '咸阳'), '免费开放地点不应全部集中在西安 / 咸阳');
 freeSpots.forEach((a) => {
   assert.strictEqual(a.isFreeOpen, true, `#${a.id} 应标记 isFreeOpen`);
@@ -322,27 +381,62 @@ freeSpots.forEach((a) => {
   assert.ok(a.reservationDays === 0 || a.reservationDays === 1, `#${a.id} 预约天数只能 0/1`);
   assertBestMonths(a);
 });
-// 保留项归类调整与新地点归类
-[203, 209, 210, 211, 212].forEach((id) => {
+// 保留项归类（重编后新编号）
+[203, 209, 210, 211, 219, 220, 224, 229, 233].forEach((id) => {
   assert.strictEqual(freeSpots.find((a) => a.id === id).category, '街区', `#${id} 应归入街区`);
 });
-[205, 206, 207, 208].forEach((id) => {
+[205, 206, 207, 208, 215, 216, 222].forEach((id) => {
   assert.strictEqual(freeSpots.find((a) => a.id === id).category, '公园', `#${id} 应归入公园`);
 });
+// 重点抽查（重编名单锚点）
+assert.strictEqual(freeSpots.find((a) => a.id === 201).name, '陕西历史博物馆');
+assert.strictEqual(freeSpots.find((a) => a.id === 211).name, '回民街');
+assert.strictEqual(freeSpots.find((a) => a.id === 215).name, '西安世博园');
+assert.strictEqual(freeSpots.find((a) => a.id === 219).name, '茯茶镇');
+assert.strictEqual(freeSpots.find((a) => a.id === 224).name, '韩城古城');
+assert.strictEqual(freeSpots.find((a) => a.id === 233).name, '陈炉古镇');
+assert.strictEqual(freeSpots.find((a) => a.id === 253).name, '十堰博物馆');
+// 新增 32 处免费地点字段
+const newFreeIds = [
+  215, 216, 217, 218, 221, 222, 223, 225, 226, 227, 228, 230,
+  231, 232, 234, 235, 236, 238, 239, 240, 242, 243, 244, 246,
+  247, 248, 250, 251, 252, 254, 255, 256,
+];
 const newFreeExpected = {
-  213: ['回民街', '西安', '莲湖区', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
-  214: ['西安图书馆', '西安', '未央区', '图书馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
-  215: ['西安美术馆', '西安', '曲江新区', '美术馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
-  216: ['陕西考古博物馆', '西安', '长安区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
-  217: ['陈炉古镇', '铜川', '印台区', '街区', [4, 5, 9, 10]],
-  218: ['韩城古城', '渭南', '韩城市', '街区', [3, 4, 5, 9, 10, 11]],
-  219: ['棣花古镇', '商洛', '丹凤县', '街区', [4, 5, 9, 10]],
-  220: ['安康博物馆', '安康', '汉滨区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
-  221: ['汉中天汉湿地公园', '汉中', '汉台区', '公园', [3, 4, 5, 9, 10, 11]],
-  222: ['延安革命纪念馆', '延安', '宝塔区', '红色旅游', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
-  223: ['运城博物馆', '运城', '盐湖区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
-  224: ['十堰博物馆', '十堰', '茅箭区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  215: ['西安世博园', '西安', '灞桥区', '公园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  216: ['西安浐灞国家湿地公园', '西安', '未央区 · 浐灞', '公园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  217: ['白鹿原·白鹿仓景区', '西安', '灞桥区', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  218: ['陕西科学技术馆', '西安', '新城区', '亲子乐园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  221: ['兴平马嵬驿民俗文化村', '咸阳', '兴平市', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  222: ['咸阳湖景区', '咸阳', '秦都区', '公园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  223: ['清渭楼美术博物馆', '咸阳', '渭城区', '美术馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  225: ['渭南市博物馆', '渭南', '临渭区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  226: ['富平中华郡文化旅游景区', '渭南', '富平县', '亲子乐园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  227: ['大荔同州湖景区', '渭南', '大荔县', '公园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  228: ['渭南老街', '渭南', '临渭区', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  230: ['山阳漫川古镇', '商洛', '山阳县', '街区', [3, 4, 5, 9, 10, 11]],
+  231: ['柞水凤凰古镇', '商洛', '柞水县', '街区', [3, 4, 5, 9, 10, 11]],
+  232: ['商洛市博物馆', '商洛', '商州区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  234: ['陕甘边革命根据地照金纪念馆', '铜川', '耀州区', '红色旅游', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  235: ['铜川博物馆', '铜川', '耀州区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  236: ['铜川人民公园', '铜川', '王益区', '公园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  238: ['石泉老街', '安康', '石泉县', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  239: ['后柳水乡', '安康', '石泉县', '自然山水', [4, 5, 6, 7, 8, 9, 10]],
+  240: ['安康汉江龙舟文化园', '安康', '汉滨区', '公园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  242: ['汉中市博物馆（古汉台）', '汉中', '汉台区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  243: ['勉县诸葛古镇', '汉中', '勉县', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  244: ['宁强青木川古镇', '汉中', '宁强县', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  246: ['枣园革命旧址', '延安', '宝塔区', '红色旅游', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  247: ['杨家岭革命旧址', '延安', '宝塔区', '红色旅游', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  248: ['延安红街', '延安', '宝塔区', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  250: ['运城禹都公园', '运城', '盐湖区', '公园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  251: ['永济市博物馆', '运城', '永济市', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  252: ['河津市博物馆', '运城', '河津市', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  254: ['十堰人民公园', '十堰', '张湾区', '公园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  255: ['十堰四方山植物园', '十堰', '张湾区', '公园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  256: ['郧阳汉江公园', '十堰', '郧阳区', '公园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
 };
+assert.deepStrictEqual(newFreeIds.slice().sort((a, b) => a - b), Object.keys(newFreeExpected).map(Number).sort((a, b) => a - b), '新增免费编号清单应一致');
 Object.keys(newFreeExpected).forEach((key) => {
   const a = freeSpots.find((x) => x.id === Number(key));
   const exp = newFreeExpected[key];
@@ -350,25 +444,83 @@ Object.keys(newFreeExpected).forEach((key) => {
   assert.deepStrictEqual([a.name, a.city, a.area, a.category], exp.slice(0, 4), `#${key} 基础信息`);
   assert.deepStrictEqual(a.bestMonths, exp[4], `#${key} 适宜月份`);
 });
+// 保留旧免费地点字段（只换编号）
+const retainedFreeExpected = {
+  211: ['回民街', '西安', '莲湖区', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  212: ['西安图书馆', '西安', '未央区', '图书馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  213: ['西安美术馆', '西安', '曲江新区', '美术馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  214: ['陕西考古博物馆', '西安', '长安区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  219: ['茯茶镇', '咸阳', '泾阳县', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  220: ['袁家村', '咸阳', '礼泉县', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  224: ['韩城古城', '渭南', '韩城市', '街区', [3, 4, 5, 9, 10, 11]],
+  229: ['棣花古镇', '商洛', '丹凤县', '街区', [4, 5, 9, 10]],
+  233: ['陈炉古镇', '铜川', '印台区', '街区', [4, 5, 9, 10]],
+  237: ['安康博物馆', '安康', '汉滨区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  241: ['汉中天汉湿地公园', '汉中', '汉台区', '公园', [3, 4, 5, 9, 10, 11]],
+  245: ['延安革命纪念馆', '延安', '宝塔区', '红色旅游', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  249: ['运城博物馆', '运城', '盐湖区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  253: ['十堰博物馆', '十堰', '茅箭区', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+};
+Object.keys(retainedFreeExpected).forEach((key) => {
+  const a = freeSpots.find((x) => x.id === Number(key));
+  const exp = retainedFreeExpected[key];
+  assert.ok(a, `缺少保留免费地点 #${key}`);
+  assert.deepStrictEqual([a.name, a.city, a.area, a.category], exp.slice(0, 4), `#${key} 保留基础信息`);
+  assert.deepStrictEqual(a.bestMonths, exp[4], `#${key} 保留适宜月份`);
+});
 
-// —— 付费参考地点（年卡之外，24 项，编号 301–324） ——
+// —— 付费参考地点（年卡之外，57 项，编号 301–357） ——
 assert.ok(Array.isArray(paidSpots), '应导出 paidSpots 数组');
-assert.strictEqual(paidSpots.length, 24, '付费参考地点应为 24 项');
-assert.deepStrictEqual(paidSpots.map((a) => a.id), Array.from({ length: 24 }, (_, i) => i + 301), '付费参考地点 ID 应为 301..324');
+assert.strictEqual(paidSpots.length, 57, '付费参考地点应为 57 项');
+assert.deepStrictEqual(paidSpots.map((a) => a.id), Array.from({ length: 57 }, (_, i) => i + 301), '付费参考地点 ID 应为 301..357');
 assert.deepStrictEqual(paidSpots.map((a) => a.name), [
   '秦始皇帝陵博物院（兵马俑）', '华清宫', '大雁塔·大慈恩寺', '西安钟楼', '西安鼓楼', '西安碑林博物馆',
-  '乾陵', '汉阳陵博物院', '华山风景名胜区', '黄河壶口瀑布', '黄帝陵', '永乐宫',
-  '长安十二时辰主题街区', '司马迁祠', '药王山', '柞水溶洞', '瀛湖风景区', '石门栈道风景区',
-  '丝路欢乐世界', '西安欢乐谷·玛雅海滩', '乐华恒业欢乐世界', '华夏文旅海洋公园', '曲江海洋极地公园', '秦岭四宝科学公园',
-], '付费参考地点名单应固定');
+  '长安十二时辰主题街区', '丝路欢乐世界', '西安欢乐谷·玛雅海滩', '华夏文旅海洋公园', '曲江海洋极地公园', '秦岭四宝科学公园',
+  '陕西自然博物馆', '陕西省西安植物园', '西安华夏文旅水世界', '西安高陵场畔农耕文化生态观光产业园',
+  '乾陵', '汉阳陵博物院', '乐华恒业欢乐世界', '乐华城·88℃温泉乐园', '咸阳海泉湾温泉世界', '三原城隍庙', '彬州大佛寺石窟',
+  '华山风景名胜区', '司马迁祠', '合阳洽川风景区', '富平陶艺村', '桥陵',
+  '柞水溶洞', '柞水终南山寨', '柞水九天山景区', '丹凤船帮会馆',
+  '药王山', '照金国际滑雪场', '金锁关石林景区', '宜君花溪谷景区',
+  '瀛湖风景区', '宁陕秦岭峡谷乐园', '南宫山国家森林公园', '石泉中坝大峡谷',
+  '石门栈道风景区', '兴汉胜境', '汉中龙头山国际旅游度假区', '勉县武侯祠',
+  '黄河壶口瀑布', '黄帝陵', '延川黄河乾坤湾景区', '子长钟山石窟', '红秀《延安 延安》',
+  '永乐宫', '运城盐湖景区', '舜帝陵景区', '永济普救寺',
+  '郧阳青龙山恐龙蛋化石群国家地质公园', '武当山快乐谷旅游区', '丹江口大坝旅游区', '房县野人谷景区',
+], '付费参考地点名单与顺序应固定');
+const paidCityCounts = {};
+paidSpots.forEach((a) => { paidCityCounts[a.city] = (paidCityCounts[a.city] || 0) + 1; });
+assert.deepStrictEqual(paidCityCounts, {
+  西安: 16, 咸阳: 7, 渭南: 5, 商洛: 4, 铜川: 4,
+  安康: 4, 汉中: 4, 延安: 5, 运城: 4, 十堰: 4,
+}, '付费参考地点城市分布应固定');
+assert.deepStrictEqual(paidSpots.map((a) => a.city), [
+  '西安', '西安', '西安', '西安', '西安', '西安', '西安', '西安',
+  '西安', '西安', '西安', '西安', '西安', '西安', '西安', '西安',
+  '咸阳', '咸阳', '咸阳', '咸阳', '咸阳', '咸阳', '咸阳',
+  '渭南', '渭南', '渭南', '渭南', '渭南',
+  '商洛', '商洛', '商洛', '商洛',
+  '铜川', '铜川', '铜川', '铜川',
+  '安康', '安康', '安康', '安康',
+  '汉中', '汉中', '汉中', '汉中',
+  '延安', '延安', '延安', '延安', '延安',
+  '运城', '运城', '运城', '运城',
+  '十堰', '十堰', '十堰', '十堰',
+], '付费参考地点城市顺序应固定（每城先旧后新）');
 const paidExpected = {
   301: ['西安', 120, 1], 302: ['西安', 120, 1], 303: ['西安', 40, 1], 304: ['西安', 30, 0],
-  305: ['西安', 30, 0], 306: ['西安', 65, 1], 307: ['咸阳', 100, 1], 308: ['咸阳', 70, 1],
-  309: ['渭南', 160, 1], 310: ['延安', 100, 1], 311: ['延安', 75, 1], 312: ['运城', 60, 1],
-  313: ['西安', 128, 0], 314: ['渭南', 80, 0], 315: ['铜川', 70, 0], 316: ['商洛', 120, 1],
-  317: ['安康', 100, 0], 318: ['汉中', 80, 1],
-  319: ['西安', 198, 0], 320: ['西安', 180, 0], 321: ['咸阳', 230, 0],
-  322: ['西安', 180, 0], 323: ['西安', 180, 0], 324: ['西安', 60, 0],
+  305: ['西安', 30, 0], 306: ['西安', 65, 1], 307: ['西安', 128, 0], 308: ['西安', 198, 0],
+  309: ['西安', 180, 0], 310: ['西安', 180, 0], 311: ['西安', 180, 0], 312: ['西安', 60, 0],
+  313: ['西安', 30, 1], 314: ['西安', 10, 0], 315: ['西安', 160, 0], 316: ['西安', 60, 0],
+  317: ['咸阳', 100, 1], 318: ['咸阳', 70, 1], 319: ['咸阳', 230, 0], 320: ['咸阳', 160, 0],
+  321: ['咸阳', 168, 0], 322: ['咸阳', 40, 0], 323: ['咸阳', 35, 0],
+  324: ['渭南', 160, 1], 325: ['渭南', 80, 0], 326: ['渭南', 55, 0], 327: ['渭南', 60, 0], 328: ['渭南', 30, 0],
+  329: ['商洛', 120, 1], 330: ['商洛', 60, 0], 331: ['商洛', 80, 0], 332: ['商洛', 30, 0],
+  333: ['铜川', 70, 0], 334: ['铜川', 120, 0], 335: ['铜川', 60, 0], 336: ['铜川', 60, 0],
+  337: ['安康', 100, 0], 338: ['安康', 80, 0], 339: ['安康', 80, 0], 340: ['安康', 60, 0],
+  341: ['汉中', 80, 1], 342: ['汉中', 100, 0], 343: ['汉中', 80, 0], 344: ['汉中', 60, 0],
+  345: ['延安', 100, 1], 346: ['延安', 75, 1], 347: ['延安', 90, 0], 348: ['延安', 40, 0], 349: ['延安', 180, 1],
+  350: ['运城', 60, 1], 351: ['运城', 60, 0], 352: ['运城', 30, 0], 353: ['运城', 50, 0],
+  354: ['十堰', 60, 0], 355: ['十堰', 80, 0], 356: ['十堰', 65, 0], 357: ['十堰', 80, 0],
 };
 paidSpots.forEach((a) => {
   const exp = paidExpected[a.id];
@@ -390,73 +542,123 @@ paidSpots.forEach((a) => {
   assert.ok(typeof a.blurb === 'string' && a.blurb.length >= 8, `#${a.id} 简介太短`);
   assertBestMonths(a);
 });
+// 重点抽查（重编名单锚点）
+assert.strictEqual(paidSpots.find((a) => a.id === 301).name, '秦始皇帝陵博物院（兵马俑）');
+assert.strictEqual(paidSpots.find((a) => a.id === 307).name, '长安十二时辰主题街区');
+assert.strictEqual(paidSpots.find((a) => a.id === 308).name, '丝路欢乐世界');
+assert.strictEqual(paidSpots.find((a) => a.id === 310).name, '华夏文旅海洋公园');
+assert.strictEqual(paidSpots.find((a) => a.id === 317).name, '乾陵');
+assert.strictEqual(paidSpots.find((a) => a.id === 319).name, '乐华恒业欢乐世界');
+assert.strictEqual(paidSpots.find((a) => a.id === 324).name, '华山风景名胜区');
+assert.strictEqual(paidSpots.find((a) => a.id === 345).name, '黄河壶口瀑布');
+assert.strictEqual(paidSpots.find((a) => a.id === 354).name, '郧阳青龙山恐龙蛋化石群国家地质公园');
+assert.strictEqual(paidSpots.find((a) => a.id === 357).name, '房县野人谷景区');
+// 保留旧付费地点适宜月份（只换编号）
 assert.deepStrictEqual(paidSpots.find((a) => a.id === 301).bestMonths, allMonths, '#301 兵马俑全年');
-assert.deepStrictEqual(paidSpots.find((a) => a.id === 309).bestMonths, [4, 5, 9, 10], '#309 华山春秋');
-assert.deepStrictEqual(paidSpots.find((a) => a.id === 302).bestMonths, [3, 4, 5, 9, 10, 11], '#302 华清宫春秋');
+assert.deepStrictEqual(paidSpots.find((a) => a.id === 324).bestMonths, [4, 5, 9, 10], '#324 华山');
+assert.deepStrictEqual(paidSpots.find((a) => a.id === 302).bestMonths, [3, 4, 5, 9, 10, 11], '#302 华清宫');
+assert.deepStrictEqual(paidSpots.find((a) => a.id === 307).bestMonths, allMonths, '#307 长安十二时辰全年');
+assert.deepStrictEqual(paidSpots.find((a) => a.id === 308).bestMonths, [4, 5, 6, 7, 8, 9, 10], '#308 丝路欢乐世界');
+assert.deepStrictEqual(paidSpots.find((a) => a.id === 319).bestMonths, [4, 5, 6, 7, 8, 9, 10], '#319 乐华恒业欢乐世界');
+assert.deepStrictEqual(paidSpots.find((a) => a.id === 310).bestMonths, allMonths, '#310 华夏文旅海洋公园全年');
+assert.deepStrictEqual(paidSpots.find((a) => a.id === 311).bestMonths, allMonths, '#311 曲江海洋极地公园全年');
+// 新增 33 处付费地点字段
+const newPaidIds = [
+  313, 314, 315, 316, 320, 321, 322, 323, 326, 327, 328, 330,
+  331, 332, 334, 335, 336, 338, 339, 340, 342, 343, 344, 347,
+  348, 349, 351, 352, 353, 354, 355, 356, 357,
+];
 const newPaidExpected = {
-  313: ['长安十二时辰主题街区', '西安', '雁塔区', '—', '街区', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
-  314: ['司马迁祠', '渭南', '韩城市', '4A', '历史人文', [3, 4, 5, 9, 10, 11]],
-  315: ['药王山', '铜川', '耀州区', '4A', '历史人文', [3, 4, 5, 9, 10, 11]],
-  316: ['柞水溶洞', '商洛', '柞水县', '4A', '自然山水', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
-  317: ['瀛湖风景区', '安康', '汉滨区', '4A', '自然山水', [4, 5, 6, 9, 10]],
-  318: ['石门栈道风景区', '汉中', '汉台区', '4A', '历史人文', [4, 5, 9, 10]],
-  319: ['丝路欢乐世界', '西安', '西咸新区 · 沣西新城', '—', '主题乐园', [4, 5, 6, 7, 8, 9, 10]],
-  320: ['西安欢乐谷·玛雅海滩', '西安', '西咸新区 · 沣东新城', '—', '主题乐园', [6, 7, 8]],
-  321: ['乐华恒业欢乐世界', '咸阳', '泾阳县 · 西咸新区', '4A', '主题乐园', [4, 5, 6, 7, 8, 9, 10]],
-  322: ['华夏文旅海洋公园', '西安', '灞桥区 · 浐灞', '4A', '主题乐园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
-  323: ['曲江海洋极地公园', '西安', '雁塔区 · 曲江', '4A', '主题乐园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
-  324: ['秦岭四宝科学公园', '西安', '周至县', '—', '主题乐园', [4, 5, 6, 7, 8, 9, 10]],
+  313: ['陕西自然博物馆', '西安', '雁塔区', '—', '博物馆', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  314: ['陕西省西安植物园', '西安', '雁塔区', '—', '亲子乐园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  315: ['西安华夏文旅水世界', '西安', '灞桥区 · 浐灞', '—', '主题乐园', [6, 7, 8]],
+  316: ['西安高陵场畔农耕文化生态观光产业园', '西安', '高陵区', '—', '亲子乐园', [4, 5, 6, 7, 8, 9, 10]],
+  320: ['乐华城·88℃温泉乐园', '咸阳', '泾阳县 · 西咸新区', '—', '主题乐园', [6, 7, 8]],
+  321: ['咸阳海泉湾温泉世界', '咸阳', '秦都区', '—', '休闲度假', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  322: ['三原城隍庙', '咸阳', '三原县', '—', '历史人文', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  323: ['彬州大佛寺石窟', '咸阳', '彬州市', '—', '历史人文', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  326: ['合阳洽川风景区', '渭南', '合阳县', '4A', '自然山水', [4, 5, 6, 7, 8, 9, 10]],
+  327: ['富平陶艺村', '渭南', '富平县', '—', '亲子乐园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  328: ['桥陵', '渭南', '蒲城县', '—', '历史人文', [3, 4, 5, 9, 10, 11]],
+  330: ['柞水终南山寨', '商洛', '柞水县', '—', '亲子乐园', [4, 5, 6, 7, 8, 9, 10]],
+  331: ['柞水九天山景区', '商洛', '柞水县', '—', '自然山水', [4, 5, 6, 7, 8, 9, 10]],
+  332: ['丹凤船帮会馆', '商洛', '丹凤县', '—', '历史人文', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  334: ['照金国际滑雪场', '铜川', '耀州区', '—', '冰雪运动', [1, 2, 12]],
+  335: ['金锁关石林景区', '铜川', '印台区', '—', '自然山水', [4, 5, 6, 7, 8, 9, 10]],
+  336: ['宜君花溪谷景区', '铜川', '宜君县', '—', '自然山水', [4, 5, 6, 7, 8, 9, 10]],
+  338: ['宁陕秦岭峡谷乐园', '安康', '宁陕县', '—', '主题乐园', [5, 6, 7, 8, 9, 10]],
+  339: ['南宫山国家森林公园', '安康', '岚皋县', '4A', '自然山水', [4, 5, 6, 7, 8, 9, 10]],
+  340: ['石泉中坝大峡谷', '安康', '石泉县', '—', '自然山水', [4, 5, 6, 7, 8, 9, 10]],
+  342: ['兴汉胜境', '汉中', '汉台区', '4A', '历史人文', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  343: ['汉中龙头山国际旅游度假区', '汉中', '南郑区', '4A', '自然山水', [4, 5, 6, 7, 8, 9, 10]],
+  344: ['勉县武侯祠', '汉中', '勉县', '4A', '历史人文', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  347: ['延川黄河乾坤湾景区', '延安', '延川县', '4A', '自然山水', [4, 5, 6, 7, 8, 9, 10]],
+  348: ['子长钟山石窟', '延安', '子长市', '—', '历史人文', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  349: ['红秀《延安 延安》', '延安', '宝塔区', '—', '演艺演出', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  351: ['运城盐湖景区', '运城', '盐湖区', '4A', '自然山水', [4, 5, 6, 7, 8, 9, 10]],
+  352: ['舜帝陵景区', '运城', '盐湖区', '4A', '历史人文', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  353: ['永济普救寺', '运城', '永济市', '4A', '历史人文', [3, 4, 5, 9, 10, 11]],
+  354: ['郧阳青龙山恐龙蛋化石群国家地质公园', '十堰', '郧阳区', '—', '亲子乐园', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  355: ['武当山快乐谷旅游区', '十堰', '丹江口市', '—', '主题乐园', [4, 5, 6, 7, 8, 9, 10]],
+  356: ['丹江口大坝旅游区', '十堰', '丹江口市', '—', '历史人文', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
+  357: ['房县野人谷景区', '十堰', '房县', '4A', '自然山水', [4, 5, 6, 7, 8, 9, 10]],
 };
+assert.deepStrictEqual(newPaidIds.slice().sort((a, b) => a - b), Object.keys(newPaidExpected).map(Number).sort((a, b) => a - b), '新增付费编号清单应一致');
 Object.keys(newPaidExpected).forEach((key) => {
   const a = paidSpots.find((x) => x.id === Number(key));
   const exp = newPaidExpected[key];
   assert.ok(a, `缺少新增付费参考地点 #${key}`);
   assert.deepStrictEqual([a.name, a.city, a.area, a.grade, a.category], exp.slice(0, 5), `#${key} 基础信息`);
   assert.deepStrictEqual(a.bestMonths, exp[5], `#${key} 适宜月份`);
-  assert.ok(a.paidNote.indexOf('未经官方页面核验') !== -1, `#${key} 未核验票价/预约须在 paidNote 明确说明`);
+  assert.ok(a.paidNote.indexOf('未经官方页面核验') !== -1, `#${key} 未核验票价须在 paidNote 明确说明`);
+  assert.ok(a.paidNote.indexOf('官方公告') !== -1, `#${key} paidNote 须注明官方公告`);
 });
 
 // 参考地点覆盖 10 城与新增类别
 const refSpots = freeSpots.concat(paidSpots);
-assert.strictEqual(refSpots.length, 48, '参考地点共 48 项（24 免费开放 + 24 付费参考）');
+assert.strictEqual(refSpots.length, 113, '参考地点共 113 项（56 免费开放 + 57 付费参考）');
 assert.deepStrictEqual(
   [...new Set(refSpots.map((a) => a.city))].sort(),
   cities.map((c) => c.name).sort(),
   '参考地点应覆盖全部 10 城'
 );
 const refCategories = new Set(refSpots.map((a) => a.category));
-['图书馆', '美术馆', '街区', '公园', '主题乐园'].forEach((cat) => {
+['图书馆', '美术馆', '街区', '公园', '主题乐园', '冰雪运动', '演艺演出', '休闲度假'].forEach((cat) => {
   assert.ok(refCategories.has(cat), `参考地点应包含类别：${cat}`);
 });
 
 const allSpots = attractions.concat(freeSpots, paidSpots);
-assert.strictEqual(allSpots.length, 148, '合计 148 项（100 年卡 + 24 免费开放 + 24 付费参考）');
-assert.strictEqual(new Set(allSpots.map((a) => a.id)).size, 148, '全部地点 ID 唯一');
+assert.strictEqual(allSpots.length, 213, '合计 213 项（100 年卡 + 56 免费开放 + 57 付费参考）');
+assert.strictEqual(new Set(allSpots.map((a) => a.id)).size, 213, '全部地点 ID 唯一');
+assert.strictEqual(allSpots.filter((a) => a.grade === '5A').length, 11, '全站 5A 应为 11 项');
 const monthGroupCounts = {};
 allSpots.forEach((a) => {
   const key = a.bestMonths.join(',');
   monthGroupCounts[key] = (monthGroupCounts[key] || 0) + 1;
 });
 assert.deepStrictEqual(monthGroupCounts, {
-  '1,2,3,4,5,6,7,8,9,10,11,12': 51,
+  '1,2,3,4,5,6,7,8,9,10,11,12': 94,
   '4,5,9,10': 47,
-  '3,4,5,9,10,11': 14,
-  '6,7,8': 10,
+  '3,4,5,9,10,11': 18,
+  '6,7,8': 12,
   '6,7,8,9': 7,
   '6,7,8,9,10': 3,
-  '4,5,6,7,8,9,10': 7,
+  '4,5,6,7,8,9,10': 21,
   '3,4,5': 2,
-  '1,2,12': 1,
+  '1,2,12': 2,
   '1,2,3,4,5,12': 1,
-  '5,6,7,8,9,10': 1,
+  '5,6,7,8,9,10': 2,
   '9,10,11': 1,
   '4,5': 1,
   '7,8,9,10': 1,
   '4,5,6,9,10': 1,
 }, '适宜月份组合分布应锁定');
-assert.strictEqual(allSpots.filter((a) => a.bestMonths.includes(12)).length, 53, '12 月适宜共 53 项（32 年卡 + 13 免费 + 8 付费）');
+assert.strictEqual(attractions.filter((a) => a.bestMonths.includes(12)).length, 32, '12 月适宜年卡 32 项');
+assert.strictEqual(freeSpots.filter((a) => a.bestMonths.includes(12)).length, 42, '12 月适宜免费开放地点 42 项');
+assert.strictEqual(paidSpots.filter((a) => a.bestMonths.includes(12)).length, 23, '12 月适宜付费参考地点 23 项');
+assert.strictEqual(allSpots.filter((a) => a.bestMonths.includes(12)).length, 97, '12 月适宜共 97 项（32 年卡 + 42 免费 + 23 付费）');
 
-// —— 开放时间字段（全部 148 项） ——
+// —— 开放时间字段（全部 213 项） ——
 const openTimeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
 const closeTimeRe = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 let nullHoursCount = 0;
@@ -487,7 +689,7 @@ const verifiedHoursExpected = {
   201: ['09:00', '17:30', '周一闭馆（法定节假日除外）；秦汉馆周二闭馆，以官方公告为准。'],
   301: ['08:30', '17:00', '旺季 3 月 16 日–11 月 15 日 08:30–17:00，淡季 11 月 16 日–次年 3 月 15 日 08:30–16:30；以官方公告为准。'],
   306: ['09:00', '18:00', '17:00 停止检票；官网页脚另标 18:30 闭馆，以官方最新公告为准。'],
-  308: ['08:30', '18:30', '售票 08:30–17:00；参观 08:30–18:30，实行实名制线上预约购票，以官方公告为准。'],
+  318: ['08:30', '18:30', '售票 08:30–17:00；参观 08:30–18:30，实行实名制线上预约购票，以官方公告为准。'],
 };
 const AMAP_HOURS_SOURCE_NOTE = '来源：高德地图 POI，仅供参考；以景区官方公告为准。';
 const AMAP_HOURS_EMPTY_NOTE = '高德地图未收录具体时段；开放时间以景区官方公告为准。';
@@ -509,7 +711,25 @@ allSpots.forEach((a) => {
     assert.strictEqual(a.hoursNote, a.amapHours ? AMAP_HOURS_SOURCE_NOTE : AMAP_HOURS_EMPTY_NOTE, `#${a.id} hoursNote 应与 amapHours 空/非空一致`);
   }
 });
-if (amapHoursNonEmpty > 0) assert.ok(amapHoursNonEmpty > 0, '高德开放时间非空数应大于 0');
+assert.strictEqual(amapHoursNonEmpty, 117, '高德开放时间非空应恰为 117 项（旧 117 项原样保留）');
+assert.strictEqual(allSpots.filter((a) => a.amapHours === null).length, 96, 'amapHours 为 null 应恰为 96 项（4 官方核验 + 27 旧非官方 + 65 新增）');
+// 全部 65 处新地点：双 null + 未收录说明 + amapHours null
+newFreeIds.concat(newPaidIds).forEach((id) => {
+  const a = allById[id];
+  assert.ok(a, `缺少新参考地点 #${id}`);
+  assert.strictEqual(a.openTime, null, `新地点 #${id} openTime 应为 null`);
+  assert.strictEqual(a.closeTime, null, `新地点 #${id} closeTime 应为 null`);
+  assert.strictEqual(a.amapHours, null, `新地点 #${id} amapHours 应为 null`);
+  assert.strictEqual(a.hoursNote, AMAP_HOURS_EMPTY_NOTE, `新地点 #${id} hoursNote 应为未收录统一说明`);
+});
+// 参考地点不出现「季节 / 当季 / 春秋」文案
+refSpots.forEach((a) => {
+  const text = [a.name, a.shortName, a.blurb, a.rule, a.freeNote || '', a.paidNote || '', a.hoursNote]
+    .concat(a.tags, a.aliases).join('|');
+  ['季节', '当季', '春秋'].forEach((word) => {
+    assert.ok(text.indexOf(word) === -1, `#${a.id} 不应出现「${word}」文案`);
+  });
+});
 
 // —— 地图坐标与配置 ——
 const coordsPath = path.join(__dirname, '..', 'assets', 'coords.js');
@@ -517,7 +737,16 @@ assert.ok(fs.existsSync(coordsPath), '缺少 assets/coords.js');
 const coords = require(coordsPath);
 const coordCheck = core.validateCoords(coords, allSpots);
 assert.ok(coordCheck.ok, '坐标应完整合法：' + JSON.stringify(coordCheck));
-assert.strictEqual(Object.keys(coords).length, 148, '应有 148 项坐标');
+assert.strictEqual(Object.keys(coords).length, 213, '应有 213 项坐标');
+const expectedCoordIds = [];
+for (let id = 1; id <= 100; id += 1) expectedCoordIds.push(String(id));
+for (let id = 201; id <= 256; id += 1) expectedCoordIds.push(String(id));
+for (let id = 301; id <= 357; id += 1) expectedCoordIds.push(String(id));
+assert.deepStrictEqual(
+  Object.keys(coords).sort((a, b) => Number(a) - Number(b)),
+  expectedCoordIds,
+  '坐标键应恰为 1..100 ∪ 201..256 ∪ 301..357（旧参考编号不残留）'
+);
 Object.entries(coords).forEach(([id, c]) => {
   assert.ok(typeof c.name === 'string' && c.name.trim().length > 0, `#${id} 坐标名称应非空`);
   assert.ok(!c.name.includes('暂停开放'), `#${id} 坐标名称不应含「暂停开放」`);
@@ -541,13 +770,26 @@ paidSpots.forEach((a) => {
   assert.ok(c, `付费参考地点 #${a.id} 缺少坐标`);
   assert.strictEqual(c.precision, 'approx', `付费参考地点 #${a.id} 参考坐标标为 approx`);
 });
-['213', '214', '215', '216', '217', '218', '219', '220', '221', '222', '223', '224', '313', '314', '315', '316', '317', '318', '319', '320', '321', '322', '323', '324'].forEach((id) => {
+newFreeIds.concat(newPaidIds).map(String).forEach((id) => {
   assert.ok(coords[id], `新增参考地点 #${id} 缺少坐标`);
   assert.strictEqual(coords[id].precision, 'approx', `新增参考地点 #${id} 坐标应为 approx`);
-  assert.ok(coords[id].name, `新增参考地点 #${id} 坐标应有名称`);
+  assert.ok(coords[id].name && coords[id].name.trim().length > 0, `新增参考地点 #${id} 坐标名称应非空`);
 });
 assert.strictEqual(coords['101'], undefined, '旧免费编号 101 坐标应已移除');
 assert.strictEqual(coords['201'].lng, 108.9543, '免费景点 #201 坐标迁移不变');
+// 旧参考坐标按新编号搬迁抽样（旧 211 茯茶镇→219、旧 217 陈炉→233、旧 319 丝路→308、旧 307 乾陵→317、旧 309 华山→324）
+[
+  ['219', 108.861, 34.492, '茯茶镇'],
+  ['233', 109.166, 34.972, '陈炉古镇'],
+  ['308', 108.745, 34.248, '丝路欢乐世界'],
+  ['317', 108.213, 34.576, '乾陵'],
+  ['324', 110.087, 34.479, '华山风景名胜区'],
+].forEach(([id, lng, lat, name]) => {
+  assert.strictEqual(coords[id].lng, lng, `迁移锚点 #${id} 经度`);
+  assert.strictEqual(coords[id].lat, lat, `迁移锚点 #${id} 纬度`);
+  assert.strictEqual(coords[id].name, name, `迁移锚点 #${id} 名称`);
+  assert.strictEqual(coords[id].precision, 'approx', `迁移锚点 #${id} 应为 approx`);
+});
 [
   ['1', 111.064479, 32.462186],
   ['2', 110.565892, 33.355401],
@@ -607,7 +849,8 @@ assert.strictEqual(typeof sandbox.window.ROAM_MAP_CONFIG.key, 'string', 'ROAM_MA
 assert.strictEqual(typeof sandbox.window.ROAM_MAP_CONFIG.securityJsCode, 'string', 'ROAM_MAP_CONFIG.securityJsCode 应为字符串');
 
 const swText = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-assert.ok(swText.includes('guanzhong-roam-2027-v22'), 'Service Worker 缓存名应升级为 v22');
+assert.ok(swText.includes('guanzhong-roam-2027-v23'), 'Service Worker 缓存名应升级为 v23');
+assert.ok(!swText.includes('guanzhong-roam-2027-v22'), 'Service Worker 不应残留 v22');
 assert.ok(!swText.includes('guanzhong-roam-2027-v21'), 'Service Worker 不应残留 v21');
 assert.ok(!swText.includes('guanzhong-roam-2027-v20'), 'Service Worker 不应残留 v20');
 assert.ok(!swText.includes('guanzhong-roam-2027-v19'), 'Service Worker 不应残留 v19');

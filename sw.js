@@ -1,7 +1,7 @@
 /* 关中漫游册 · 离线缓存（零依赖） */
 'use strict';
 
-var CACHE_NAME = 'guanzhong-roam-2027-v22';
+var CACHE_NAME = 'guanzhong-roam-2027-v23';
 var PRECACHE = [
   './',
   './index.html',
