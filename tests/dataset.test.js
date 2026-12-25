@@ -776,19 +776,40 @@ newFreeIds.concat(newPaidIds).map(String).forEach((id) => {
   assert.ok(coords[id].name && coords[id].name.trim().length > 0, `新增参考地点 #${id} 坐标名称应非空`);
 });
 assert.strictEqual(coords['101'], undefined, '旧免费编号 101 坐标应已移除');
-assert.strictEqual(coords['201'].lng, 108.9543, '免费景点 #201 坐标迁移不变');
-// 旧参考坐标按新编号搬迁抽样（旧 211 茯茶镇→219、旧 217 陈炉→233、旧 319 丝路→308、旧 307 乾陵→317、旧 309 华山→324）
+assert.strictEqual(coords['201'].lng, 108.955044, '免费景点 #201 坐标经高德重新核对');
+assert.strictEqual(coords['201'].lat, 34.224199, '免费景点 #201 纬度经高德重新核对');
+// 参考地点坐标锚点（2026-12-26 高德 PlaceSearch 重新核对后的修正值；名称沿用数据名）
 [
-  ['219', 108.861, 34.492, '茯茶镇'],
-  ['233', 109.166, 34.972, '陈炉古镇'],
-  ['308', 108.745, 34.248, '丝路欢乐世界'],
-  ['317', 108.213, 34.576, '乾陵'],
-  ['324', 110.087, 34.479, '华山风景名胜区'],
+  ['219', 108.897797, 34.519545, '茯茶镇'],
+  ['233', 109.154997, 35.028187, '陈炉古镇'],
+  ['308', 108.702649, 34.268931, '丝路欢乐世界'],
+  ['317', 108.219484, 34.572302, '乾陵'],
+  ['324', 110.070978, 34.493336, '华山风景名胜区'],
 ].forEach(([id, lng, lat, name]) => {
-  assert.strictEqual(coords[id].lng, lng, `迁移锚点 #${id} 经度`);
-  assert.strictEqual(coords[id].lat, lat, `迁移锚点 #${id} 纬度`);
-  assert.strictEqual(coords[id].name, name, `迁移锚点 #${id} 名称`);
-  assert.strictEqual(coords[id].precision, 'approx', `迁移锚点 #${id} 应为 approx`);
+  assert.strictEqual(coords[id].lng, lng, `修正锚点 #${id} 经度`);
+  assert.strictEqual(coords[id].lat, lat, `修正锚点 #${id} 纬度`);
+  assert.strictEqual(coords[id].name, name, `修正锚点 #${id} 名称`);
+  assert.strictEqual(coords[id].precision, 'approx', `修正锚点 #${id} 应为 approx`);
+});
+// 用户报错 / 修正幅度较大的参考地点坐标锁定（高德重新核对值）
+[
+  ['212', 108.94785, 34.32108],
+  ['221', 108.380351, 34.322858],
+  ['232', 109.920127, 33.88327],
+  ['251', 110.449221, 34.86502],
+  ['256', 110.782668, 32.845431],
+  ['309', 108.739544, 34.242747],
+  ['315', 109.019964, 34.350956],
+  ['316', 109.06042, 34.583846],
+  ['319', 108.918418, 34.472564],
+  ['320', 108.924737, 34.472924],
+  ['321', 108.724956, 34.317438],
+  ['327', 109.177963, 34.769632],
+  ['354', 110.730127, 32.810673],
+].forEach(([id, lng, lat]) => {
+  assert.ok(Math.abs(coords[id].lng - lng) < 1e-6, `重点修正锚点 #${id} 经度`);
+  assert.ok(Math.abs(coords[id].lat - lat) < 1e-6, `重点修正锚点 #${id} 纬度`);
+  assert.strictEqual(coords[id].precision, 'approx', `重点修正锚点 #${id} 应为 approx`);
 });
 [
   ['1', 111.064479, 32.462186],
