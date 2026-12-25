@@ -932,7 +932,7 @@ test('免费景点：getStats 只统计年卡，免费景点到访不改变任�
 
 test('免费景点：filterAttractions 的 benefit=free/freeOpen 语义与状态筛选', () => {
   const all = core.filterAttractions(ALL_SPOTS, { benefit: 'all' }, []);
-  assert.strictEqual(all.length, 142);
+  assert.strictEqual(all.length, 148);
   const open = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen' }, []);
   assert.strictEqual(open.length, 24);
   assert.ok(open.every((a) => a.isFreeOpen === true));
@@ -943,7 +943,7 @@ test('免费景点：filterAttractions 的 benefit=free/freeOpen 语义与状态
   assert.strictEqual(discount.length, 8);
   assert.ok(discount.every((a) => a.cardPrice > 0));
   const paidFilter = core.filterAttractions(ALL_SPOTS, { benefit: 'paid' }, []);
-  assert.strictEqual(paidFilter.length, 18);
+  assert.strictEqual(paidFilter.length, 24);
   assert.ok(paidFilter.every((a) => a.isPaidOpen === true));
   const unknown = core.filterAttractions(ALL_SPOTS, { benefit: 'bogus' }, []);
   assert.strictEqual(unknown.length, 0);
@@ -1045,7 +1045,7 @@ test('免费景点：validateImport 允许不限次到访与加入行程，仍�
 });
 
 test('付费参考景点：isPaidSpot / isReferenceSpot / usageOf / canLogVisit', () => {
-  assert.ok(Array.isArray(paidSpots) && paidSpots.length === 18, '应导出 18 项付费参考地点');
+  assert.ok(Array.isArray(paidSpots) && paidSpots.length === 24, '应导出 24 项付费参考地点');
   assert.strictEqual(core.isPaidSpot(paidById[301]), true);
   assert.strictEqual(core.isPaidSpot(freeById[201]), false);
   assert.strictEqual(core.isPaidSpot(byId[1]), false);
@@ -1085,7 +1085,7 @@ test('付费参考景点：统计、筛选、推荐与行程金额均不污染�
   assert.deepStrictEqual([withRefs.totalVisits, withRefs.totalSaved], [2, 70]);
 
   const paidFiltered = core.filterAttractions(ALL_SPOTS, { benefit: 'paid' }, []);
-  assert.strictEqual(paidFiltered.length, 18);
+  assert.strictEqual(paidFiltered.length, 24);
   assert.ok(paidFiltered.every((a) => a.isPaidOpen === true));
   const byPaidNote = core.filterAttractions(ALL_SPOTS, { query: '官方公告' }, []);
   assert.ok(byPaidNote.some((a) => a.id === 301), '搜索应能匹配 paidNote/参考提示');
