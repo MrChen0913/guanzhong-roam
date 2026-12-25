@@ -177,7 +177,7 @@ Run: `node tests/e2e.mjs 2>&1 | Select-Object -Last 40`（PowerShell；或 Git B
   - 注意：测试中硬编码的 `openMapCardById(201/301/306/308)` 的 308 现在仍是汉阳陵（新 318? 不，新 308 是丝路欢乐世界！）——官方核验时间测试必须改用 `318`（汉阳陵）；`expectedHoursText` 仍需覆盖官方 201 / 301 / 306 / 318。
 - 图钉审计：`pinAudit` 样本增加新地点（如 `paid313` 陕西自然博物馆 / `paid315` 华夏文旅水世界 / `paid319` 乐华恒业欢乐世界 / `paid324` 华山 / `free215` 西安世博园 等）；断言图标总数按新数据：`mountain 48 / wall 1 / historic 49 / zoo 3 / resort 8 / ocean 3 / theater 8 / museum 27 / snow 3 / redflag 6 / ferris 20 / street 19 / park 15 / book 1 / palette 2`；类型填充计数 `92 card / 8 discount / 56 free / 57 paid`；12 月 `seasonCount === 97`。
 - `paidIds` / `paidRows` / `paidUnique` / `paidOnlyState` 等动态计数更新为 57 项（`paidRows = rows.slice(156, 213)`；`paidIds` 可用 `Array.from({ length: 57 }, (_, i) => i + 301)`）。
-- 过滤计数：`5A 11`、`当日可约 153`、`需提前预约 60`、`西安 66`、`西安 + 当日可约 39`、`西安 + 需提前预约 27`、`补贴票 8`；西安 + 亲子乐园等原有组合按实际 DATA 计算（新增西安亲子乐园含 314 西安植物园、316 高陵场畔；预计原 5 → 7 需用脚本核对）。
+- 过滤计数：`5A 11`（西安 5A 5）、`当日可约 153`、`需提前预约 60`、`西安 66`、`西安 + 当日可约 39`、`西安 + 需提前预约 27`、`西安 + 亲子乐园 8`、`西安 12 月适宜 35`、`补贴票 8`；用尽全年项后 12 月本月数 97 → 96。
 - 所有“当前状态” localStorage 写入 / 导入备份 fixture 加 `referenceVersion: '2027.4'`（如未来新状态 fixtures；旧迁移测试 fixture 保持缺省或旧 id 以测试迁移，但不要和当前状态样本混淆）。注意 `catalogVersion` 仍保持 `'2027.3'`。
 - `version` / README 引用的断言（如 `sw v23`）与导出备份 `referenceVersion` 断言同步。
 - 若 `tests/e2e.mjs` 还有硬编码的 4 个官方核验 id 顺序 `[201,301,306,308]`，改为 `[201,301,306,318]`。
