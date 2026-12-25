@@ -22,7 +22,7 @@
   var ROUTES = DATA.routes;
   var STORAGE_KEY = 'guanzhong-roam-v1';
   var SCHEMA_VERSION = 1;
-  var CATEGORIES = ['自然山水', '历史人文', '博物馆', '演艺演出', '亲子乐园', '冰雪运动', '红色旅游', '休闲度假', '图书馆', '美术馆', '街区', '公园'];
+  var CATEGORIES = ['自然山水', '历史人文', '博物馆', '演艺演出', '亲子乐园', '主题乐园', '冰雪运动', '红色旅游', '休闲度假', '图书馆', '美术馆', '街区', '公园'];
   var GRADES = ['5A', '4A', '3A', '2A', 'A'];
   var ROUTE_NAMES = ['home', 'map', 'benefits', 'trips', 'me'];
   var ROUTE_META = {
@@ -2277,11 +2277,11 @@
     return 'card';
   }
 
-  var MAP_GRADE_NUM = { '5a': '5', '4a': '4', '3a': '3', '2a': '2', 'a': '1' };
   var MAP_PIN_CAT_ICONS = {
     '自然山水': 'mountain',
     '历史人文': 'historic',
     '亲子乐园': 'ferris',
+    '主题乐园': 'ferris',
     '休闲度假': 'resort',
     '演艺演出': 'theater',
     '博物馆': 'museum',
@@ -2314,7 +2314,6 @@
     var referenceOpen = freeOpen || paidOpen;
     var typeKey = mapTypeKey(a);
     var iconKey = mapPinIconKey(a);
-    var gradeNum = MAP_GRADE_NUM[gk] || '';
     var typeLabel = typeKey === 'paid' ? '付费参考地点' : (typeKey === 'free' ? '免费开放地点' : (typeKey === 'discount' ? '补贴票' : '免费权益'));
     var gradeLabel = (referenceOpen && gk === 'none') ? typeLabel : ((gk === 'none' ? '演艺' : gk.toUpperCase()) + ' · ' + typeLabel);
     var short = a.shortName || a.name;
@@ -2336,8 +2335,6 @@
     return '<button type="button" class="' + cls + '" data-attraction-id="' + a.id + '" tabindex="-1" style="--pin-size:' + size + 'px" title="' + esc(title) + '" aria-label="' + esc(title) + '">' +
       '<span class="map-pin-label">' + esc(short) + '</span>' +
       '<span class="map-pin-body">' + mapPinIconHTML(iconKey) + statusHTML + '</span>' +
-      (gradeNum ? '<span class="map-pin-grade" aria-hidden="true">' + gradeNum + '</span>' : '') +
-      (seasonInfo.highlight ? '<span class="map-pin-season-flag" aria-hidden="true">本月</span>' : '') +
       (distCompact ? '<span class="map-pin-dist">' + esc(distCompact) + '</span>' : '') +
     '</button>';
   }
@@ -2354,7 +2351,7 @@
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">等级</span>' +
-        '<span class="map-legend-item map-legend-grades" aria-label="图钉大小与右上数字按等级递减"><b class="lg-grade lg-grade--5a">5</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--4a">4</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--3a">3</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--2a">2</b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--a">1</b><i aria-hidden="true">/</i><b class="lg-grade lg-grade--none">无</b></span>' +
+        '<span class="map-legend-item map-legend-grades" aria-label="图钉大小按等级递减：5A > 4A > 3A > 2A > A / 无"><b class="lg-grade lg-grade--5a" aria-hidden="true"></b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--4a" aria-hidden="true"></b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--3a" aria-hidden="true"></b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--2a" aria-hidden="true"></b><i aria-hidden="true">&gt;</i><b class="lg-grade lg-grade--a" aria-hidden="true"></b><i aria-hidden="true">/</i><b class="lg-grade lg-grade--none" aria-hidden="true"></b></span>' +
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">状态</span>' +
@@ -2364,7 +2361,7 @@
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">本月</span>' +
-        '<span class="map-legend-item"><i class="map-legend-ring" aria-hidden="true"></i>金色双环 + 本月角标 = 本月推荐</span>' +
+        '<span class="map-legend-item"><i class="map-legend-ring" aria-hidden="true"></i>单圈金环 = 本月推荐</span>' +
       '</div>' +
       '<div class="map-legend-row">' +
         '<span class="map-legend-label">城市</span>' +

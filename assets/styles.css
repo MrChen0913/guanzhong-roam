@@ -7928,20 +7928,16 @@ body.is-map-route .site-foot {
   flex: 0 0 auto;
   width: 16px;
   height: 16px;
-  font-size: 7.5px;
-  font-weight: 800;
-  line-height: 1;
-  color: #FFF7EA;
   background: var(--ink-soft);
   border-radius: 50%;
 }
 
-.lg-grade--5a { width: 23px; height: 23px; font-size: 9.5px; background: var(--pine); }
-.lg-grade--4a { width: 20px; height: 20px; font-size: 8.5px; background: var(--pine-soft); }
-.lg-grade--3a { width: 18px; height: 18px; font-size: 8px; }
+.lg-grade--5a { width: 23px; height: 23px; background: var(--pine); }
+.lg-grade--4a { width: 20px; height: 20px; background: var(--pine-soft); }
+.lg-grade--3a { width: 18px; height: 18px; }
 .lg-grade--2a { width: 16px; height: 16px; }
-.lg-grade--a { width: 15px; height: 15px; font-size: 7px; }
-.lg-grade--none { width: 15px; height: 15px; font-size: 7px; font-family: var(--font-title); }
+.lg-grade--a { width: 15px; height: 15px; }
+.lg-grade--none { width: 15px; height: 15px; }
 
 .map-legend-flag {
   display: inline-grid;
@@ -7980,14 +7976,16 @@ body.is-map-route .site-foot {
 .map-legend-ring {
   display: inline-block;
   flex: 0 0 auto;
+  box-sizing: border-box;
   width: 13px;
   height: 13px;
-  background: var(--cinnabar);
+  background: transparent;
+  border: 2px solid var(--gold);
   border-radius: 50%;
-  box-shadow: 0 0 0 1.5px #FFF7EA, 0 0 0 3px var(--cinnabar), 0 0 0 4.5px var(--gold), 0 0 0 6px rgba(216, 163, 62, 0.24);
+  box-shadow: none;
 }
 
-/* ————— 地图标记：印章式图钉（大小=等级 · 颜色=类型 · 中心图标=地点类别 · 角标=等级数字 · 右下=状态） ————— */
+/* ————— 地图标记：印章式图钉（大小=等级 · 颜色=类型 · 中心图标=地点类别 · 右下=状态） ————— */
 .map-pin {
   --pin-color: var(--cinnabar);
   --pin-ring: rgba(16, 46, 41, 0.62);
@@ -8086,43 +8084,6 @@ body.is-map-route .site-foot {
 .map-pin--grade-5a .map-pin-status { width: 14px; height: 14px; font-size: 10.5px; }
 .map-pin--exhausted .map-pin-status { color: var(--cinnabar); }
 
-/* 等级 = 右上角数字牌（5 / 4 / 3 / 2 / 1；无等级不显示） */
-.map-pin-grade {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  z-index: 4;
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 2px;
-  font-family: var(--font-body);
-  font-size: 9px;
-  font-weight: 800;
-  line-height: 1;
-  color: var(--pine);
-  pointer-events: none;
-  background: #FFF7EA;
-  border: 1.5px solid var(--pin-ring);
-  border-radius: 3px;
-  box-shadow: 0 1px 2px rgba(7, 22, 19, 0.28);
-}
-
-.map-pin--grade-5a .map-pin-grade,
-.map-pin--grade-4a .map-pin-grade {
-  top: -8px;
-  right: -8px;
-  min-width: 18px;
-  height: 18px;
-  font-size: 10.5px;
-}
-
-.map-pin--grade-3a .map-pin-grade { right: -7px; }
-.map-pin--grade-2a .map-pin-grade { right: -8px; }
-.map-pin--grade-a .map-pin-grade { right: -9px; }
-
 .map-pin::after {
   content: '';
   position: absolute;
@@ -8154,10 +8115,6 @@ body.is-map-route .site-foot {
   opacity: 0.78;
 }
 
-.map-pin--exhausted:not(.is-season):not(.is-selected):not(:hover):not(:focus-visible) .map-pin-grade {
-  opacity: 0.72;
-}
-
 .map-pin:hover .map-pin-body {
   opacity: 1;
   filter: none;
@@ -8170,25 +8127,11 @@ body.is-map-route .site-foot {
 }
 
 .map-pin.is-season .map-pin-body {
-  transform: scale(1.12);
-  transform-origin: 50% 100%;
-  box-shadow:
-    0 0 0 1px rgba(30, 42, 36, 0.62),
-    0 0 0 3px #FFF7EA,
-    0 0 0 6px var(--cinnabar),
-    0 0 0 9px var(--gold),
-    0 0 0 14px rgba(216, 163, 62, 0.24),
-    1px 2px 4px rgba(16, 46, 41, 0.26);
+  box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.62), 0 0 0 4px var(--gold), inset 0 0 0 1.5px rgba(30, 42, 36, 0.4);
 }
 
 .map-pin.is-season:not(.is-selected):hover .map-pin-body {
-  box-shadow:
-    0 0 0 1px rgba(30, 42, 36, 0.66),
-    0 0 0 3px #FFF7EA,
-    0 0 0 6px var(--cinnabar),
-    0 0 0 9px var(--gold),
-    0 0 0 16px rgba(216, 163, 62, 0.3),
-    2px 2px 5px rgba(16, 46, 41, 0.3);
+  box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.66), 0 0 0 4px var(--gold), inset 0 0 0 1.5px rgba(30, 42, 36, 0.4);
 }
 
 .map-pin.is-selected .map-pin-body {
@@ -8232,40 +8175,6 @@ body.is-map-route .site-foot {
     transform: scale(1);
     box-shadow: 0 0 0 1px rgba(30, 42, 36, 0.66), 0 0 0 0 rgba(216, 163, 62, 0), inset 0 0 0 1.5px rgba(30, 42, 36, 0.4);
   }
-}
-
-.map-pin-season-flag {
-  position: absolute;
-  right: calc(100% - 4px);
-  bottom: 2px;
-  z-index: 5;
-  display: inline-grid;
-  place-items: center;
-  box-sizing: border-box;
-  min-width: 24px;
-  height: 16px;
-  padding: 0 4px;
-  font-family: var(--font-body);
-  font-size: 9px;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  color: #FFF7EA;
-  white-space: nowrap;
-  pointer-events: none;
-  background: linear-gradient(145deg, var(--cinnabar), #9E3524);
-  border: 1.5px solid #FFD36A;
-  border-radius: 2px;
-  box-shadow: 0 1px 3px rgba(7, 22, 19, 0.34), 0 0 0 1px rgba(184, 67, 46, 0.22);
-  transform: rotate(-3deg);
-}
-
-.map-pin--grade-5a .map-pin-season-flag {
-  right: calc(100% - 10px);
-}
-
-.map-pin--grade-4a .map-pin-season-flag {
-  right: calc(100% - 8px);
 }
 
 .map-pin-label {
@@ -9073,15 +8982,14 @@ body.is-map-route .site-foot {
   .lg-grade {
     width: 13px;
     height: 13px;
-    font-size: 6.5px;
   }
 
-  .lg-grade--5a { width: 18px; height: 18px; font-size: 8px; }
-  .lg-grade--4a { width: 16px; height: 16px; font-size: 7.5px; }
-  .lg-grade--3a { width: 15px; height: 15px; font-size: 7px; }
+  .lg-grade--5a { width: 18px; height: 18px; }
+  .lg-grade--4a { width: 16px; height: 16px; }
+  .lg-grade--3a { width: 15px; height: 15px; }
   .lg-grade--2a { width: 14px; height: 14px; }
-  .lg-grade--a { width: 13px; height: 13px; font-size: 6.5px; }
-  .lg-grade--none { width: 13px; height: 13px; font-size: 6.5px; }
+  .lg-grade--a { width: 13px; height: 13px; }
+  .lg-grade--none { width: 13px; height: 13px; }
 
   .map-legend-flag {
     width: 13px;
