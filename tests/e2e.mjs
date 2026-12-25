@@ -1320,8 +1320,30 @@ const ledgerLayout = await page.evaluate(() => {
   const tds = row ? [...row.querySelectorAll('td')] : [];
   const labels = tds.map(td => td.getAttribute('data-label'));
   const cell = (label) => { const td = row ? row.querySelector('td[data-label="' + label + '"]') : null; return td ? td.textContent.trim() : ''; };
+  const headTh = document.querySelector('.ledger-table thead th:not(.lt-id)');
+  const headId = document.querySelector('.ledger-table thead th.lt-id');
+  const bodyId = row ? row.querySelector('th.lt-id') : null;
+  const hcs = headTh ? getComputedStyle(headTh) : null;
+  const hics = headId ? getComputedStyle(headId) : null;
+  const bcs = bodyId ? getComputedStyle(bodyId) : null;
+  const wcs = wrap ? getComputedStyle(wrap) : null;
+  let headOffsetBefore = null, headOffsetAfter = null, rowTopBefore = null, rowTopAfter = null, scrollMoved = false;
+  if (wrap && headTh && row) {
+    const wr = wrap.getBoundingClientRect();
+    headOffsetBefore = headTh.getBoundingClientRect().top - wr.top;
+    rowTopBefore = row.getBoundingClientRect().top;
+    wrap.scrollTop = 180;
+    scrollMoved = wrap.scrollTop > 0;
+    headOffsetAfter = headTh.getBoundingClientRect().top - wrap.getBoundingClientRect().top;
+    rowTopAfter = row.getBoundingClientRect().top;
+    wrap.scrollTop = 0;
+  }
   return {
-    hasTable: !!table, wrapOverflow: wrap ? getComputedStyle(wrap).overflowX : '',
+    hasTable: !!table, wrapOverflow: wcs ? wcs.overflowX : '', wrapOverflowY: wcs ? wcs.overflowY : '', wrapMaxHeight: wcs ? parseFloat(wcs.maxHeight) || 0 : 0,
+    headPosition: hcs ? hcs.position : '', headTop: hcs ? hcs.top : '', headBg: hcs ? hcs.backgroundColor : '', headZ: hcs ? parseInt(hcs.zIndex, 10) || 0 : 0,
+    bodyIdZ: bcs ? parseInt(bcs.zIndex, 10) || 0 : 0,
+    headIdPosition: hics ? hics.position : '', headIdLeft: hics ? hics.left : '', headIdZ: hics ? parseInt(hics.zIndex, 10) || 0 : 0,
+    scrollMoved, headOffsetBefore, headOffsetAfter, rowTopBefore, rowTopAfter,
     oldHead: document.querySelectorAll('.ledger-head').length, oldLedger: document.querySelectorAll('.ledger').length,
     firstId: first ? (first.querySelector('.lt-no')?.textContent.trim() || '') : '', labels,
     sticky: first ? getComputedStyle(first).position : '', stickyLeft: first ? getComputedStyle(first).left : '',
@@ -1336,7 +1358,7 @@ const ledgerLayout = await page.evaluate(() => {
     docSW: document.documentElement.scrollWidth, docCW: document.documentElement.clientWidth
   };
 });
-check('明细表替换旧卡片：语义表格 6 列、名称首列固定、5 个 data-label 正确、旧列已移除', ledgerLayout.hasTable && ledgerLayout.oldHead === 0 && ledgerLayout.oldLedger === 0 && ledgerLayout.firstId === '1' && ledgerLayout.sticky === 'sticky' && ledgerLayout.stickyLeft === '0px' && JSON.stringify(ledgerLayout.labels) === JSON.stringify(expectedLedgerLabels) && ledgerLayout.noGroupedMeta === 0 && ledgerLayout.forbiddenCells === 0 && ledgerLayout.detailBtn && (ledgerLayout.wrapOverflow === 'auto' || ledgerLayout.wrapOverflow === 'scroll') && ledgerLayout.docSW <= ledgerLayout.docCW + 1, JSON.stringify({ first: ledgerLayout.firstId, labels: ledgerLayout.labels, sticky: ledgerLayout.sticky, wrapOverflow: ledgerLayout.wrapOverflow, forbidden: ledgerLayout.forbiddenCells }));
+check('明细表替换旧卡片：语义表格 6 列、名称首列固定、桌面表头冻结且背景不透明、5 个 data-label 正确、旧列已移除', ledgerLayout.hasTable && ledgerLayout.oldHead === 0 && ledgerLayout.oldLedger === 0 && ledgerLayout.firstId === '1' && ledgerLayout.sticky === 'sticky' && ledgerLayout.stickyLeft === '0px' && JSON.stringify(ledgerLayout.labels) === JSON.stringify(expectedLedgerLabels) && ledgerLayout.noGroupedMeta === 0 && ledgerLayout.forbiddenCells === 0 && ledgerLayout.detailBtn && (ledgerLayout.wrapOverflow === 'auto' || ledgerLayout.wrapOverflow === 'scroll') && ledgerLayout.wrapOverflowY === 'auto' && ledgerLayout.wrapMaxHeight > 0 && ledgerLayout.wrapMaxHeight <= 800 && ledgerLayout.headPosition === 'sticky' && ledgerLayout.headTop === '0px' && !!ledgerLayout.headBg && ledgerLayout.headBg !== 'rgba(0, 0, 0, 0)' && ledgerLayout.headBg !== 'transparent' && ledgerLayout.headZ > ledgerLayout.bodyIdZ && ledgerLayout.headIdPosition === 'sticky' && ledgerLayout.headIdLeft === '0px' && ledgerLayout.headIdZ > ledgerLayout.headZ && ledgerLayout.scrollMoved && ledgerLayout.headOffsetAfter !== null && Math.abs(ledgerLayout.headOffsetAfter) <= 1 && Math.abs(ledgerLayout.headOffsetAfter - ledgerLayout.headOffsetBefore) <= 1 && ledgerLayout.rowTopAfter < ledgerLayout.rowTopBefore - 100 && ledgerLayout.docSW <= ledgerLayout.docCW + 1, JSON.stringify({ first: ledgerLayout.firstId, labels: ledgerLayout.labels, sticky: ledgerLayout.sticky, wrapOverflow: ledgerLayout.wrapOverflow, wrapOverflowY: ledgerLayout.wrapOverflowY, wrapMaxHeight: ledgerLayout.wrapMaxHeight, headPosition: ledgerLayout.headPosition, headTop: ledgerLayout.headTop, headBg: ledgerLayout.headBg, headZ: ledgerLayout.headZ, bodyIdZ: ledgerLayout.bodyIdZ, headIdPosition: ledgerLayout.headIdPosition, headIdLeft: ledgerLayout.headIdLeft, headIdZ: ledgerLayout.headIdZ, scrollMoved: ledgerLayout.scrollMoved, headOffsetBefore: ledgerLayout.headOffsetBefore, headOffsetAfter: ledgerLayout.headOffsetAfter, rowTopBefore: ledgerLayout.rowTopBefore, rowTopAfter: ledgerLayout.rowTopAfter, forbidden: ledgerLayout.forbiddenCells }));
 check('明细表首行展示武当山（编号/名称/补贴票/权益价格/进度/适宜月份/距离/详情箭头），不出现旧列内容', ledgerLayout.firstText.includes('武当山风景区（新）') && ledgerLayout.firstText.includes('补贴票') && ledgerLayout.name === '武当山风景区（新）' && ledgerLayout.type === '补贴票' && ledgerLayout.typeCls.includes('pay-tag--discount') && ledgerLayout.price === '¥240 → ¥120 · 省 ¥120' && ledgerLayout.times === '限 1 次 · 未使用' && ledgerLayout.months === '4–5、9–10 月' && ledgerLayout.dist === '未设家' && ledgerLayout.detailBtn && !JSON.stringify(ledgerLayout).includes('undefined') && !JSON.stringify(ledgerLayout).includes('NaN'), JSON.stringify(ledgerLayout));
 const benefitWording = await page.evaluate(() => {
   const sheet = document.querySelector('.ledger-sheet');

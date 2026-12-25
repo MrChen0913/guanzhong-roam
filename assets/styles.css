@@ -2706,7 +2706,8 @@ input[type='date'] {
   width: auto;
   max-width: 100%;
   margin: 0 26px 22px;
-  overflow-x: auto;
+  max-height: min(72vh, 720px);
+  overflow: auto;
   -webkit-overflow-scrolling: touch;
   border: 0;
   border-left: 1px solid var(--line-strong);
@@ -2725,6 +2726,9 @@ input[type='date'] {
 }
 
 .ledger-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
   padding: 9px 10px;
   font-size: 11px;
   font-weight: 800;
@@ -2732,7 +2736,7 @@ input[type='date'] {
   color: var(--ink-faint);
   text-align: left;
   white-space: nowrap;
-  background: transparent;
+  background-color: var(--paper-light, #FCF8EE);
   border-bottom: 2px solid var(--line-strong);
 }
 
@@ -2847,7 +2851,7 @@ th[aria-sort="descending"] .lt-sort-btn::after {
 }
 
 .ledger-table thead .lt-id {
-  z-index: 3;
+  z-index: 4;
   color: var(--ink-faint);
   background-color: var(--paper-light, #FCF8EE);
 }
@@ -6349,7 +6353,8 @@ details[open] > .fold-summary .fold-chevron svg {
   .ledger-table-wrap {
     width: auto;
     margin: 0;
-    overflow-x: visible;
+    max-height: none;
+    overflow: visible;
     border: 0;
     border-radius: 0;
     box-shadow: none;
