@@ -2444,7 +2444,8 @@ input[type='date'] {
   width: auto;
   max-width: 100%;
   margin: 14px 26px 22px;
-  overflow-x: auto;
+  max-height: min(72vh, 720px);
+  overflow: auto;
   -webkit-overflow-scrolling: touch;
   background: transparent;
   border: 0;
@@ -2455,6 +2456,7 @@ input[type='date'] {
 
 .ledger-matrix {
   width: 100%;
+  min-width: 1120px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 12px;
@@ -2481,22 +2483,30 @@ input[type='date'] {
 }
 
 .mx-col {
-  background: rgba(244, 236, 220, 0.35);
+  background-color: var(--paper-light, #FCF8EE);
 }
 
 .mx-col:last-child {
   border-right: 0;
 }
 
-.mx-corner {
+.ledger-matrix thead th {
   position: sticky;
+  top: 0;
+  z-index: 3;
+  background-color: var(--paper-light, #FCF8EE);
+}
+
+.ledger-matrix .mx-corner {
+  position: sticky;
+  top: 0;
   left: 0;
-  z-index: 2;
+  z-index: 4;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--ink-faint);
-  background: var(--paper);
+  background-color: var(--paper-light, #FCF8EE);
 }
 
 .mx-col-label {
@@ -2529,7 +2539,7 @@ input[type='date'] {
 .mx-season {
   position: sticky;
   left: 0;
-  z-index: 1;
+  z-index: 2;
   padding: 11px 10px 12px;
   text-align: left;
   vertical-align: top;
@@ -6306,10 +6316,19 @@ details[open] > .fold-summary .fold-chevron svg {
 
   .ledger-matrix-wrap {
     margin: 12px 16px 18px;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: visible;
   }
 
   .ledger-matrix {
+    min-width: 0;
     font-size: 11.5px;
+  }
+
+  .ledger-matrix thead th {
+    position: static;
+    top: auto;
   }
 
   .ledger-matrix th,
