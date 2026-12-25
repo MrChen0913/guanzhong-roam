@@ -562,7 +562,7 @@
     };
   }
 
-  function serializeState(state, now, catalogVersion) {
+  function serializeState(state, now, catalogVersion, referenceVersion) {
     var st = state || emptyState();
     var clean = {
       activationDate: st.activationDate || null,
@@ -595,6 +595,7 @@
       schemaVersion: 1
     };
     if (typeof catalogVersion === 'string' && catalogVersion) out.catalogVersion = catalogVersion;
+    if (typeof referenceVersion === 'string' && referenceVersion) out.referenceVersion = referenceVersion;
     out.exportedAt = now || new Date().toISOString();
     out.state = clean;
     return JSON.stringify(out, null, 2);
@@ -813,10 +814,21 @@
     return { state: next, changed: true, droppedVisits: droppedVisits, droppedPlans: droppedPlans };
   }
 
-  // ————— 旧免费景点编号迁移（101–112 → 201–212） —————
-  function remapReferenceIds(state) {
+  // ————— 参考地点编号迁移 —————
+  // 不传 map：保留旧行为 101–112 → 201–212；传 map（旧 id 字符串 → 新 id 数字）：按新目录查表改号。
+  // 只改 visits[].attractionId 与 plans[].stops，行程站点去重保序，不修改入参。
+  function remapReferenceIds(state, map) {
     if (!state || typeof state !== 'object' || Array.isArray(state)) {
       return { state: state, changed: false };
+    }
+    var useMap = !!map && typeof map === 'object' && !Array.isArray(map);
+    function nextIdOf(id) {
+      if (useMap) {
+        var key = String(id);
+        if (Object.prototype.hasOwnProperty.call(map, key)) return Number(map[key]);
+        return id;
+      }
+      return (typeof id === 'number' && id >= 101 && id <= 112) ? id + 100 : id;
     }
     function cloneWith(obj, key, value) {
       var copy = {};
@@ -830,12 +842,15 @@
     var visits = [];
     if (Array.isArray(state.visits)) {
       state.visits.forEach(function (v) {
-        if (v && typeof v === 'object' && typeof v.attractionId === 'number' && v.attractionId >= 101 && v.attractionId <= 112) {
-          visits.push(cloneWith(v, 'attractionId', v.attractionId + 100));
-          visitsChanged = true;
-        } else {
-          visits.push(v);
+        if (v && typeof v === 'object') {
+          var nextId = nextIdOf(v.attractionId);
+          if (nextId !== v.attractionId) {
+            visits.push(cloneWith(v, 'attractionId', nextId));
+            visitsChanged = true;
+            return;
+          }
         }
+        visits.push(v);
       });
     }
     var plansChanged = false;
@@ -850,7 +865,7 @@
         var stops = [];
         var stopChanged = false;
         p.stops.forEach(function (sid) {
-          var nextId = (typeof sid === 'number' && sid >= 101 && sid <= 112) ? sid + 100 : sid;
+          var nextId = nextIdOf(sid);
           if (typeof nextId === 'number') {
             if (seen[nextId]) {
               stopChanged = true;

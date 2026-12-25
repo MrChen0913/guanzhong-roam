@@ -11,6 +11,11 @@ const data = require(path.join(__dirname, '..', 'assets', 'data.js'));
 const core = require(corePath);
 const { attractions } = data;
 const byId = Object.fromEntries(attractions.map((a) => [a.id, a]));
+const freeSpots = data.freeSpots;
+const paidSpots = data.paidSpots || [];
+const ALL_SPOTS = attractions.concat(freeSpots || [], paidSpots);
+const freeById = Object.fromEntries((freeSpots || []).map((a) => [a.id, a]));
+const paidById = Object.fromEntries(paidSpots.map((a) => [a.id, a]));
 
 let passed = 0;
 function test(name, fn) {
@@ -363,6 +368,17 @@ test('导出导入：完整往返', () => {
   const res = core.validateImport(raw, attractions);
   assert.strictEqual(res.ok, true, res.ok ? '' : res.error);
   assert.deepStrictEqual(res.state, state);
+  assert.strictEqual('referenceVersion' in JSON.parse(raw), false, '未传 referenceVersion 时不写该字段');
+
+  const raw4 = core.serializeState(state, '2026-12-17T00:00:00.000Z', '2027.3', '2027.4');
+  const parsed4 = JSON.parse(raw4);
+  assert.strictEqual(parsed4.referenceVersion, '2027.4', '第 4 参数应写入顶层 referenceVersion');
+  assert.strictEqual(parsed4.catalogVersion, '2027.3', 'catalogVersion 保持 2027.3');
+  const res4 = core.validateImport(raw4, ALL_SPOTS);
+  assert.strictEqual(res4.ok, true, res4.ok ? '' : res4.error);
+  assert.deepStrictEqual(res4.state, state);
+  const raw3 = core.serializeState(state, '2026-12-17T00:00:00.000Z', '2027.3');
+  assert.strictEqual('referenceVersion' in JSON.parse(raw3), false, '三参数调用不写 referenceVersion');
 });
 
 test('导入校验：损坏 JSON、版本不符、缺 visits、伪造景点 ID、重复次数超限', () => {
@@ -865,15 +881,12 @@ test('迁移与导入：旧备份缺位置兼容，旧 ID 迁移保留合法位�
 });
 
 // ——————————————— 免费开放景点与付费参考景点（年卡之外） ———————————————
-const freeSpots = data.freeSpots;
-const paidSpots = data.paidSpots || [];
-const ALL_SPOTS = attractions.concat(freeSpots || [], paidSpots);
-const freeById = Object.fromEntries((freeSpots || []).map((a) => [a.id, a]));
-const paidById = Object.fromEntries(paidSpots.map((a) => [a.id, a]));
 
 test('免费景点：isFreeSpot 区分年卡权益与免费景点', () => {
-  assert.ok(Array.isArray(freeSpots) && freeSpots.length === 24, '应导出 24 项免费开放地点');
+  assert.ok(Array.isArray(freeSpots) && freeSpots.length === 56, '应导出 56 项免费开放地点');
   assert.strictEqual(core.isFreeSpot(freeById[201]), true);
+  assert.ok(freeById[256], '新增末尾免费地点 256 应存在');
+  assert.strictEqual(core.isFreeSpot(freeById[256]), true);
   assert.strictEqual(core.isFreeSpot(byId[1]), false);
   assert.strictEqual(core.isFreeSpot(null), false);
   assert.strictEqual(core.isFreeSpot(undefined), false);
@@ -932,9 +945,9 @@ test('免费景点：getStats 只统计年卡，免费景点到访不改变任�
 
 test('免费景点：filterAttractions 的 benefit=free/freeOpen 语义与状态筛选', () => {
   const all = core.filterAttractions(ALL_SPOTS, { benefit: 'all' }, []);
-  assert.strictEqual(all.length, 148);
+  assert.strictEqual(all.length, 213);
   const open = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen' }, []);
-  assert.strictEqual(open.length, 24);
+  assert.strictEqual(open.length, 56);
   assert.ok(open.every((a) => a.isFreeOpen === true));
   const free = core.filterAttractions(ALL_SPOTS, { benefit: 'free' }, []);
   assert.strictEqual(free.length, 92, '免费权益仍只算年卡免费项');
@@ -943,23 +956,23 @@ test('免费景点：filterAttractions 的 benefit=free/freeOpen 语义与状态
   assert.strictEqual(discount.length, 8);
   assert.ok(discount.every((a) => a.cardPrice > 0));
   const paidFilter = core.filterAttractions(ALL_SPOTS, { benefit: 'paid' }, []);
-  assert.strictEqual(paidFilter.length, 24);
+  assert.strictEqual(paidFilter.length, 57);
   assert.ok(paidFilter.every((a) => a.isPaidOpen === true));
   const unknown = core.filterAttractions(ALL_SPOTS, { benefit: 'bogus' }, []);
   assert.strictEqual(unknown.length, 0);
 
   const noVisits = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen', status: 'unused' }, []);
-  assert.strictEqual(noVisits.length, 24);
+  assert.strictEqual(noVisits.length, 56);
   const visit201 = [{ id: 'f1', attractionId: 201, date: '2026-12-01', note: '' }];
   const unusedAfter = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen', status: 'unused' }, visit201);
-  assert.strictEqual(unusedAfter.length, 23);
+  assert.strictEqual(unusedAfter.length, 55);
   assert.ok(!unusedAfter.some((a) => a.id === 201));
   const visitedAfter = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen', status: 'visited' }, visit201);
   assert.deepStrictEqual(visitedAfter.map((a) => a.id), [201]);
   const exhaustedOpen = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen', status: 'exhausted' }, visit201);
   assert.strictEqual(exhaustedOpen.length, 0);
   const availableOpen = core.filterAttractions(ALL_SPOTS, { benefit: 'freeOpen', status: 'available' }, []);
-  assert.strictEqual(availableOpen.length, 24);
+  assert.strictEqual(availableOpen.length, 56);
 
   const byNote = core.filterAttractions(ALL_SPOTS, { query: '周一闭馆' }, []);
   assert.ok(byNote.some((a) => a.id === 201), '搜索应能匹配 freeNote');
@@ -1045,8 +1058,10 @@ test('免费景点：validateImport 允许不限次到访与加入行程，仍�
 });
 
 test('付费参考景点：isPaidSpot / isReferenceSpot / usageOf / canLogVisit', () => {
-  assert.ok(Array.isArray(paidSpots) && paidSpots.length === 24, '应导出 24 项付费参考地点');
+  assert.ok(Array.isArray(paidSpots) && paidSpots.length === 57, '应导出 57 项付费参考地点');
   assert.strictEqual(core.isPaidSpot(paidById[301]), true);
+  assert.ok(paidById[357], '新增末尾付费地点 357 应存在');
+  assert.strictEqual(core.isPaidSpot(paidById[357]), true);
   assert.strictEqual(core.isPaidSpot(freeById[201]), false);
   assert.strictEqual(core.isPaidSpot(byId[1]), false);
   assert.strictEqual(core.isPaidSpot(null), false);
@@ -1085,7 +1100,7 @@ test('付费参考景点：统计、筛选、推荐与行程金额均不污染�
   assert.deepStrictEqual([withRefs.totalVisits, withRefs.totalSaved], [2, 70]);
 
   const paidFiltered = core.filterAttractions(ALL_SPOTS, { benefit: 'paid' }, []);
-  assert.strictEqual(paidFiltered.length, 24);
+  assert.strictEqual(paidFiltered.length, 57);
   assert.ok(paidFiltered.every((a) => a.isPaidOpen === true));
   const byPaidNote = core.filterAttractions(ALL_SPOTS, { query: '官方公告' }, []);
   assert.ok(byPaidNote.some((a) => a.id === 301), '搜索应能匹配 paidNote/参考提示');
@@ -1106,7 +1121,7 @@ test('付费参考景点：统计、筛选、推荐与行程金额均不污染�
   assert.deepStrictEqual([mixed.totalSave, mixed.totalCardCost, mixed.totalGate, mixed.warningCount], [120, 120, 240, 1]);
 });
 
-test('旧免费景点编号迁移：101–112 → 201–212，visits 保留、plan stops 去重', () => {
+test('参考编号迁移：默认 101–112 → 201–212；显式 referenceIdMap 按新目录改号、去重、不改入参', () => {
   const src = {
     visits: [
       { id: 'a', attractionId: 101, date: '2026-12-01', note: '' },
@@ -1132,9 +1147,29 @@ test('旧免费景点编号迁移：101–112 → 201–212，visits 保留、pl
   assert.strictEqual(noChange.state, same);
   assert.deepStrictEqual(core.remapReferenceIds(null), { state: null, changed: false });
   assert.deepStrictEqual(core.remapReferenceIds([]), { state: [], changed: false });
+
+  // 显式 map：旧 101–112 / 201–224 / 301–324 → 新目录编号（旧 211 茯茶镇 → 新 219，新 211 为回民街）
+  const map = data.referenceIdMap;
+  const oldIds = [101, 111, 112, 211, 213, 319, 324, 301];
+  const src2 = {
+    visits: oldIds.map((id, i) => ({ id: 'r' + i, attractionId: id, date: '2026-12-0' + (i + 1), note: '' })),
+    plans: [
+      { id: 'q1', title: '免费混合', date: '2026-12-25', stops: [112, 3] },
+      { id: 'q2', title: '付费混合', date: '2026-12-26', stops: [324, 1] },
+      { id: 'q3', title: '映射后重复', date: '2026-12-27', stops: [112, 212, 3] }
+    ]
+  };
+  const snap2 = JSON.stringify(src2);
+  const r2 = core.remapReferenceIds(src2, map);
+  assert.strictEqual(r2.changed, true);
+  assert.deepStrictEqual(r2.state.visits.map((v) => v.attractionId), [201, 219, 220, 219, 211, 308, 312, 301], 'visits 按 map 改号并全部保留');
+  assert.deepStrictEqual(r2.state.plans.map((p) => p.stops), [[220, 3], [312, 1], [220, 3]], 'plan stops 按 map 改号、去重保序，年卡 1/3 不动');
+  assert.strictEqual(JSON.stringify(src2), snap2, '显式 map 也不应修改入参');
+  assert.deepStrictEqual(core.remapReferenceIds(null, map), { state: null, changed: false });
+  assert.deepStrictEqual(core.remapReferenceIds([], map), { state: [], changed: false });
 });
 
-test('付费参考景点：validateImport 接受 301–312 与 201–212 记录，拒绝未知 ID', () => {
+test('参考景点：validateImport 接受新编号与迁移后记录，拒绝未知 ID 与未迁移旧编号', () => {
   const base = { activationDate: null, nickname: '', cardPrice: 200, visits: [], plans: [], home: null, myLocation: null };
   const wrap = (state) => JSON.stringify({ app: 'guanzhong-roam', schemaVersion: 1, catalogVersion: '2027.3', state });
   const st = Object.assign({}, base, {
@@ -1153,6 +1188,18 @@ test('付费参考景点：validateImport 接受 301–312 与 201–212 记录�
   assert.strictEqual(core.validateImport(wrap(unknown), ALL_SPOTS, { catalogVersion: '2027.3', legacyIdMap: data.legacyIdMap }).ok, false);
   const oldFree = Object.assign({}, base, { visits: [{ id: 'o', attractionId: 101, date: '2026-12-01', note: '' }] });
   assert.strictEqual(core.validateImport(wrap(oldFree), ALL_SPOTS, { catalogVersion: '2027.3', legacyIdMap: data.legacyIdMap }).ok, false, '未迁移的旧编号应由应用层先迁移，核心校验不直接放行');
+
+  // 旧状态经 referenceIdMap 一次性迁移后，新编号（201/219/211/308/312/324）应通过严格校验
+  const oldState = Object.assign({}, base, {
+    visits: [101, 111, 213, 319, 324, 309].map((id, i) => ({ id: 'm' + i, attractionId: id, date: '2026-12-0' + (i + 1), note: '' })),
+    plans: [{ id: 'mp1', title: '迁移后行程', date: '2026-12-25', note: '', stops: [112, 213, 3] }]
+  });
+  const migrated = core.remapReferenceIds(oldState, data.referenceIdMap);
+  assert.strictEqual(migrated.changed, true);
+  const migRes = core.validateImport(wrap(migrated.state), ALL_SPOTS, { catalogVersion: '2027.3', legacyIdMap: data.legacyIdMap });
+  assert.strictEqual(migRes.ok, true, migRes.ok ? '' : migRes.error);
+  assert.deepStrictEqual(migRes.state.visits.map((v) => v.attractionId), [201, 219, 211, 308, 312, 324]);
+  assert.deepStrictEqual(migRes.state.plans[0].stops, [220, 211, 3]);
 });
 
 test('距离分档：7 个固定档位边界与非法输入', () => {

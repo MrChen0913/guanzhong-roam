@@ -236,12 +236,15 @@
     }
     if (raw == null) {
       state = Core.emptyState(META.cardPrice);
+      state.referenceVersion = META.referenceVersion;
       if (!storageOk) initNotice = STORAGE_WARNING;
       return;
     }
     var mig = null;
     var droppedLocations = false;
     var remappedRefs = false;
+    var refStamped = false;
+    var refMap = DATA.referenceIdMap || null;
     try {
       var parsed = JSON.parse(raw);
       var isLegacy = !parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.catalogVersion !== META.catalogVersion;
@@ -250,9 +253,15 @@
         parsed = mig.state;
       }
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        var remap = Core.remapReferenceIds(parsed);
-        parsed = remap.state;
-        remappedRefs = remap.changed;
+        // 本轮之前保存的状态没有 referenceVersion：按新目录映射一次性迁移并落版本号；
+        // 已落版本的状态不得再次改号（旧 id 与新 id 数值重叠，如旧 211 茯茶镇 vs 新 211 回民街）。
+        if (parsed.referenceVersion !== META.referenceVersion) {
+          var remap = Core.remapReferenceIds(parsed, refMap);
+          parsed = remap.state;
+          remappedRefs = remap.changed;
+          parsed.referenceVersion = META.referenceVersion;
+          refStamped = true;
+        }
         var sanitized = Core.sanitizeStoredLocations(parsed);
         parsed = sanitized.state;
         droppedLocations = sanitized.dropped;
@@ -260,19 +269,22 @@
       var res = Core.validateImport(JSON.stringify({ schemaVersion: SCHEMA_VERSION, state: parsed }), ALL_SPOTS);
       if (res.ok) {
         state = res.state;
-        if ((isLegacy || droppedLocations || remappedRefs) && storageOk) {
+        state.referenceVersion = META.referenceVersion;
+        if ((isLegacy || droppedLocations || remappedRefs || refStamped) && storageOk) {
           // 只有写回成功才落盘版本；失败时 storageOk 置 false，旧原始数据保持不变，下次启动重新迁移一次。
           writeStorage(stateForStorage(state));
         }
         initNotice = migrationNotice(mig, '') +
-          (remappedRefs ? '旧免费开放地点编号 101–112 已迁移为 201–212。' : '') +
+          (remappedRefs ? (refMap ? '旧参考地点编号已按新目录迁移。' : '旧免费开放地点编号 101–112 已迁移为 201–212。') : '') +
           (droppedLocations ? '本机保存的位置信息无效，已忽略位置；其余记录保持不变。' : '');
       } else {
         state = Core.emptyState(META.cardPrice);
+        state.referenceVersion = META.referenceVersion;
         initNotice = '读取本地记录时遇到问题（' + res.error + '），当前已回到初始状态；下一次保存会覆盖旧数据。';
       }
     } catch (e2) {
       state = Core.emptyState(META.cardPrice);
+      state.referenceVersion = META.referenceVersion;
       initNotice = '本地记录不是有效的 JSON，当前已回到初始状态；下一次保存会覆盖旧数据。';
     }
     if (!storageOk) initNotice = STORAGE_WARNING;
@@ -5222,7 +5234,7 @@
 
   function exportData() {
     try {
-      var text = Core.serializeState(state, undefined, META.catalogVersion);
+      var text = Core.serializeState(state, undefined, META.catalogVersion, META.referenceVersion);
       var blob = new Blob([text], { type: 'application/json;charset=utf-8' });
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
@@ -5265,11 +5277,16 @@
       try {
         var parsedBackup = JSON.parse(text);
         if (parsedBackup && typeof parsedBackup === 'object' && parsedBackup.state && typeof parsedBackup.state === 'object' && !Array.isArray(parsedBackup.state)) {
-          var remapRes = Core.remapReferenceIds(parsedBackup.state);
-          if (remapRes.changed) {
+          // 旧备份缺少当前 referenceVersion：按新目录映射一次性迁移；已带当前版本的新备份即使含 211 等重叠编号也不再改号。
+          if (parsedBackup.referenceVersion !== META.referenceVersion) {
+            var refMap = DATA.referenceIdMap || null;
+            var remapRes = Core.remapReferenceIds(parsedBackup.state, refMap);
             parsedBackup.state = remapRes.state;
+            parsedBackup.referenceVersion = META.referenceVersion;
             text = JSON.stringify(parsedBackup);
-            remapNotice = '旧免费开放地点编号 101–112 已迁移为 201–212。';
+            if (remapRes.changed) {
+              remapNotice = refMap ? '旧参考地点编号已按新目录迁移。' : '旧免费开放地点编号 101–112 已迁移为 201–212。';
+            }
           }
         }
       } catch (eRemap) {}
@@ -5282,6 +5299,7 @@
         return;
       }
       var incoming = res.state;
+      incoming.referenceVersion = META.referenceVersion;
       var importMigText = migrationNotice(res.migration, ' ');
       var applyImport = function () {
         state = incoming;
@@ -5361,6 +5379,7 @@
         ui.resetBusy = false;
         if (!second) return;
         state = Core.emptyState(META.cardPrice);
+        state.referenceVersion = META.referenceVersion;
         ui.filters = defaultFilters();
         ui.highlightPlan = null;
         ui.importMessage = null;
