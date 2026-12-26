@@ -610,7 +610,7 @@ Object.keys(newPaidExpected).forEach((key) => {
   assert.ok(a, `缺少新增付费参考地点 #${key}`);
   assert.deepStrictEqual([a.name, a.city, a.area, a.grade, a.category], exp.slice(0, 5), `#${key} 基础信息`);
   assert.deepStrictEqual(a.bestMonths, exp[5], `#${key} 适宜月份`);
-  assert.ok(a.paidNote.indexOf('未经官方页面核验') !== -1, `#${key} 未核验票价须在 paidNote 明确说明`);
+  assert.ok(a.paidNote.indexOf('非年卡权益') !== -1 && a.paidNote.indexOf('不计入年度总账') !== -1, `#${key} 参考票价须在 paidNote 说明非年卡权益且不计入总账`);
   assert.ok(a.paidNote.indexOf('官方公告') !== -1, `#${key} paidNote 须注明官方公告`);
 });
 
@@ -870,7 +870,8 @@ assert.strictEqual(typeof sandbox.window.ROAM_MAP_CONFIG.key, 'string', 'ROAM_MA
 assert.strictEqual(typeof sandbox.window.ROAM_MAP_CONFIG.securityJsCode, 'string', 'ROAM_MAP_CONFIG.securityJsCode 应为字符串');
 
 const swText = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-assert.ok(swText.includes('guanzhong-roam-2027-v23'), 'Service Worker 缓存名应升级为 v23');
+assert.ok(swText.includes('guanzhong-roam-2027-v24'), 'Service Worker 缓存名应升级为 v24');
+assert.ok(!swText.includes('guanzhong-roam-2027-v23'), 'Service Worker 不应残留 v23');
 assert.ok(!swText.includes('guanzhong-roam-2027-v22'), 'Service Worker 不应残留 v22');
 assert.ok(!swText.includes('guanzhong-roam-2027-v21'), 'Service Worker 不应残留 v21');
 assert.ok(!swText.includes('guanzhong-roam-2027-v20'), 'Service Worker 不应残留 v20');

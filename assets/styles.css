@@ -5896,7 +5896,7 @@ details[open] > .fold-summary .fold-chevron svg {
     bottom: 0;
     z-index: 50;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     background: linear-gradient(180deg, #12342E 0%, #0A231F 100%);
     border-top: 1px solid rgba(216, 163, 62, 0.38);
@@ -9187,5 +9187,529 @@ body.is-map-route .site-foot {
   .map-pin.is-selected .map-pin-body,
   .map-pin.is-just-visited .map-pin-body {
     animation: none;
+  }
+}
+
+/* ===================== 第九轮：产品体验优化 ===================== */
+
+/* 首页新手引导 */
+.onboarding {
+  margin-top: 26px;
+  padding: 20px 24px 22px;
+  background: rgba(251, 246, 234, 0.55);
+  border-top: 2px solid var(--gold);
+  border-bottom: 1px solid var(--line-strong);
+}
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.guide-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--paper-light);
+  border: 1px solid var(--line-strong);
+  border-top: 2px solid var(--gold);
+}
+.guide-card.is-done {
+  border-top-color: var(--teal);
+}
+.guide-step {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--paper-light);
+  background: var(--pine);
+  border-radius: 50%;
+}
+.guide-card.is-done .guide-step {
+  background: var(--teal);
+}
+.guide-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.guide-copy h3 {
+  margin: 0 0 4px;
+  font-family: var(--font-title);
+  font-size: 16px;
+  color: var(--ink);
+}
+.guide-copy p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+.invite-rec {
+  margin: 8px 0 2px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+.invite-rec .link-btn {
+  font-weight: 700;
+}
+
+/* 权益快捷筛选 */
+.quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.quick-chips-label {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+.quick-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+  background: var(--paper-light);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.16s, color 0.16s, border-color 0.16s;
+}
+.quick-chip:hover {
+  border-color: var(--pine);
+}
+.quick-chip.is-active {
+  color: #FFF7EA;
+  background: var(--pine);
+  border-color: var(--pine);
+}
+.quick-chip:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+
+/* 二维表距离色阶与稀疏行 */
+.ledger-matrix .mx-cell[data-band="near"] { background-color: rgba(216, 163, 62, 0.07); }
+.ledger-matrix .mx-cell[data-band="mid"] { background-color: rgba(46, 107, 93, 0.045); }
+.ledger-matrix .mx-cell[data-band="far"] { background-color: rgba(94, 116, 107, 0.07); }
+.ledger-matrix .mx-cell[data-band="unknown"] { background-color: rgba(30, 42, 36, 0.035); }
+.ledger-matrix .mx-row.is-season .mx-cell[data-band="near"] { background-color: rgba(216, 163, 62, 0.13); }
+.ledger-matrix .mx-row.is-sparse .mx-season { padding-top: 6px; padding-bottom: 7px; }
+.ledger-matrix .mx-row.is-sparse .mx-cell { padding-top: 5px; padding-bottom: 5px; }
+.ledger-matrix .mx-row.is-sparse .mx-chips { gap: 3px; }
+
+/* 地图聚焦与城市气泡 */
+.map-focus-chip {
+  position: absolute;
+  left: 12px;
+  bottom: -44px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+  background: rgba(251, 246, 234, 0.97);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(16, 46, 41, 0.14);
+  cursor: pointer;
+}
+.map-focus-chip[hidden] {
+  display: none;
+}
+.map-focus-chip.is-active {
+  color: #FFF7EA;
+  background: var(--pine);
+  border-color: var(--pine);
+}
+.map-focus-chip:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+}
+#map-canvas.is-city-overview .map-pin {
+  display: none;
+}
+.map-city-overview {
+  position: absolute;
+  inset: 96px 16px 88px;
+  z-index: 24;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.map-city-overview[hidden] {
+  display: none;
+}
+.map-city-overview-card {
+  max-width: min(560px, 100%);
+  max-height: 100%;
+  padding: 16px 18px;
+  overflow: auto;
+  background: rgba(251, 246, 234, 0.97);
+  border: 1px solid var(--line-strong);
+  border-top: 2px solid var(--pine);
+  box-shadow: 0 10px 28px rgba(16, 46, 41, 0.18);
+  pointer-events: auto;
+}
+.map-city-overview-title {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+  text-align: center;
+}
+.map-city-bubbles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.map-city-bubble {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 76px;
+  padding: 7px 12px;
+  font: inherit;
+  color: var(--pine);
+  white-space: nowrap;
+  background: rgba(251, 246, 234, 0.97);
+  border: 1.5px solid var(--pine);
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(16, 46, 41, 0.2);
+  cursor: pointer;
+}
+.map-city-bubble .map-city-name {
+  font-family: var(--font-title);
+  font-size: 14px;
+  font-weight: 700;
+}
+.map-city-bubble strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--cinnabar);
+}
+.map-city-bubble small {
+  font-size: 10.5px;
+  color: var(--ink-soft);
+}
+
+/* 参考地点图钉视觉减权：免费开放点线边、付费参考虚线边 */
+.map-pin--free .map-pin-body {
+  border-style: dotted;
+}
+.map-pin--paid .map-pin-body {
+  border-style: dashed;
+}
+
+/* 参考地点详情坐标提示 */
+.detail-coord-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--ink-soft);
+}
+.detail-coord-note svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 附近好去处 */
+.page--nearby .nearby-panel {
+  margin-top: 16px;
+  padding: 18px 22px 16px;
+  background: rgba(251, 246, 234, 0.58);
+  border: 1px solid var(--line-strong);
+  border-top: 2px solid var(--pine);
+}
+.nearby-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+  border-top: 1px solid var(--line-strong);
+}
+.nearby-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 4px;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.nearby-row:hover {
+  background: rgba(216, 163, 62, 0.08);
+}
+.nearby-row:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: -2px;
+}
+.nearby-dist {
+  display: flex;
+  flex-direction: column;
+  min-width: 62px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.nearby-dist strong {
+  font-size: 15px;
+  color: var(--cinnabar-deep);
+}
+.nearby-dist small {
+  font-size: 10.5px;
+  color: var(--ink-soft);
+}
+.nearby-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.nearby-name {
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--ink);
+}
+.nearby-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.nearby-row > svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--ink-soft);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nearby-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+/* 行程月历 */
+.calendar-section {
+  margin-top: 18px;
+  padding: 18px 22px 20px;
+  background: rgba(251, 246, 234, 0.5);
+  border: 1px solid var(--line-strong);
+  border-top: 2px solid var(--gold);
+}
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 12px;
+}
+.cal-month {
+  padding: 10px 10px 8px;
+  background: var(--paper-light);
+  border: 1px solid var(--line);
+}
+.cal-title {
+  margin: 0 0 8px;
+  font-family: var(--font-title);
+  font-size: 14px;
+  text-align: center;
+  color: var(--ink);
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+.cal-weekdays span {
+  padding: 2px 0 4px;
+  font-size: 10.5px;
+  text-align: center;
+  color: var(--ink-soft);
+}
+.cal-cell {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  min-height: 30px;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+}
+.cal-cell.is-empty {
+  visibility: hidden;
+}
+.cal-day.is-today {
+  color: var(--cinnabar-deep);
+  font-weight: 800;
+  box-shadow: inset 0 0 0 1px rgba(184, 67, 46, 0.5);
+}
+button.cal-day.has-plan {
+  color: var(--pine);
+  font-weight: 800;
+  background: rgba(216, 163, 62, 0.16);
+  cursor: pointer;
+}
+button.cal-day.has-plan i {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 5px;
+  height: 5px;
+  background: var(--gold);
+  border-radius: 50%;
+}
+button.cal-day.has-plan:hover {
+  background: rgba(216, 163, 62, 0.3);
+}
+button.cal-day.has-plan:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 1px;
+}
+
+/* 移动端台账纸条左滑快捷操作 */
+.lt-swipe-actions {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .onboarding {
+    margin: 18px 12px 0;
+    padding: 16px 14px 18px;
+  }
+  .guide-grid {
+    grid-template-columns: 1fr;
+  }
+  .quick-chip {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+  .map-focus-chip {
+    left: 8px;
+    min-height: 40px;
+    padding: 0 12px;
+  }
+  .map-city-overview {
+    inset: 142px 10px 84px;
+  }
+  .map-city-overview-card {
+    padding: 12px 12px;
+  }
+  .map-city-bubbles {
+    gap: 6px;
+  }
+  .map-city-bubble {
+    min-width: 64px;
+    padding: 6px 9px;
+  }
+  .page--nearby .nearby-panel {
+    margin: 12px 12px 0;
+    padding: 14px 14px 12px;
+  }
+  .nearby-row {
+    min-height: 64px;
+  }
+  .calendar-section {
+    margin: 12px 12px 0;
+    padding: 14px 12px 16px;
+  }
+  .calendar-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .cal-cell {
+    min-height: 34px;
+  }
+  .ledger-row.is-swiped .lt-detail .ledger-detail-btn {
+    display: none;
+  }
+  .ledger-row.is-swiped .lt-swipe-actions {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .ledger-swipe-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 12px;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--pine);
+    background: var(--paper-light);
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  .ledger-row.is-swiped {
+    box-shadow: inset 3px 0 0 var(--gold);
+  }
+}
+
+@media (max-width: 400px) {
+  .quick-chips {
+    gap: 6px;
+  }
+  .quick-chip {
+    padding: 0 11px;
+    font-size: 12.5px;
+  }
+  .nearby-row {
+    gap: 8px;
+  }
+  .nearby-dist {
+    min-width: 54px;
   }
 }
