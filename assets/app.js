@@ -332,6 +332,7 @@
     benefitView: 'list',
     benefitFiltersOpen: false,
     ledgerSort: { key: 'default', dir: 'asc' },
+    matrixShowWide: false,
     mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', month: 'all', query: '', planId: null, selectedId: null, activePinId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false, justVisitedId: null }
   };
 
@@ -546,6 +547,7 @@
     if (prevRoute === 'benefits' && name !== 'benefits') {
       ui.benefitFiltersOpen = false;
       ui.ledgerSort = { key: 'default', dir: 'asc' };
+      ui.matrixShowWide = false;
     }
     ui.currentRoute = name;
     document.body.classList.toggle('is-map-route', name === 'map');
@@ -1114,10 +1116,18 @@
     });
   }
 
+  var MATRIX_WIDE_BANDS = ['50–100 km', '100–200 km', '>200 km'];
+
+  function isMatrixWideColumn(col) {
+    return !!col && MATRIX_WIDE_BANDS.indexOf(col.key) !== -1;
+  }
+
   function benefitMatrixHTML(items) {
     var home = Core.normalizePlacePoint(state.home);
     var cols = benefitMatrixColumns(items);
     var groups = benefitMatrixMonthRows(items);
+    var hasWideCols = cols.some(isMatrixWideColumn);
+    var wideHidden = hasWideCols && !ui.matrixShowWide;
     var colCounts = cols.map(function () { return 0; });
     var colIndex = {};
     cols.forEach(function (c, i) { colIndex[c.key] = i; });
@@ -1140,14 +1150,21 @@
     var html = home
       ? ''
       : '<p class="matrix-hint">尚未设家，距离仅按「未设家」一列显示；点上方「去设家」后可按 7 个距离档查看分布。</p>';
+    if (hasWideCols) {
+      html +=
+        '<div class="matrix-wide-bar">' +
+          '<span class="matrix-wide-note">' + (ui.matrixShowWide ? '已显示 50 km 以上距离列' : '默认隐藏 50 km 以上距离列') + '</span>' +
+          '<button class="matrix-wide-toggle" type="button" data-action="matrix-wide-toggle" aria-controls="ledger-matrix" aria-pressed="' + (ui.matrixShowWide ? 'true' : 'false') + '">' + (ui.matrixShowWide ? '隐藏 50 km 以上' : '显示 50 km 以上') + '</button>' +
+        '</div>';
+    }
     html +=
       '<div class="ledger-matrix-wrap">' +
-        '<table class="ledger-matrix">' +
+        '<table class="ledger-matrix' + (wideHidden ? ' is-wide-hidden' : '') + '" id="ledger-matrix">' +
           '<caption class="visually-hidden">筛选结果按 12 个月份与距离分布，当前月置顶</caption>' +
           '<thead><tr>' +
             '<th scope="col" class="mx-corner">月份 / 距离</th>' +
             cols.map(function (c, i) {
-              return '<th scope="col" class="mx-col"><span class="mx-col-label">' + esc(c.label) + '</span><span class="mx-col-count">' + colCounts[i] + '</span></th>';
+              return '<th scope="col" class="mx-col' + (isMatrixWideColumn(c) ? ' mx-wide' : '') + '"><span class="mx-col-label">' + esc(c.label) + '</span><span class="mx-col-count">' + colCounts[i] + '</span></th>';
             }).join('') +
           '</tr></thead>' +
           '<tbody>';
@@ -1161,11 +1178,12 @@
               (g.isCurrent ? '<span class="season-flag">本月</span>' : '') +
             '</span>' +
           '</th>';
-      cells[g.key].forEach(function (list) {
+      cells[g.key].forEach(function (list, idx) {
+        var wideClass = isMatrixWideColumn(cols[idx]) ? ' mx-wide' : '';
         if (!list.length) {
-          html += '<td class="mx-cell is-empty"><span aria-hidden="true">—</span></td>';
+          html += '<td class="mx-cell is-empty' + wideClass + '"><span aria-hidden="true">—</span></td>';
         } else {
-          html += '<td class="mx-cell"><div class="mx-chips">' + list.map(function (a) { return benefitMatrixChipHTML(a, g.isCurrent); }).join('') + '</div></td>';
+          html += '<td class="mx-cell' + wideClass + '"><div class="mx-chips">' + list.map(function (a) { return benefitMatrixChipHTML(a, g.isCurrent); }).join('') + '</div></td>';
         }
       });
       html += '</tr>';
@@ -5650,6 +5668,19 @@
           var viewBtn = document.querySelector('#benefit-results [data-action="benefit-view"][data-view="' + nextView + '"]');
           if (viewBtn) {
             try { viewBtn.focus({ preventScroll: true }); } catch (e1) { viewBtn.focus(); }
+          }
+          break;
+        }
+        case 'matrix-wide-toggle': {
+          ui.matrixShowWide = !ui.matrixShowWide;
+          syncBenefitResults({});
+          focusWithPreventScroll(document.querySelector('#benefit-results [data-action="matrix-wide-toggle"]'));
+          var wideAnnouncer = $('#benefit-announcer');
+          if (wideAnnouncer) {
+            var wideBar = document.querySelector('#benefit-results .filter-bar[data-result-count]');
+            var wideCount = wideBar ? wideBar.getAttribute('data-result-count') : '';
+            var wideText = (ui.matrixShowWide ? '已显示 50 km 以上距离列，筛出 ' : '已隐藏 50 km 以上距离列，筛出 ') + wideCount + ' 项';
+            if (wideAnnouncer.textContent !== wideText) wideAnnouncer.textContent = wideText;
           }
           break;
         }

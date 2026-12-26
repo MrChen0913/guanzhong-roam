@@ -39,6 +39,109 @@ function expectedMoneyText(n) {
   return (v < 0 ? '-' : '') + parts.join('.');
 }
 
+// 月份 × 距离表宽列默认隐藏 / 切换按钮探针（桌面与 390 / 320 移动端共用）。
+function matrixWideProbe() {
+  const table = document.querySelector('.ledger-matrix');
+  const wrap = document.querySelector('.ledger-matrix-wrap');
+  const bar = document.querySelector('.matrix-wide-bar');
+  const note = document.querySelector('.matrix-wide-note');
+  const toggle = document.querySelector('.matrix-wide-toggle');
+  const ths = table ? [...table.querySelectorAll('thead th.mx-col')] : [];
+  const firstRow = table ? table.querySelector('tbody tr') : null;
+  const tds = firstRow ? [...firstRow.querySelectorAll('td.mx-cell')] : [];
+  const vis = (el) => {
+    if (!el) return false;
+    const s = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return s.display !== 'none' && s.visibility !== 'hidden' && el.getClientRects().length > 0 && r.width > 0 && r.height > 0;
+  };
+  const labelOf = (th) => th ? (th.querySelector('.mx-col-label')?.textContent.trim() || '') : '';
+  let hScroll = { canScroll: false, left: 0, restored: false, seasonSticky: false, cornerSticky: false };
+  if (wrap) {
+    const seasonTh = wrap.querySelector('tbody th.mx-season');
+    const corner = wrap.querySelector('thead .mx-corner');
+    const sBefore = seasonTh ? seasonTh.getBoundingClientRect().left : 0;
+    const cBefore = corner ? corner.getBoundingClientRect().left : 0;
+    wrap.scrollLeft = 120;
+    const left = wrap.scrollLeft;
+    const sAfter = seasonTh ? seasonTh.getBoundingClientRect().left : 0;
+    const cAfter = corner ? corner.getBoundingClientRect().left : 0;
+    wrap.scrollLeft = 0;
+    hScroll = {
+      canScroll: wrap.scrollWidth > wrap.clientWidth,
+      left,
+      restored: wrap.scrollLeft === 0,
+      seasonSticky: Math.abs(sAfter - sBefore) <= 1,
+      cornerSticky: Math.abs(cAfter - cBefore) <= 1
+    };
+  }
+  const doc = document.documentElement;
+  const tr = toggle ? toggle.getBoundingClientRect() : null;
+  const br = bar ? bar.getBoundingClientRect() : null;
+  const seasonNow = firstRow ? firstRow.querySelector('.mx-season') : null;
+  return {
+    table: !!table,
+    tableClass: table ? table.className : '',
+    hiddenClass: !!(table && table.classList.contains('is-wide-hidden')),
+    headerLabels: ths.map(labelOf),
+    headerCounts: ths.map(th => Number((th.querySelector('.mx-col-count')?.textContent || '0').trim())),
+    visibleHeaders: ths.filter(vis).map(labelOf),
+    hiddenHeaders: ths.filter(th => !vis(th)).map(labelOf),
+    wideThCount: table ? table.querySelectorAll('thead th.mx-col.mx-wide').length : 0,
+    wideTdCount: table ? table.querySelectorAll('tbody td.mx-cell.mx-wide').length : 0,
+    wideThs: ths.filter(th => th.classList.contains('mx-wide')).map(th => ({ label: labelOf(th), display: getComputedStyle(th).display, rects: th.getClientRects().length, w: Math.round(th.getBoundingClientRect().width) })),
+    rowTds: tds.map(td => ({ cls: td.className, display: getComputedStyle(td).display, rects: td.getClientRects().length, w: Math.round(td.getBoundingClientRect().width), visible: vis(td) })),
+    chips: table ? table.querySelectorAll('.mx-chip').length : 0,
+    rows: table ? table.querySelectorAll('tbody tr').length : 0,
+    bar: !!bar,
+    note: note ? note.textContent.trim() : '',
+    toggle: !!toggle,
+    toggleText: toggle ? toggle.textContent.trim() : '',
+    togglePressed: toggle ? (toggle.getAttribute('aria-pressed') || '') : '',
+    toggleControls: toggle ? (toggle.getAttribute('aria-controls') || '') : '',
+    toggleType: toggle ? (toggle.getAttribute('type') || '') : '',
+    toggleFocused: !!toggle && document.activeElement === toggle,
+    toggleVisible: vis(toggle),
+    toggleH: tr ? Math.round(tr.height) : 0,
+    toggleLeft: tr ? Math.round(tr.left) : 0,
+    toggleRight: tr ? Math.round(tr.right) : 0,
+    barRight: br ? Math.round(br.right) : 0,
+    barSW: bar ? bar.scrollWidth : 0,
+    barCW: bar ? bar.clientWidth : 0,
+    sw: doc.scrollWidth,
+    cw: doc.clientWidth,
+    vw: window.innerWidth,
+    announcer: document.querySelector('#benefit-announcer')?.textContent || '',
+    headerPos: ths[0] ? getComputedStyle(ths[0]).position : '',
+    seasonPos: seasonNow ? getComputedStyle(seasonNow).position : '',
+    hScroll
+  };
+}
+const mxAllLabels = ['≤5 km', '5–10 km', '10–20 km', '20–50 km', '50–100 km', '100–200 km', '>200 km'];
+const mxNarrowLabels = mxAllLabels.slice(0, 4);
+const mxWideLabels = mxAllLabels.slice(4);
+const mxWideHiddenShapeOk = (s) => s.hiddenClass && s.tableClass.split(/\s+/).includes('ledger-matrix') &&
+  JSON.stringify(s.visibleHeaders) === JSON.stringify(mxNarrowLabels) && JSON.stringify(s.hiddenHeaders) === JSON.stringify(mxWideLabels) &&
+  s.wideThCount === 3 && s.wideTdCount === 36 && s.wideThs.length === 3 &&
+  s.wideThs.every(t => t.display === 'none' && t.rects === 0 && t.w === 0) &&
+  s.rowTds.length === 7 && s.rowTds.slice(0, 4).every(t => t.visible && t.display !== 'none') &&
+  s.rowTds.slice(4).every(t => !t.visible && t.display === 'none' && t.rects === 0 && t.w === 0 && t.cls.includes('mx-wide')) &&
+  s.chips === 1694 && s.rows === 12;
+const mxWideShownShapeOk = (s) => !s.hiddenClass && !s.tableClass.split(/\s+/).includes('is-wide-hidden') &&
+  JSON.stringify(s.visibleHeaders) === JSON.stringify(mxAllLabels) && s.hiddenHeaders.length === 0 &&
+  s.wideThCount === 3 && s.wideTdCount === 36 && s.wideThs.every(t => t.display !== 'none' && t.rects > 0 && t.w > 0) &&
+  s.rowTds.length === 7 && s.rowTds.every(t => t.visible) && s.chips === 1694 && s.rows === 12;
+const mxWideMobileHiddenOk = (s) => mxWideHiddenShapeOk(s) && s.toggle && s.toggleVisible &&
+  s.toggleText === '显示 50 km 以上' && s.togglePressed === 'false' && s.toggleControls === 'ledger-matrix' &&
+  s.note === '默认隐藏 50 km 以上距离列' && s.toggleH >= 44 && s.toggleLeft >= 0 && s.toggleRight <= s.vw &&
+  s.barRight <= s.vw && s.barSW <= s.barCW + 1 && s.sw <= s.cw + 1 &&
+  s.hScroll.canScroll && s.hScroll.left > 0 && s.hScroll.restored && s.hScroll.seasonSticky && s.hScroll.cornerSticky;
+const mxWideMobileShownOk = (s) => mxWideShownShapeOk(s) && s.toggle && s.toggleVisible &&
+  s.toggleText === '隐藏 50 km 以上' && s.togglePressed === 'true' && s.toggleControls === 'ledger-matrix' &&
+  s.note === '已显示 50 km 以上距离列' && s.toggleH >= 44 && s.toggleLeft >= 0 && s.toggleRight <= s.vw &&
+  s.barRight <= s.vw && s.barSW <= s.barCW + 1 && s.sw <= s.cw + 1 &&
+  s.hScroll.canScroll && s.hScroll.left > 0 && s.hScroll.restored && s.hScroll.seasonSticky && s.hScroll.cornerSticky;
+
 // 固定测试日期为 2026-12-19（12 月属冬季），保证推荐季节相关断言稳定。
 function freezeNowScript() {
   (function () {
@@ -1577,10 +1680,13 @@ const matrixNoHome = await page.evaluate(() => {
     ledgerRows: document.querySelectorAll('.ledger-row').length,
     ledgerHead: document.querySelectorAll('.ledger-head').length,
     pressed: [...document.querySelectorAll('[data-action="benefit-view"]')].map(b => b.getAttribute('aria-pressed')).join('|'),
-    active: document.activeElement?.getAttribute('data-view') || ''
+    active: document.activeElement?.getAttribute('data-view') || '',
+    tableClass: table ? table.className : '',
+    wideBar: document.querySelectorAll('.matrix-wide-bar').length,
+    wideToggle: document.querySelectorAll('.matrix-wide-toggle').length
   };
 });
-check('切到二维表：语义表格替代逐行明细，按钮状态与焦点更新', matrixNoHome.table && matrixNoHome.isSemanticTable && matrixNoHome.ledgerRows === 0 && matrixNoHome.ledgerHead === 0 && matrixNoHome.pressed === 'false|true' && matrixNoHome.active === 'matrix' && matrixNoHome.colScopes.join('|') === 'col|col' && matrixNoHome.rowScopes.length === 12 && matrixNoHome.rowScopes.every(s => s === 'row'), JSON.stringify({ table: matrixNoHome.table, rows: matrixNoHome.ledgerRows, head: matrixNoHome.ledgerHead, pressed: matrixNoHome.pressed, active: matrixNoHome.active, colScopes: matrixNoHome.colScopes, rowScopes: matrixNoHome.rowScopes.length }));
+check('切到二维表：语义表格替代逐行明细，按钮状态与焦点更新，未设家不渲染宽列控制条', matrixNoHome.table && matrixNoHome.isSemanticTable && matrixNoHome.ledgerRows === 0 && matrixNoHome.ledgerHead === 0 && matrixNoHome.pressed === 'false|true' && matrixNoHome.active === 'matrix' && matrixNoHome.colScopes.join('|') === 'col|col' && matrixNoHome.rowScopes.length === 12 && matrixNoHome.rowScopes.every(s => s === 'row') && matrixNoHome.wideBar === 0 && matrixNoHome.wideToggle === 0 && !matrixNoHome.tableClass.split(/\s+/).includes('is-wide-hidden'), JSON.stringify({ table: matrixNoHome.table, rows: matrixNoHome.ledgerRows, head: matrixNoHome.ledgerHead, pressed: matrixNoHome.pressed, active: matrixNoHome.active, colScopes: matrixNoHome.colScopes, rowScopes: matrixNoHome.rowScopes.length, tableClass: matrixNoHome.tableClass, wideBar: matrixNoHome.wideBar, wideToggle: matrixNoHome.wideToggle }));
 const expectedMatrixOrder = ['12', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
 const expectedMatrixLabels = expectedMatrixOrder.map(m => m + ' 月');
 const expectedMatrixCounts = [97, 97, 97, 115, 185, 187, 140, 140, 140, 195, 188, 113];
@@ -1612,6 +1718,23 @@ check('二维表筛选「翠华山」仍保留 12 个月份行，仅 4/5/9/10 �
 await page.locator('.filter-bar [data-action="clear-filters"]').click(); await settle();
 check('二维表清空「翠华山」搜索恢复 1694 个 chip 与 213 个去重地点', (await page.locator('.ledger-matrix .mx-chip').count()) === 1694 && (await page.locator('#benefit-search').inputValue()) === '');
 await page.evaluate(() => { RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh(); }); await settle();
+const matrixWideDefault = await page.evaluate(matrixWideProbe);
+const matrixWideToggle = page.locator('.matrix-wide-toggle');
+if (await matrixWideToggle.count()) await matrixWideToggle.click();
+await settle();
+const matrixWideShown = await page.evaluate(matrixWideProbe);
+if (await matrixWideToggle.count()) await matrixWideToggle.click();
+await settle();
+const matrixWideRehidden = await page.evaluate(matrixWideProbe);
+if (await matrixWideToggle.count()) await matrixWideToggle.click();
+await settle();
+await page.locator('.spine-nav [data-nav="home"]').click();
+await page.waitForSelector('.home-page');
+await settle();
+await page.locator('.spine-nav [data-nav="benefits"]').click();
+await page.waitForSelector('.ledger-matrix');
+await settle();
+const matrixWideAfterLeave = await page.evaluate(matrixWideProbe);
 const matrixHome = await page.evaluate(() => {
   const table = document.querySelector('.ledger-matrix');
   const heads = table ? [...table.querySelectorAll('thead th')] : [];
@@ -1687,7 +1810,7 @@ const matrixHome = await page.evaluate(() => {
 });
 const matrixHomeMaxH = parseFloat(matrixHome.maxHeight);
 const matrixHomeOpaque = 'rgb(251, 246, 234)';
-check('二维表设家：7 个固定距离档、列头计数去重合计 213、12 行与 1694 个 chip 且无未设家提示', JSON.stringify(matrixHome.labels) === JSON.stringify(['≤5 km', '5–10 km', '10–20 km', '20–50 km', '50–100 km', '100–200 km', '>200 km']) && matrixHome.colCounts.reduce((a, b) => a + b, 0) === 213 && matrixHome.chips === 1694 && matrixHome.rows === 12 && matrixHome.hint === 0 && matrixHome.maxHeight.endsWith('px') && matrixHomeMaxH > 0 && matrixHomeMaxH <= 720 && matrixHome.overflowX === 'auto' && matrixHome.overflowY === 'auto' && matrixHome.headerPos === 'sticky' && matrixHome.headerTop === '0px' && matrixHome.headerBg === matrixHomeOpaque && matrixHome.headerZ === '3' && matrixHome.colPos === 'sticky' && matrixHome.colTop === '0px' && matrixHome.colBg === matrixHomeOpaque && matrixHome.colZ === '3' && matrixHome.cornerPos === 'sticky' && matrixHome.cornerLeft === '0px' && matrixHome.cornerTop === '0px' && matrixHome.cornerBg === matrixHomeOpaque && matrixHome.cornerZ === '4' && matrixHome.seasonPos === 'sticky' && matrixHome.seasonLeft === '0px' && matrixHome.seasonBg === matrixHomeOpaque && matrixHome.seasonZ === '2' && matrixHome.stickyScroll.scrollTop > 0 && matrixHome.stickyScroll.scrollLeft > 0 && Math.abs(matrixHome.stickyScroll.headerTopAfter - matrixHome.stickyScroll.headerTopBefore) <= 1 && matrixHome.stickyScroll.firstRowTopBefore - matrixHome.stickyScroll.firstRowTopAfter > 100 && Math.abs(matrixHome.stickyScroll.seasonLeftAfter - matrixHome.stickyScroll.seasonLeftBefore) <= 1 && Math.abs(matrixHome.stickyScroll.cornerTopAfter - matrixHome.stickyScroll.wrapTop) <= 2 && Math.abs(matrixHome.stickyScroll.cornerLeftAfter - matrixHome.stickyScroll.wrapLeft) <= 2 && matrixHome.stickyScroll.restored, JSON.stringify({ maxHeight: matrixHome.maxHeight, overflow: matrixHome.overflowX + '|' + matrixHome.overflowY, header: matrixHome.headerPos + '|' + matrixHome.headerTop + '|' + matrixHome.headerBg + '|z' + matrixHome.headerZ, col: matrixHome.colPos + '|' + matrixHome.colTop + '|' + matrixHome.colBg + '|z' + matrixHome.colZ, corner: matrixHome.cornerPos + '|' + matrixHome.cornerLeft + '|' + matrixHome.cornerTop + '|' + matrixHome.cornerBg + '|z' + matrixHome.cornerZ, season: matrixHome.seasonPos + '|' + matrixHome.seasonLeft + '|' + matrixHome.seasonBg + '|z' + matrixHome.seasonZ, stickyScroll: matrixHome.stickyScroll }));
+check('二维表设家：7 个固定距离档、列头计数去重合计 213、12 行与 1694 个 chip 且无未设家提示；默认隐藏 50 km 以上三档，切换按钮可显示 / 再隐藏并保持冻结与焦点，离页恢复默认隐藏', JSON.stringify(matrixHome.labels) === JSON.stringify(['≤5 km', '5–10 km', '10–20 km', '20–50 km', '50–100 km', '100–200 km', '>200 km']) && matrixHome.colCounts.reduce((a, b) => a + b, 0) === 213 && matrixHome.chips === 1694 && matrixHome.rows === 12 && matrixHome.hint === 0 && matrixHome.maxHeight.endsWith('px') && matrixHomeMaxH > 0 && matrixHomeMaxH <= 720 && matrixHome.overflowX === 'auto' && matrixHome.overflowY === 'auto' && matrixHome.headerPos === 'sticky' && matrixHome.headerTop === '0px' && matrixHome.headerBg === matrixHomeOpaque && matrixHome.headerZ === '3' && matrixHome.colPos === 'sticky' && matrixHome.colTop === '0px' && matrixHome.colBg === matrixHomeOpaque && matrixHome.colZ === '3' && matrixHome.cornerPos === 'sticky' && matrixHome.cornerLeft === '0px' && matrixHome.cornerTop === '0px' && matrixHome.cornerBg === matrixHomeOpaque && matrixHome.cornerZ === '4' && matrixHome.seasonPos === 'sticky' && matrixHome.seasonLeft === '0px' && matrixHome.seasonBg === matrixHomeOpaque && matrixHome.seasonZ === '2' && matrixHome.stickyScroll.scrollTop > 0 && matrixHome.stickyScroll.scrollLeft > 0 && Math.abs(matrixHome.stickyScroll.headerTopAfter - matrixHome.stickyScroll.headerTopBefore) <= 1 && matrixHome.stickyScroll.firstRowTopBefore - matrixHome.stickyScroll.firstRowTopAfter > 100 && Math.abs(matrixHome.stickyScroll.seasonLeftAfter - matrixHome.stickyScroll.seasonLeftBefore) <= 1 && Math.abs(matrixHome.stickyScroll.cornerTopAfter - matrixHome.stickyScroll.wrapTop) <= 2 && Math.abs(matrixHome.stickyScroll.cornerLeftAfter - matrixHome.stickyScroll.wrapLeft) <= 2 && matrixHome.stickyScroll.restored && mxWideHiddenShapeOk(matrixWideDefault) && matrixWideDefault.bar && matrixWideDefault.note === '默认隐藏 50 km 以上距离列' && matrixWideDefault.toggle && matrixWideDefault.toggleVisible && matrixWideDefault.toggleText === '显示 50 km 以上' && matrixWideDefault.togglePressed === 'false' && matrixWideDefault.toggleControls === 'ledger-matrix' && matrixWideDefault.toggleType === 'button' && matrixWideDefault.toggleH >= 36 && matrixWideDefault.toggleRight <= matrixWideDefault.vw && matrixWideDefault.barSW <= matrixWideDefault.barCW + 1 && matrixWideDefault.sw <= matrixWideDefault.cw + 1 && matrixWideDefault.hScroll.canScroll && matrixWideDefault.hScroll.left > 0 && matrixWideDefault.hScroll.restored && matrixWideDefault.hScroll.seasonSticky && matrixWideDefault.hScroll.cornerSticky && matrixWideDefault.announcer === '筛出 213 项' && mxWideShownShapeOk(matrixWideShown) && matrixWideShown.note === '已显示 50 km 以上距离列' && matrixWideShown.toggleText === '隐藏 50 km 以上' && matrixWideShown.togglePressed === 'true' && matrixWideShown.toggleControls === 'ledger-matrix' && matrixWideShown.toggleFocused && matrixWideShown.announcer === '已显示 50 km 以上距离列，筛出 213 项' && matrixWideShown.headerPos === 'sticky' && matrixWideShown.seasonPos === 'sticky' && matrixWideShown.hScroll.canScroll && matrixWideShown.hScroll.left > 0 && matrixWideShown.hScroll.restored && matrixWideShown.hScroll.seasonSticky && matrixWideShown.hScroll.cornerSticky && mxWideHiddenShapeOk(matrixWideRehidden) && matrixWideRehidden.note === '默认隐藏 50 km 以上距离列' && matrixWideRehidden.toggleText === '显示 50 km 以上' && matrixWideRehidden.togglePressed === 'false' && matrixWideRehidden.toggleFocused && matrixWideRehidden.announcer === '已隐藏 50 km 以上距离列，筛出 213 项' && mxWideHiddenShapeOk(matrixWideAfterLeave) && matrixWideAfterLeave.note === '默认隐藏 50 km 以上距离列' && matrixWideAfterLeave.toggleText === '显示 50 km 以上' && matrixWideAfterLeave.togglePressed === 'false' && !matrixWideAfterLeave.toggleFocused && matrixWideAfterLeave.announcer === '筛出 213 项', JSON.stringify({ maxHeight: matrixHome.maxHeight, overflow: matrixHome.overflowX + '|' + matrixHome.overflowY, header: matrixHome.headerPos + '|' + matrixHome.headerTop + '|' + matrixHome.headerBg + '|z' + matrixHome.headerZ, col: matrixHome.colPos + '|' + matrixHome.colTop + '|' + matrixHome.colBg + '|z' + matrixHome.colZ, corner: matrixHome.cornerPos + '|' + matrixHome.cornerLeft + '|' + matrixHome.cornerTop + '|' + matrixHome.cornerBg + '|z' + matrixHome.cornerZ, season: matrixHome.seasonPos + '|' + matrixHome.seasonLeft + '|' + matrixHome.seasonBg + '|z' + matrixHome.seasonZ, stickyScroll: matrixHome.stickyScroll, wideDefault: { tableClass: matrixWideDefault.tableClass, vis: matrixWideDefault.visibleHeaders, hid: matrixWideDefault.hiddenHeaders, toggle: matrixWideDefault.toggleText, pressed: matrixWideDefault.togglePressed, note: matrixWideDefault.note, h: matrixWideDefault.toggleH, hScroll: matrixWideDefault.hScroll }, wideShown: { tableClass: matrixWideShown.tableClass, vis: matrixWideShown.visibleHeaders, toggle: matrixWideShown.toggleText, pressed: matrixWideShown.togglePressed, focus: matrixWideShown.toggleFocused, announcer: matrixWideShown.announcer, headerPos: matrixWideShown.headerPos, seasonPos: matrixWideShown.seasonPos, hScroll: matrixWideShown.hScroll }, wideRehidden: { tableClass: matrixWideRehidden.tableClass, vis: matrixWideRehidden.visibleHeaders, toggle: matrixWideRehidden.toggleText, pressed: matrixWideRehidden.togglePressed, focus: matrixWideRehidden.toggleFocused, announcer: matrixWideRehidden.announcer }, wideAfterLeave: { tableClass: matrixWideAfterLeave.tableClass, vis: matrixWideAfterLeave.visibleHeaders, toggle: matrixWideAfterLeave.toggleText, pressed: matrixWideAfterLeave.togglePressed, announcer: matrixWideAfterLeave.announcer } }));
 await noOverflow('桌面权益清单二维表');
 await shot('desktop-benefits-matrix.png');
 await page.evaluate(() => { RoamApp.state.home = null; RoamApp.refresh(); }); await settle();
@@ -1702,6 +1825,9 @@ const matrixUnknown = await page.evaluate(() => {
   const counts = heads.slice(1).map(th => Number((th.querySelector('.mx-col-count')?.textContent || '0').trim()));
   const chip201 = table ? table.querySelector('.mx-chip[data-id="201"]') : null;
   const cell201 = chip201 ? chip201.closest('td') : null;
+  const colHeads = table ? [...table.querySelectorAll('thead th.mx-col')] : [];
+  const colVis = (el) => getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0;
+  const colLabel = (th) => th.querySelector('.mx-col-label')?.textContent.trim() || '';
   const result = {
     heads: heads.length,
     labels: labels,
@@ -1712,7 +1838,12 @@ const matrixUnknown = await page.evaluate(() => {
     aria: chip201 ? chip201.getAttribute('aria-label') || '' : '',
     title: chip201 ? chip201.getAttribute('title') || '' : '',
     chips: table ? table.querySelectorAll('.mx-chip').length : 0,
-    rows: table ? table.querySelectorAll('tbody tr').length : 0
+    rows: table ? table.querySelectorAll('tbody tr').length : 0,
+    tableHidden: !!(table && table.classList.contains('is-wide-hidden')),
+    visibleLabels: colHeads.filter(colVis).map(colLabel),
+    hiddenLabels: colHeads.filter(th => !colVis(th)).map(colLabel),
+    cellDisplay: cell201 ? getComputedStyle(cell201).display : '',
+    toggle: document.querySelectorAll('.matrix-wide-toggle').length
   };
   if (saved) window.ROAM_COORDS['201'] = saved;
   RoamApp.state.home = null;
@@ -1721,9 +1852,11 @@ const matrixUnknown = await page.evaluate(() => {
   result.afterHeads = after ? after.querySelectorAll('thead th').length : 0;
   result.afterHint = document.querySelector('.matrix-hint')?.textContent || '';
   result.afterChips = after ? after.querySelectorAll('.mx-chip').length : 0;
+  result.afterToggle = document.querySelectorAll('.matrix-wide-toggle').length;
+  result.afterTableClass = after ? after.className : '';
   return result;
 });
-check('二维表缺坐标归入「距离未知」列且读屏距离写距离未知，清家后恢复单列「未设家」', matrixUnknown.heads === 9 && matrixUnknown.labels.length === 8 && matrixUnknown.labels[7] === '距离未知' && matrixUnknown.counts[7] === 1 && matrixUnknown.counts.reduce((a, b) => a + b, 0) === 213 && matrixUnknown.chip201 && matrixUnknown.cellIndex === 8 && matrixUnknown.cellText.includes('陕西历史博物馆') && matrixUnknown.aria.includes('距离未知') && matrixUnknown.title.includes('距离未知') && !matrixUnknown.aria.includes('· — ·') && matrixUnknown.chips === 1694 && matrixUnknown.rows === 12 && matrixUnknown.afterHeads === 2 && matrixUnknown.afterHint.includes('设家') && matrixUnknown.afterChips === 1694, JSON.stringify(matrixUnknown));
+check('二维表缺坐标归入「距离未知」列且读屏距离写距离未知（宽列仍默认隐藏、未知列可见），清家后恢复单列「未设家」且无控制条', matrixUnknown.heads === 9 && matrixUnknown.labels.length === 8 && matrixUnknown.labels[7] === '距离未知' && matrixUnknown.counts[7] === 1 && matrixUnknown.counts.reduce((a, b) => a + b, 0) === 213 && matrixUnknown.chip201 && matrixUnknown.cellIndex === 8 && matrixUnknown.cellText.includes('陕西历史博物馆') && matrixUnknown.aria.includes('距离未知') && matrixUnknown.title.includes('距离未知') && !matrixUnknown.aria.includes('· — ·') && matrixUnknown.chips === 1694 && matrixUnknown.rows === 12 && matrixUnknown.tableHidden && JSON.stringify(matrixUnknown.visibleLabels) === JSON.stringify(['≤5 km', '5–10 km', '10–20 km', '20–50 km', '距离未知']) && JSON.stringify(matrixUnknown.hiddenLabels) === JSON.stringify(['50–100 km', '100–200 km', '>200 km']) && matrixUnknown.cellDisplay !== 'none' && matrixUnknown.toggle === 1 && matrixUnknown.afterHeads === 2 && matrixUnknown.afterHint.includes('设家') && matrixUnknown.afterChips === 1694 && matrixUnknown.afterToggle === 0 && !matrixUnknown.afterTableClass.split(/\s+/).includes('is-wide-hidden'), JSON.stringify(matrixUnknown));
 await page.selectOption('#filter-city', '西安'); await settle();
 const matrixFiltered = await page.evaluate(() => ({ table: !!document.querySelector('.ledger-matrix'), chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, summary: document.querySelector('.filter-summary').innerText, rowChips: [...document.querySelectorAll('.ledger-matrix tbody tr')].reduce((s, tr) => s + tr.querySelectorAll('.mx-chip').length, 0), rows: document.querySelectorAll('.ledger-matrix tbody tr').length }));
 check('二维表沿用筛选：西安 66 处按适宜月份展开 565 个 chip、仍 12 行且保持二维表视图', matrixFiltered.table && matrixFiltered.chips === 565 && matrixFiltered.rowChips === 565 && matrixFiltered.rows === 12 && matrixFiltered.summary.includes('筛出 66 项'), JSON.stringify(matrixFiltered));
@@ -1734,11 +1867,11 @@ check('带城市筛选再切二维表保留 565 个 chip 与西安市筛选', (a
 await page.locator('.filter-bar [data-action="clear-filters"]').click(); await settle();
 check('二维表清空筛选恢复 1694 个 chip 且仍为二维表', (await page.locator('.ledger-matrix').count()) === 1 && (await page.locator('.ledger-matrix .mx-chip').count()) === 1694);
 await page.fill('#benefit-search', '滑雪'); await settle();
-const matrixSearch = await page.evaluate(() => ({ chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, ids: new Set([...document.querySelectorAll('.ledger-matrix .mx-chip')].map(c => c.getAttribute('data-id'))).size, text: document.querySelector('#benefit-results').innerText, table: !!document.querySelector('.ledger-matrix') }));
-check('二维表搜索「滑雪」→ 3 处共 27 个 chip 且结果正确', matrixSearch.table && matrixSearch.chips === 27 && matrixSearch.ids === 3 && matrixSearch.text.includes('际华冰雪') && matrixSearch.text.includes('热雪奇迹') && matrixSearch.text.includes('照金'), JSON.stringify({ chips: matrixSearch.chips, ids: matrixSearch.ids }));
+const matrixSearch = await page.evaluate(() => ({ chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, ids: new Set([...document.querySelectorAll('.ledger-matrix .mx-chip')].map(c => c.getAttribute('data-id'))).size, text: document.querySelector('#benefit-results').innerText, table: !!document.querySelector('.ledger-matrix'), wideToggle: document.querySelectorAll('.matrix-wide-toggle').length }));
+check('二维表搜索「滑雪」→ 3 处共 27 个 chip 且结果正确，未设家时无宽列控制条', matrixSearch.table && matrixSearch.chips === 27 && matrixSearch.ids === 3 && matrixSearch.text.includes('际华冰雪') && matrixSearch.text.includes('热雪奇迹') && matrixSearch.text.includes('照金') && matrixSearch.wideToggle === 0, JSON.stringify({ chips: matrixSearch.chips, ids: matrixSearch.ids, wideToggle: matrixSearch.wideToggle }));
 await page.fill('#benefit-search', '不存在的关键词xyz'); await settle();
-const matrixEmpty = await page.evaluate(() => ({ empty: !!document.querySelector('.empty-state--ledger'), table: !!document.querySelector('.ledger-matrix'), toggle: document.querySelectorAll('.filter-bar [data-action="benefit-view"]').length, pressed: document.querySelector('[data-action="benefit-view"][data-view="matrix"]')?.getAttribute('aria-pressed') || '' }));
-check('二维表无结果显示空态且切换按钮保留', matrixEmpty.empty && !matrixEmpty.table && matrixEmpty.toggle === 2 && matrixEmpty.pressed === 'true', JSON.stringify(matrixEmpty));
+const matrixEmpty = await page.evaluate(() => ({ empty: !!document.querySelector('.empty-state--ledger'), table: !!document.querySelector('.ledger-matrix'), toggle: document.querySelectorAll('.filter-bar [data-action="benefit-view"]').length, pressed: document.querySelector('[data-action="benefit-view"][data-view="matrix"]')?.getAttribute('aria-pressed') || '', wideToggle: document.querySelectorAll('.matrix-wide-toggle').length, wideBar: document.querySelectorAll('.matrix-wide-bar').length }));
+check('二维表无结果显示空态且切换按钮保留，且不渲染宽列控制条', matrixEmpty.empty && !matrixEmpty.table && matrixEmpty.toggle === 2 && matrixEmpty.pressed === 'true' && matrixEmpty.wideToggle === 0 && matrixEmpty.wideBar === 0, JSON.stringify(matrixEmpty));
 await page.locator('.empty-state--ledger [data-action="clear-filters"]').click(); await settle();
 check('二维表空态清空筛选恢复 1694 个 chip', (await page.locator('.ledger-matrix .mx-chip').count()) === 1694 && (await page.locator('#benefit-search').inputValue()) === '');
 await page.locator('.ledger-matrix .mx-row.is-season .mx-chip[data-id="201"]').click();
@@ -3417,9 +3550,17 @@ await mShot('mobile-benefits.png');
 
 // 移动端二维表
 await mp.locator('[data-action="benefit-view"][data-view="matrix"]').click(); await mp.waitForTimeout(200);
-const mMxUnset = await mp.evaluate(() => ({ heads: [...document.querySelectorAll('.ledger-matrix thead th')].map(th => th.innerText.replace(/\s+/g, ' ').trim()), rows: document.querySelectorAll('.ledger-matrix tbody tr').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapMaxHeight: getComputedStyle(document.querySelector('.ledger-matrix-wrap')).maxHeight, headerPos: getComputedStyle(document.querySelector('.ledger-matrix thead th.mx-col')).position }));
-check('移动端二维表未设家单列、12 个月份行 1694 个 chip 且页面不横向溢出', mMxUnset.heads.length === 2 && mMxUnset.heads[1].includes('未设家') && mMxUnset.rows === 12 && mMxUnset.chips === 1694 && mMxUnset.sw <= mMxUnset.cw + 1 && mMxUnset.wrapMaxHeight === 'none' && mMxUnset.headerPos === 'static', JSON.stringify(mMxUnset));
+const mMxUnset = await mp.evaluate(() => ({ heads: [...document.querySelectorAll('.ledger-matrix thead th')].map(th => th.innerText.replace(/\s+/g, ' ').trim()), rows: document.querySelectorAll('.ledger-matrix tbody tr').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapMaxHeight: getComputedStyle(document.querySelector('.ledger-matrix-wrap')).maxHeight, headerPos: getComputedStyle(document.querySelector('.ledger-matrix thead th.mx-col')).position, wideToggle: document.querySelectorAll('.matrix-wide-toggle').length, wideBar: document.querySelectorAll('.matrix-wide-bar').length }));
+check('移动端二维表未设家单列、12 个月份行 1694 个 chip 且页面不横向溢出、无宽列控制条', mMxUnset.heads.length === 2 && mMxUnset.heads[1].includes('未设家') && mMxUnset.rows === 12 && mMxUnset.chips === 1694 && mMxUnset.sw <= mMxUnset.cw + 1 && mMxUnset.wrapMaxHeight === 'none' && mMxUnset.headerPos === 'static' && mMxUnset.wideToggle === 0 && mMxUnset.wideBar === 0, JSON.stringify(mMxUnset));
 await mp.evaluate(() => { RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh(); }); await mp.waitForTimeout(200);
+const mMxWideDefault = await mp.evaluate(matrixWideProbe);
+const mMxWideToggle = mp.locator('.matrix-wide-toggle');
+if (await mMxWideToggle.count()) await mMxWideToggle.click();
+await mp.waitForTimeout(160);
+const mMxWideShown = await mp.evaluate(matrixWideProbe);
+if (await mMxWideToggle.count()) await mMxWideToggle.click();
+await mp.waitForTimeout(160);
+const mMxWideRehidden = await mp.evaluate(matrixWideProbe);
 const mMxHome = await mp.evaluate(() => {
   const wrap = document.querySelector('.ledger-matrix-wrap'); const seasonTh = document.querySelector('.ledger-matrix tbody th'); const corner = document.querySelector('.ledger-matrix thead .mx-corner'); const headerTh = document.querySelector('.ledger-matrix thead th.mx-col'); const r = wrap.getBoundingClientRect(); const wrapCS = getComputedStyle(wrap);
   const seasonLeftBefore = seasonTh.getBoundingClientRect().left; const cornerLeftBefore = corner ? corner.getBoundingClientRect().left : 0;
@@ -3428,7 +3569,7 @@ const mMxHome = await mp.evaluate(() => {
   wrap.scrollLeft = 0;
   return { labels: [...document.querySelectorAll('.ledger-matrix thead th')].slice(1).map(th => th.querySelector('.mx-col-label')?.textContent.trim() || ''), heads: document.querySelectorAll('.ledger-matrix thead th').length, rows: document.querySelectorAll('.ledger-matrix tbody tr').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapSW: wrap.scrollWidth, wrapCW: wrap.clientWidth, wrapSH: wrap.scrollHeight, wrapCH: wrap.clientHeight, wrapLeft: Math.round(r.left), wrapRight: Math.round(r.right), vw: window.innerWidth, sticky: getComputedStyle(seasonTh).position, seasonLeft: getComputedStyle(seasonTh).left, seasonBg: getComputedStyle(seasonTh).backgroundColor, cornerSticky: corner ? getComputedStyle(corner).position : '', cornerLeft: corner ? getComputedStyle(corner).left : '', overflowX: wrapCS.overflowX, overflowY: wrapCS.overflowY, wrapMaxHeight: wrapCS.maxHeight, headerPos: headerTh ? getComputedStyle(headerTh).position : '', headerTop: headerTh ? getComputedStyle(headerTh).top : '', hScrollLeft, seasonLeftBefore, seasonLeftAfter, cornerLeftBefore, cornerLeftAfter, hScrollRestored: wrap.scrollLeft === 0 };
 });
-check('移动端设家后二维表 12 行 7 档内部横向滚动、首列与表头角落固定、页面不溢出', mMxHome.heads === 8 && mMxHome.rows === 12 && mMxHome.labels[0] === '≤5 km' && mMxHome.labels[6] === '>200 km' && mMxHome.chips === 1694 && mMxHome.sw <= mMxHome.cw + 1 && mMxHome.wrapSW > mMxHome.wrapCW && mMxHome.wrapLeft >= 0 && mMxHome.wrapRight <= mMxHome.vw && mMxHome.sticky === 'sticky' && mMxHome.seasonLeft === '0px' && mMxHome.seasonBg !== 'rgba(0, 0, 0, 0)' && mMxHome.cornerSticky === 'sticky' && mMxHome.cornerLeft === '0px' && (mMxHome.overflowX === 'auto' || mMxHome.overflowX === 'scroll') && mMxHome.wrapMaxHeight === 'none' && mMxHome.wrapSH <= mMxHome.wrapCH + 1 && mMxHome.headerPos === 'static' && mMxHome.hScrollLeft > 0 && Math.abs(mMxHome.seasonLeftAfter - mMxHome.seasonLeftBefore) <= 1 && Math.abs(mMxHome.cornerLeftAfter - mMxHome.cornerLeftBefore) <= 1 && mMxHome.hScrollRestored, JSON.stringify(mMxHome));
+check('移动端设家后二维表默认隐藏 50 km 以上三档、4 窄列可见且切换按钮不溢出，展开后可横向滚动、页面不溢出，再点恢复隐藏；12 行内部横向滚动、首列与表头角落固定', mMxHome.heads === 8 && mMxHome.rows === 12 && mMxHome.labels[0] === '≤5 km' && mMxHome.labels[6] === '>200 km' && mMxHome.chips === 1694 && mMxHome.sw <= mMxHome.cw + 1 && mMxHome.wrapSW > mMxHome.wrapCW && mMxHome.wrapLeft >= 0 && mMxHome.wrapRight <= mMxHome.vw && mMxHome.sticky === 'sticky' && mMxHome.seasonLeft === '0px' && mMxHome.seasonBg !== 'rgba(0, 0, 0, 0)' && mMxHome.cornerSticky === 'sticky' && mMxHome.cornerLeft === '0px' && (mMxHome.overflowX === 'auto' || mMxHome.overflowX === 'scroll') && mMxHome.wrapMaxHeight === 'none' && mMxHome.wrapSH <= mMxHome.wrapCH + 1 && mMxHome.headerPos === 'static' && mMxHome.hScrollLeft > 0 && Math.abs(mMxHome.seasonLeftAfter - mMxHome.seasonLeftBefore) <= 1 && Math.abs(mMxHome.cornerLeftAfter - mMxHome.cornerLeftBefore) <= 1 && mMxHome.hScrollRestored && mxWideMobileHiddenOk(mMxWideDefault) && mMxWideDefault.announcer === '筛出 213 项' && mxWideMobileShownOk(mMxWideShown) && mMxWideShown.announcer === '已显示 50 km 以上距离列，筛出 213 项' && mxWideMobileHiddenOk(mMxWideRehidden) && mMxWideRehidden.announcer === '已隐藏 50 km 以上距离列，筛出 213 项', JSON.stringify({ mMxHome, wideDefault: { cls: mMxWideDefault.tableClass, vis: mMxWideDefault.visibleHeaders, hid: mMxWideDefault.hiddenHeaders, toggle: mMxWideDefault.toggleText, pressed: mMxWideDefault.togglePressed, h: mMxWideDefault.toggleH, l: mMxWideDefault.toggleLeft, r: mMxWideDefault.toggleRight, barSW: mMxWideDefault.barSW, barCW: mMxWideDefault.barCW, sw: mMxWideDefault.sw, cw: mMxWideDefault.cw, hScroll: mMxWideDefault.hScroll }, wideShown: { cls: mMxWideShown.tableClass, vis: mMxWideShown.visibleHeaders, toggle: mMxWideShown.toggleText, pressed: mMxWideShown.togglePressed, h: mMxWideShown.toggleH, barSW: mMxWideShown.barSW, barCW: mMxWideShown.barCW, sw: mMxWideShown.sw, cw: mMxWideShown.cw, hScroll: mMxWideShown.hScroll }, wideRehidden: { cls: mMxWideRehidden.tableClass, vis: mMxWideRehidden.visibleHeaders, toggle: mMxWideRehidden.toggleText, pressed: mMxWideRehidden.togglePressed } }));
 await hideToasts(mp);
 await mp.evaluate(() => { document.querySelectorAll('.tabbar').forEach(t => { t.style.visibility = 'hidden'; }); window.scrollTo(0, 0); });
 await mp.waitForTimeout(100);
@@ -3614,9 +3755,17 @@ const xSearch = await xp.evaluate(() => {
 });
 check('320px 权益搜索框：放大镜与 / 提示不压文字', xSearch.pl >= 44 && xSearch.pr >= 56 && xSearch.svgRight <= xSearch.textLeft - 8 && xSearch.kbdLeft >= xSearch.textRight + 8, JSON.stringify(xSearch));
 await xp.locator('[data-action="benefit-view"][data-view="matrix"]').click(); await xp.waitForTimeout(150);
-const xMx = await xp.evaluate(() => { const wrap = document.querySelector('.ledger-matrix-wrap'); const th = document.querySelector('.ledger-matrix tbody th'); const r = wrap ? wrap.getBoundingClientRect() : null; const headerTh = document.querySelector('.ledger-matrix thead th.mx-col'); return { table: !!document.querySelector('.ledger-matrix'), heads: document.querySelectorAll('.ledger-matrix thead th').length, rows: document.querySelectorAll('.ledger-matrix tbody tr').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapRight: r ? Math.round(r.right) : 0, sticky: th ? getComputedStyle(th).position : '', wrapMaxHeight: wrap ? getComputedStyle(wrap).maxHeight : '', headerPos: headerTh ? getComputedStyle(headerTh).position : '' }; });
-check('320px 二维表未设家单列、12 个月份行 1694 个 chip、无页面横向溢出且月份列固定', xMx.table && xMx.heads === 2 && xMx.rows === 12 && xMx.chips === 1694 && xMx.sw <= xMx.cw + 1 && xMx.wrapRight <= 320 && xMx.sticky === 'sticky' && xMx.wrapMaxHeight === 'none' && xMx.headerPos === 'static', JSON.stringify(xMx));
+const xMx = await xp.evaluate(() => { const wrap = document.querySelector('.ledger-matrix-wrap'); const th = document.querySelector('.ledger-matrix tbody th'); const r = wrap ? wrap.getBoundingClientRect() : null; const headerTh = document.querySelector('.ledger-matrix thead th.mx-col'); return { table: !!document.querySelector('.ledger-matrix'), heads: document.querySelectorAll('.ledger-matrix thead th').length, rows: document.querySelectorAll('.ledger-matrix tbody tr').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapRight: r ? Math.round(r.right) : 0, sticky: th ? getComputedStyle(th).position : '', wrapMaxHeight: wrap ? getComputedStyle(wrap).maxHeight : '', headerPos: headerTh ? getComputedStyle(headerTh).position : '', wideToggle: document.querySelectorAll('.matrix-wide-toggle').length, wideBar: document.querySelectorAll('.matrix-wide-bar').length }; });
+check('320px 二维表未设家单列、12 个月份行 1694 个 chip、无页面横向溢出且月份列固定、无宽列控制条', xMx.table && xMx.heads === 2 && xMx.rows === 12 && xMx.chips === 1694 && xMx.sw <= xMx.cw + 1 && xMx.wrapRight <= 320 && xMx.sticky === 'sticky' && xMx.wrapMaxHeight === 'none' && xMx.headerPos === 'static' && xMx.wideToggle === 0 && xMx.wideBar === 0, JSON.stringify(xMx));
 await xp.evaluate(() => { RoamApp.state.home = { lng: 108.94, lat: 34.26 }; RoamApp.refresh(); }); await xp.waitForTimeout(150);
+const xMxWideDefault = await xp.evaluate(matrixWideProbe);
+const xMxWideToggle = xp.locator('.matrix-wide-toggle');
+if (await xMxWideToggle.count()) await xMxWideToggle.click();
+await xp.waitForTimeout(160);
+const xMxWideShown = await xp.evaluate(matrixWideProbe);
+if (await xMxWideToggle.count()) await xMxWideToggle.click();
+await xp.waitForTimeout(160);
+const xMxWideRehidden = await xp.evaluate(matrixWideProbe);
 const xMxHome = await xp.evaluate(() => {
   const wrap = document.querySelector('.ledger-matrix-wrap'); const seasonTh = document.querySelector('.ledger-matrix tbody th'); const corner = document.querySelector('.ledger-matrix thead .mx-corner'); const headerTh = document.querySelector('.ledger-matrix thead th.mx-col'); const wrapCS = getComputedStyle(wrap);
   const seasonLeftBefore = seasonTh.getBoundingClientRect().left; const cornerLeftBefore = corner ? corner.getBoundingClientRect().left : 0;
@@ -3625,7 +3774,7 @@ const xMxHome = await xp.evaluate(() => {
   wrap.scrollLeft = 0;
   return { heads: document.querySelectorAll('.ledger-matrix thead th').length, rows: document.querySelectorAll('.ledger-matrix tbody tr').length, chips: document.querySelectorAll('.ledger-matrix .mx-chip').length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, wrapSW: wrap.scrollWidth, wrapCW: wrap.clientWidth, wrapSH: wrap.scrollHeight, wrapCH: wrap.clientHeight, wrapRight: Math.round(wrap.getBoundingClientRect().right), wrapMaxHeight: wrapCS.maxHeight, overflowX: wrapCS.overflowX, sticky: getComputedStyle(seasonTh).position, seasonLeft: getComputedStyle(seasonTh).left, seasonBg: getComputedStyle(seasonTh).backgroundColor, cornerSticky: corner ? getComputedStyle(corner).position : '', cornerLeft: corner ? getComputedStyle(corner).left : '', headerPos: headerTh ? getComputedStyle(headerTh).position : '', hScrollLeft, seasonLeftBefore, seasonLeftAfter, cornerLeftBefore, cornerLeftAfter, hScrollRestored: wrap.scrollLeft === 0 };
 });
-check('320px 设家后二维表 12 行在自身容器内横向滚动且不撑破页面', xMxHome.heads === 8 && xMxHome.rows === 12 && xMxHome.chips === 1694 && xMxHome.sw <= xMxHome.cw + 1 && xMxHome.wrapSW > xMxHome.wrapCW && xMxHome.wrapRight <= 320 && xMxHome.wrapMaxHeight === 'none' && xMxHome.wrapSH <= xMxHome.wrapCH + 1 && (xMxHome.overflowX === 'auto' || xMxHome.overflowX === 'scroll') && xMxHome.sticky === 'sticky' && xMxHome.seasonLeft === '0px' && xMxHome.seasonBg !== 'rgba(0, 0, 0, 0)' && xMxHome.cornerSticky === 'sticky' && xMxHome.cornerLeft === '0px' && xMxHome.headerPos === 'static' && xMxHome.hScrollLeft > 0 && Math.abs(xMxHome.seasonLeftAfter - xMxHome.seasonLeftBefore) <= 1 && Math.abs(xMxHome.cornerLeftAfter - xMxHome.cornerLeftBefore) <= 1 && xMxHome.hScrollRestored, JSON.stringify(xMxHome));
+check('320px 设家后二维表默认隐藏 50 km 以上三档、4 窄列可见且切换按钮不溢出，展开后可横向滚动、页面不溢出，再点恢复隐藏；12 行在自身容器内横向滚动且不撑破页面', xMxHome.heads === 8 && xMxHome.rows === 12 && xMxHome.chips === 1694 && xMxHome.sw <= xMxHome.cw + 1 && xMxHome.wrapSW > xMxHome.wrapCW && xMxHome.wrapRight <= 320 && xMxHome.wrapMaxHeight === 'none' && xMxHome.wrapSH <= xMxHome.wrapCH + 1 && (xMxHome.overflowX === 'auto' || xMxHome.overflowX === 'scroll') && xMxHome.sticky === 'sticky' && xMxHome.seasonLeft === '0px' && xMxHome.seasonBg !== 'rgba(0, 0, 0, 0)' && xMxHome.cornerSticky === 'sticky' && xMxHome.cornerLeft === '0px' && xMxHome.headerPos === 'static' && xMxHome.hScrollLeft > 0 && Math.abs(xMxHome.seasonLeftAfter - xMxHome.seasonLeftBefore) <= 1 && Math.abs(xMxHome.cornerLeftAfter - xMxHome.cornerLeftBefore) <= 1 && xMxHome.hScrollRestored && mxWideMobileHiddenOk(xMxWideDefault) && xMxWideDefault.announcer === '筛出 213 项' && mxWideMobileShownOk(xMxWideShown) && xMxWideShown.announcer === '已显示 50 km 以上距离列，筛出 213 项' && mxWideMobileHiddenOk(xMxWideRehidden) && xMxWideRehidden.announcer === '已隐藏 50 km 以上距离列，筛出 213 项', JSON.stringify({ xMxHome, wideDefault: { cls: xMxWideDefault.tableClass, vis: xMxWideDefault.visibleHeaders, hid: xMxWideDefault.hiddenHeaders, toggle: xMxWideDefault.toggleText, pressed: xMxWideDefault.togglePressed, h: xMxWideDefault.toggleH, l: xMxWideDefault.toggleLeft, r: xMxWideDefault.toggleRight, barSW: xMxWideDefault.barSW, barCW: xMxWideDefault.barCW, sw: xMxWideDefault.sw, cw: xMxWideDefault.cw, hScroll: xMxWideDefault.hScroll }, wideShown: { cls: xMxWideShown.tableClass, vis: xMxWideShown.visibleHeaders, toggle: xMxWideShown.toggleText, pressed: xMxWideShown.togglePressed, h: xMxWideShown.toggleH, barSW: xMxWideShown.barSW, barCW: xMxWideShown.barCW, sw: xMxWideShown.sw, cw: xMxWideShown.cw, hScroll: xMxWideShown.hScroll }, wideRehidden: { cls: xMxWideRehidden.tableClass, vis: xMxWideRehidden.visibleHeaders, toggle: xMxWideRehidden.toggleText, pressed: xMxWideRehidden.togglePressed } }));
 await xp.evaluate(() => { RoamApp.state.home = null; RoamApp.refresh(); }); await xp.waitForTimeout(150);
 await xp.locator('[data-action="benefit-view"][data-view="list"]').click(); await xp.waitForTimeout(150);
 check('320px 切回明细视图恢复 213 张卡片', (await xp.locator('.ledger-row').count()) === 213 && (await xp.locator('.ledger-matrix').count()) === 0);
