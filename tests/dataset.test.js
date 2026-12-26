@@ -870,7 +870,7 @@ assert.strictEqual(typeof sandbox.window.ROAM_MAP_CONFIG.key, 'string', 'ROAM_MA
 assert.strictEqual(typeof sandbox.window.ROAM_MAP_CONFIG.securityJsCode, 'string', 'ROAM_MAP_CONFIG.securityJsCode 应为字符串');
 
 const swText = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
-assert.ok(swText.includes('guanzhong-roam-2027-v24'), 'Service Worker 缓存名应升级为 v24');
+assert.ok(swText.includes('guanzhong-roam-2027-v25'), 'Service Worker 缓存名应升级为 v25');
 assert.ok(!swText.includes('guanzhong-roam-2027-v23'), 'Service Worker 不应残留 v23');
 assert.ok(!swText.includes('guanzhong-roam-2027-v22'), 'Service Worker 不应残留 v22');
 assert.ok(!swText.includes('guanzhong-roam-2027-v21'), 'Service Worker 不应残留 v21');

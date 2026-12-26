@@ -201,6 +201,8 @@ test('筛选：城市、等级、类别、权益类型组合', () => {
   assert.strictEqual(discount.length, 8);
   const shows = core.filterAttractions(attractions, { category: '演艺演出', city: '西安' }, []);
   assert.strictEqual(shows.length, 6);
+  const noGrade = core.filterAttractions(attractions, { grade: '—' }, []);
+  assert.ok(noGrade.length > 0 && noGrade.every((a) => a.grade === '—'));
 });
 
 test('筛选：状态区分未用、还有次数、已用完、去过', () => {
@@ -254,7 +256,10 @@ test('地图筛选与权益清单共用同一套条件', () => {
     { status: 'visited' },
     { query: '景交车 金顶 自理 道教名山 世界遗产 索道' },
     { query: '周一闭馆不可用' },
-    { query: '滑雪' }
+    { query: '滑雪' },
+    { month: 12 },
+    { month: '12', city: '西安' },
+    { month: '7', benefit: 'free' }
   ];
   combos.forEach((f) => {
     const expected = core.filterAttractions(attractions, f, visits).map((a) => a.id);
@@ -270,6 +275,14 @@ test('地图筛选与权益清单共用同一套条件', () => {
   const all = core.selectMapAttractions(attractions, [], { bookable: 'bogus' });
   assert.strictEqual(all.items.length, 100);
   assert.strictEqual(all.total, 100);
+  assert.strictEqual(core.filterAttractions(attractions, { month: 'all' }, []).length, 100);
+  assert.strictEqual(core.filterAttractions(attractions, { month: '' }, []).length, 100);
+  const month12 = core.filterAttractions(attractions, { month: 12 }, []);
+  assert.ok(month12.length > 0 && month12.length < 100);
+  assert.ok(month12.every((a) => a.bestMonths.indexOf(12) !== -1));
+  assert.strictEqual(core.filterAttractions(attractions, { month: 13 }, []).length, 0);
+  assert.strictEqual(core.filterAttractions(attractions, { month: 'bogus' }, []).length, 0);
+  assert.deepStrictEqual(core.selectMapAttractions(attractions, [], { month: 12 }).items.map((a) => a.id), month12.map((a) => a.id));
   assert.deepStrictEqual(core.selectMapAttractions(null, null, { status: 'bogus' }), { items: [], total: 0 });
 });
 

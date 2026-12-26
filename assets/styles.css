@@ -469,6 +469,16 @@ ol, ul {
   min-height: 100vh;
 }
 
+/* B1：页面切换 200ms 淡入（减少动态效果时跳过） */
+#main.is-route-enter {
+  animation: route-fade-in 200ms var(--ease) both;
+}
+
+@keyframes route-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 .mobile-top,
 .tabbar {
   display: none;
@@ -2153,6 +2163,10 @@ input[type='date'] {
 }
 
 .filters {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -2161,6 +2175,26 @@ input[type='date'] {
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+
+/* C2：筛选工具栏粘性固定；背景放在伪元素上，保持筛选条无卡片外框。 */
+.filters::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(252, 248, 239, 0.985), rgba(250, 244, 232, 0.97));
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 4px 12px rgba(16, 46, 41, 0.06);
+}
+
+.ledger-sheet > .quick-chips {
+  margin: 0 26px 12px;
+}
+
+.ledger-sheet > .filter-grid {
+  margin: 0 26px 12px;
 }
 
 .filter-tools {
@@ -4484,10 +4518,42 @@ details[open] > .fold-summary .fold-chevron svg {
   gap: 7px;
   padding: 6px 0;
   border-bottom: 1px dashed var(--line);
+  touch-action: pan-y;
 }
 
 .selected-item:last-child {
   border-bottom: 0;
+}
+
+/* B3：拖拽手柄与拖拽状态 */
+.sel-grip {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 22px;
+  cursor: grab;
+  opacity: 0.72;
+  background-image: radial-gradient(circle, var(--ink-faint) 1.2px, transparent 1.5px);
+  background-size: 6px 6px;
+  background-position: 0 2px;
+}
+.selected-item.is-dragging {
+  position: relative;
+  z-index: 4;
+  opacity: 0.94;
+  background: var(--paper-light);
+  border-radius: 2px;
+  box-shadow: 0 6px 16px rgba(16, 46, 41, 0.2);
+}
+.selected-item.is-dragging .sel-grip {
+  cursor: grabbing;
+}
+.selected-item.is-drop-target {
+  box-shadow: inset 0 2px 0 var(--cinnabar);
+}
+body.is-editor-dragging {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .sel-order {
@@ -5527,6 +5593,48 @@ details[open] > .fold-summary .fold-chevron svg {
   border-top-color: var(--cinnabar);
 }
 
+/* B4：入园记录搜索与类型筛选 */
+.timeline-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.timeline-search {
+  flex: 1 1 190px;
+  min-width: 0;
+}
+
+.timeline-type {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.timeline-type select {
+  min-height: 44px;
+  height: 44px;
+  max-width: 100%;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  background-color: var(--paper-light);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+}
+
+.timeline-type select:focus-visible {
+  outline: 2px solid var(--cinnabar);
+  outline-offset: 2px;
+}
+
+.timeline-empty-filter {
+  padding: 18px 12px 8px;
+}
+
 .timeline {
   display: flex;
   flex-direction: column;
@@ -5845,6 +5953,10 @@ details[open] > .fold-summary .fold-chevron svg {
 
   .spine {
     display: none;
+  }
+
+  .ledger-sheet .filters {
+    top: 56px;
   }
 
   .mobile-top {
@@ -6266,6 +6378,14 @@ details[open] > .fold-summary .fold-chevron svg {
     padding: 14px 16px 10px;
   }
 
+  .ledger-sheet > .quick-chips {
+    margin: 0 16px 10px;
+  }
+
+  .ledger-sheet > .filter-grid {
+    margin: 0 16px 10px;
+  }
+
   .ledger-sheet .scope-strip {
     margin-top: 0;
     padding: 12px 16px 15px;
@@ -6283,8 +6403,34 @@ details[open] > .fold-summary .fold-chevron svg {
     margin-top: -2px;
   }
 
-  .filters[data-filters-open="false"] .filter-grid {
+  .filters[data-filters-open="false"] ~ .filter-grid {
     display: none;
+  }
+
+  .filters[data-filters-open="true"] {
+    position: static;
+  }
+
+  /* A4：移动端「月份 × 距离」入口角标，提示还有表格视图 */
+  .filter-bar .view-switch-btn[data-view="matrix"] {
+    position: relative;
+    padding-right: 30px;
+  }
+
+  .filter-bar .view-switch-btn[data-view="matrix"]::after {
+    content: attr(data-badge);
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    padding: 0 4px;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1.5;
+    letter-spacing: 0;
+    color: #FFF7EA;
+    background: var(--cinnabar);
+    border-radius: 999px;
+    pointer-events: none;
   }
 
   .filter-toggle,
@@ -7212,6 +7358,10 @@ details[open] > .fold-summary .fold-chevron svg {
   }
 
   .ticket-stamp {
+    animation: none;
+  }
+
+  #main.is-route-enter {
     animation: none;
   }
 }
@@ -9093,8 +9243,10 @@ body.is-map-route .site-foot {
     bottom: 136px;
     left: 8px;
     width: auto;
-    max-height: 50%;
+    max-height: min(50%, calc(100% - 156px));
     padding: 12px 13px 13px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .map-card-title {
@@ -9232,6 +9384,27 @@ body.is-map-route .site-foot {
 }
 .guide-card.is-done .guide-step {
   background: var(--teal);
+}
+.onboarding-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+.onboarding-foot .section-sub {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-faint);
+}
+.onboarding-foot .btn {
+  flex: 0 0 auto;
+  min-height: 44px;
 }
 .guide-copy {
   flex: 1 1 auto;
@@ -9415,12 +9588,28 @@ body.is-map-route .site-foot {
   color: var(--ink-soft);
 }
 
-/* 参考地点图钉视觉减权：免费开放点线边、付费参考虚线边 */
+/* C3：参考地点图钉淡底色（免费淡绿 / 付费淡橙），保留点线 / 虚线边框 */
 .map-pin--free .map-pin-body {
+  background: #DCE8E2;
   border-style: dotted;
+  border-color: var(--teal);
 }
 .map-pin--paid .map-pin-body {
+  background: #F6E1C8;
   border-style: dashed;
+  border-color: var(--indigo);
+}
+.map-pin--free .map-pin-body .map-pin-cat {
+  stroke: #1F4D42;
+}
+.map-pin--paid .map-pin-body .map-pin-cat {
+  stroke: #2B4275;
+}
+.map-legend-pin.map-pin--free {
+  background: #DCE8E2;
+}
+.map-legend-pin.map-pin--paid {
+  background: #F6E1C8;
 }
 
 /* 参考地点详情坐标提示 */

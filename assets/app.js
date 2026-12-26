@@ -88,7 +88,7 @@
       var value = ui.filters[field.key];
       if (value === field.def) return;
       var text = value;
-      if (field.key === 'grade') text = value + ' 景区';
+      if (field.key === 'grade') text = gradeFilterLabel(value);
       else if (field.key === 'benefit') {
         text = value === 'free' ? '免费权益' : (value === 'discount' ? '补贴票（卡内补差）' : (value === 'freeOpen' ? '免费开放地点' : (value === 'paid' ? '付费参考地点' : value)));
       } else if (field.key === 'status') {
@@ -107,11 +107,22 @@
     return '<option value="' + esc(value) + '"' + (current === value ? ' selected' : '') + '>' + esc(label) + '</option>';
   }
 
+  function gradeFilterLabel(g) {
+    if (!g || g === '—') return '无等级';
+    return g === 'A' ? 'A 级景区' : g + ' 级景区';
+  }
+
+  function gradeDetailLabel(g) {
+    if (!g || g === '—') return '无等级';
+    return g === 'A' ? 'A 级' : g + ' 级';
+  }
+
   function gradeOptionsHTML(current) {
     var html = filterOptionHTML('全部', '全部等级', current);
     GRADES.forEach(function (g) {
-      html += filterOptionHTML(g, g + ' 景区', current);
+      html += filterOptionHTML(g, gradeFilterLabel(g), current);
     });
+    html += filterOptionHTML('—', '无等级', current);
     return html;
   }
 
@@ -337,8 +348,12 @@
     mapFocusInitialized: false,
     swipeGuardUntil: 0,
     nearby: { locating: false, point: null, origin: '', notice: '', tried: false },
+    timelineQuery: '',
+    timelineType: 'all',
     mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', month: 'all', query: '', planId: null, selectedId: null, activePinId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false, justVisitedId: null, focus: false }
   };
+  var routeEnterTimer = null;
+  var editorDragSession = null;
 
   // ————————————————————— 查询辅助 —————————————————————
 
@@ -568,6 +583,22 @@
     if (opts.planId) ui.highlightPlan = opts.planId;
     updateNav();
     render();
+    // B1：页面切换 200ms 淡入；减少动态效果时跳过。
+    if (mainEl) {
+      if (routeEnterTimer) {
+        window.clearTimeout(routeEnterTimer);
+        routeEnterTimer = null;
+      }
+      mainEl.classList.remove('is-route-enter');
+      if (!reducedMotion && prevRoute !== name) {
+        void mainEl.offsetWidth;
+        mainEl.classList.add('is-route-enter');
+        routeEnterTimer = window.setTimeout(function () {
+          mainEl.classList.remove('is-route-enter');
+          routeEnterTimer = null;
+        }, 260);
+      }
+    }
     if (name !== 'map') scrollToTop();
     document.title = ROUTE_META[name].doc + ' · 关中漫游册';
     if (name === 'nearby') enterNearby();
@@ -832,6 +863,10 @@
             );
           }).join('') +
         '</div>' +
+        '<div class="onboarding-foot">' +
+          '<span class="section-sub">不用等三步填完，已经去过的地方现在就能记一笔。</span>' +
+          '<button class="btn btn--primary" type="button" data-action="open-quick-log">' + icon('stamp') + '记下今天这一笔</button>' +
+        '</div>' +
       '</section>'
     );
   }
@@ -915,7 +950,8 @@
     var stats = Core.getStats(ATTRACTIONS, state.visits, state.cardPrice);
     var info = getCardInfo(today);
     var entries = summarizePlans();
-    var monthPicks = monthPickList(3);
+    var onboardingEmpty = state.visits.length === 0 && (!state.activationDate || !Core.normalizePlacePoint(state.home));
+    var monthPicks = monthPickList(5);
     var monthNow = currentMonth();
     var monthHTML = '';
     if (monthPicks.length) {
@@ -1006,13 +1042,13 @@
             '</div>' +
             '<div class="hero-actions">' +
               '<button class="btn btn--gold" type="button" data-action="go-search">' + icon('search') + '翻权益清单</button>' +
-              '<button class="btn btn--ghost-light" type="button" data-action="open-quick-log">' + icon('stamp') + '记下今天这一笔</button>' +
+              (onboardingEmpty ? '' : '<button class="btn btn--ghost-light" type="button" data-action="open-quick-log">' + icon('stamp') + '记下今天这一笔</button>') +
             '</div>' +
           '</div>' +
           '<div class="hero-vertical" aria-hidden="true">一卷山河 · 半部关中</div>' +
         '</section>' +
         ticketHTML(stats, info) +
-        (state.visits.length === 0 && (!state.activationDate || !Core.normalizePlacePoint(state.home)) ? onboardingHTML() : '') +
+        (onboardingEmpty ? onboardingHTML() : '') +
         '<div class="home-grid">' +
           '<section class="folio" aria-labelledby="next-title">' +
             '<div class="section-head">' +
@@ -1538,12 +1574,8 @@
   }
 
   function benefitFilteredSpots() {
-    var filtered = Core.filterAttractions(ALL_SPOTS, ui.filters, state.visits);
-    if (ui.filters.month !== 'all') {
-      var month = Number(ui.filters.month);
-      filtered = filtered.filter(function (a) { return spotSuitableInMonth(a, month); });
-    }
-    return filtered;
+    // 月份等全部条件统一由 RoamCore.filterAttractions 处理（参数 month 对应数据字段 bestMonths）。
+    return Core.filterAttractions(ALL_SPOTS, ui.filters, state.visits);
   }
 
   function renderBenefitResults() {
@@ -1573,7 +1605,7 @@
     var viewSwitchHTML =
       '<div class="view-switch" role="group" aria-label="权益显示方式">' +
         '<button class="view-switch-btn' + (ui.benefitView === 'list' ? ' is-active' : '') + '" type="button" data-action="benefit-view" data-view="list" aria-pressed="' + (ui.benefitView === 'list' ? 'true' : 'false') + '">明细</button>' +
-        '<button class="view-switch-btn' + (ui.benefitView === 'matrix' ? ' is-active' : '') + '" type="button" data-action="benefit-view" data-view="matrix" aria-pressed="' + (ui.benefitView === 'matrix' ? 'true' : 'false') + '">月份 × 距离</button>' +
+        '<button class="view-switch-btn' + (ui.benefitView === 'matrix' ? ' is-active' : '') + '" type="button" data-action="benefit-view" data-view="matrix" data-badge="表格" title="按 12 个月份 × 距离档查看分布" aria-label="月份 × 距离（表格视图）" aria-pressed="' + (ui.benefitView === 'matrix' ? 'true' : 'false') + '">月份 × 距离</button>' +
       '</div>';
 
     var html =
@@ -1715,13 +1747,21 @@
     }
   }
 
-  function syncBenefitResults(opts) {
+  var benefitSyncFrame = 0;
+  var benefitSyncPending = null;
+
+  function mergeBenefitSyncOpts(a, b) {
+    var out = {};
+    var k;
+    if (a) for (k in a) if (Object.prototype.hasOwnProperty.call(a, k)) out[k] = a[k];
+    if (b) for (k in b) if (Object.prototype.hasOwnProperty.call(b, k)) out[k] = b[k];
+    return out;
+  }
+
+  function applyBenefitResultsSync(opts) {
     opts = opts || {};
     var box = $('#benefit-results');
-    if (!box) {
-      render();
-      return;
-    }
+    if (!box) return;
     box.innerHTML = renderBenefitResults();
     syncBenefitSortUI();
     var announcer = $('#benefit-announcer');
@@ -1729,9 +1769,14 @@
       var bar = box.querySelector('.filter-bar');
       var count = bar ? bar.getAttribute('data-result-count') : '';
       var text = benefitAnnouncerText(count, opts.viewLabel);
+      if (opts.widePrefix) text = opts.widePrefix + count + ' 项';
       if (announcer.textContent !== text) announcer.textContent = text;
     }
-    if (opts.sortFocusKey) {
+    if (opts.viewFocus) {
+      focusWithPreventScroll(box.querySelector('[data-action="benefit-view"][data-view="' + opts.viewFocus + '"]'));
+    } else if (opts.wideToggleFocus) {
+      focusWithPreventScroll(box.querySelector('[data-action="matrix-wide-toggle"]'));
+    } else if (opts.sortFocusKey) {
       focusWithPreventScroll(box.querySelector('[data-action="sort-ledger"][data-sort-key="' + opts.sortFocusKey + '"]'));
     } else if (opts.sortFocusReset) {
       var resetTarget = $('#ledger-sort');
@@ -1740,6 +1785,40 @@
       focusWithPreventScroll(resetTarget);
     } else if (opts.sortFromSelect) {
       focusWithPreventScroll($('#ledger-sort'));
+    }
+  }
+
+  function syncBenefitResults(opts) {
+    opts = opts || {};
+    var box = $('#benefit-results');
+    if (!box) {
+      render();
+      return;
+    }
+    // A3：连续输入/筛选时用 rAF 合帧重绘；需要维持焦点与视图切换的调用同步执行。
+    var immediate = !!opts.immediate || !!opts.viewLabel || !!opts.viewFocus || !!opts.widePrefix ||
+      !!opts.wideToggleFocus || !!opts.sortFocusKey || !!opts.sortFocusReset || !!opts.sortFromSelect;
+    if (immediate) {
+      if (benefitSyncFrame) {
+        window.cancelAnimationFrame(benefitSyncFrame);
+        benefitSyncFrame = 0;
+      }
+      benefitSyncPending = null;
+      applyBenefitResultsSync(opts);
+      return;
+    }
+    benefitSyncPending = mergeBenefitSyncOpts(benefitSyncPending, opts);
+    if (benefitSyncFrame) return;
+    var run = function () {
+      benefitSyncFrame = 0;
+      var pending = benefitSyncPending || {};
+      benefitSyncPending = null;
+      applyBenefitResultsSync(pending);
+    };
+    if (typeof window.requestAnimationFrame === 'function') {
+      benefitSyncFrame = window.requestAnimationFrame(run);
+    } else {
+      run();
     }
   }
 
@@ -1786,22 +1865,22 @@
               '<input class="search-input" id="benefit-search" type="search" data-filter="query" value="' + esc(f.query) + '" placeholder="搜地点、城市、别名或标签" autocomplete="off" spellcheck="false">' +
               '<kbd aria-hidden="true">/</kbd>' +
             '</div>' +
-            quickChipsHTML() +
             '<div class="filter-tools">' +
               '<button class="month-toggle-btn' + (monthActive ? ' is-active' : '') + '" type="button" data-action="benefit-month-toggle" aria-pressed="' + (monthActive ? 'true' : 'false') + '">' + esc(monthToggleText) + '</button>' +
               '<button class="filter-toggle" id="benefit-filter-toggle" type="button" data-action="benefit-filter-toggle" aria-expanded="' + (filterOpen ? 'true' : 'false') + '" aria-controls="benefit-filter-panel"><span class="filter-toggle-label">' + esc(filterToggleText) + '</span></button>' +
               '<label class="ledger-sort-mobile" for="ledger-sort"><span class="visually-hidden">排序权益明细</span><select id="ledger-sort" data-ledger-sort>' + sortOptionsHTML + '</select></label>' +
               '<div class="filter-chips" id="benefit-filter-chips" role="group" aria-label="已选筛选条件">' + benefitFilterChipsHTML(filterEntries) + '</div>' +
             '</div>' +
-            '<div class="filter-grid" id="benefit-filter-panel">' +
-              '<div class="field"><label for="filter-city">城市</label><select id="filter-city" data-filter="city">' + cityOpts + '</select></div>' +
-              '<div class="field"><label for="filter-grade">等级</label><select id="filter-grade" data-filter="grade">' + gradeOpts + '</select></div>' +
-              '<div class="field"><label for="filter-category">类别</label><select id="filter-category" data-filter="category">' + catOpts + '</select></div>' +
-              '<div class="field"><label for="filter-benefit">权益类型</label><select id="filter-benefit" data-filter="benefit">' + benefitOpts + '</select></div>' +
-              '<div class="field"><label for="filter-status">使用状态</label><select id="filter-status" data-filter="status">' + statusOpts + '</select></div>' +
-              '<div class="field"><label for="filter-bookable">预约要求</label><select id="filter-bookable" data-filter="bookable">' + bookableOpts + '</select></div>' +
-            '</div>' +
           '</section>' +
+          quickChipsHTML() +
+          '<div class="filter-grid" id="benefit-filter-panel">' +
+            '<div class="field"><label for="filter-city">城市</label><select id="filter-city" data-filter="city">' + cityOpts + '</select></div>' +
+            '<div class="field"><label for="filter-grade">等级</label><select id="filter-grade" data-filter="grade">' + gradeOpts + '</select></div>' +
+            '<div class="field"><label for="filter-category">类别</label><select id="filter-category" data-filter="category">' + catOpts + '</select></div>' +
+            '<div class="field"><label for="filter-benefit">权益类型</label><select id="filter-benefit" data-filter="benefit">' + benefitOpts + '</select></div>' +
+            '<div class="field"><label for="filter-status">使用状态</label><select id="filter-status" data-filter="status">' + statusOpts + '</select></div>' +
+            '<div class="field"><label for="filter-bookable">预约要求</label><select id="filter-bookable" data-filter="bookable">' + bookableOpts + '</select></div>' +
+          '</div>' +
           '<p id="benefit-announcer" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">' + esc(benefitAnnouncerText(initialCount)) + '</p>' +
           '<section id="benefit-results" aria-label="筛选结果">' + renderBenefitResults() + '</section>' +
           '<div class="scope-strip">' +
@@ -2258,11 +2337,107 @@
     );
   }
 
+  function timelineTypeOf(a) {
+    if (isFreeOpen(a)) return 'free';
+    if (isPaidOpen(a)) return 'paid';
+    return 'card';
+  }
+
+  function timelineFilteredVisits(allVisits) {
+    var q = String(ui.timelineQuery || '').trim().toLowerCase();
+    var type = ui.timelineType || 'all';
+    return allVisits.filter(function (v) {
+      var a = ATTR_BY_ID[v.attractionId];
+      if (!a) return false;
+      if (type !== 'all' && timelineTypeOf(a) !== type) return false;
+      if (!q) return true;
+      var hay = [
+        a.name, a.shortName || '', a.city || '', a.area || '',
+        v.date || '', v.note || '',
+        isFreeOpen(a) ? '免费开放地点' : (isPaidOpen(a) ? '付费参考地点' : '年卡权益')
+      ].join(' ').toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+  }
+
+  function timelineItemHTML(v) {
+    var a = ATTR_BY_ID[v.attractionId];
+    if (!a) return '';
+    var p = dateParts(v.date);
+    var freeOpen = isFreeOpen(a);
+    var paidOpen = isPaidOpen(a);
+    var referenceOpen = freeOpen || paidOpen;
+    var save = referenceOpen ? 0 : Core.round2(a.gatePrice - a.cardPrice);
+    var metaLine = freeOpen
+      ? (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 免费开放地点（非年卡）')
+      : (paidOpen
+        ? (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 付费参考地点（非年卡） · 参考门票 ¥' + money(a.gatePrice))
+        : (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 门票 ¥' + money(a.gatePrice) + (a.cardPrice === 0 ? ' · 免费权益' : ' · 卡内 ¥' + money(a.cardPrice))));
+    var saveBadge = freeOpen ? '<span class="tl-save tl-save--free">免费开放地点</span>' : (paidOpen ? '<span class="tl-save tl-save--free">付费参考地点</span>' : '<span class="tl-save">' + signedMoney(save) + '</span>');
+    return (
+      '<div class="timeline-item">' +
+        '<div class="tl-date" aria-hidden="true"><strong>' + p.day + '</strong><span>' + p.month + '月 ' + esc(p.weekday) + '</span></div>' +
+        '<div class="tl-body">' +
+          '<div class="tl-head">' +
+            '<strong>' + esc(a.shortName || a.name) + '</strong>' +
+            '<div class="tl-head-right">' +
+              saveBadge +
+              '<button class="icon-btn icon-btn--danger" type="button" data-action="delete-visit" data-visit-id="' + esc(v.id) + '" data-source="timeline" aria-label="删除 ' + esc(v.date) + ' 在' + esc(a.shortName || a.name) + '的' + (referenceOpen ? '到访' : '入园') + '记录" title="删除这条记录">' + icon('trash') + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="tl-meta">' + esc(metaLine) + '</div>' +
+          (v.note ? '<div class="tl-note">' + esc(v.note) + '</div>' : '') +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function timelineBodyHTML(allVisits, filtered) {
+    if (!allVisits.length) {
+      return (
+        '<div class="empty-state empty-state--soft">' +
+          '<span class="empty-seal" aria-hidden="true">记</span>' +
+          '<h3>还没有入园记录</h3>' +
+          '<p>每次入园后在权益清单里点开对应景点，记下日期与一句备注；次数、省下的钱和回本进度都会自动更新。</p>' +
+          '<button class="btn btn--primary" type="button" data-action="go-benefits">' + icon('search') + '去权益清单记第一笔</button>' +
+        '</div>'
+      );
+    }
+    if (!filtered.length) {
+      return (
+        '<div class="empty-state empty-state--soft timeline-empty-filter">' +
+          '<span class="empty-seal" aria-hidden="true">寻</span>' +
+          '<h3>没有符合条件的记录</h3>' +
+          '<p>换个关键词或类型；搜索支持地点名称、城市、区县、日期与备注。</p>' +
+          '<button class="btn btn--ghost" type="button" data-action="timeline-clear-filters">清空记录筛选</button>' +
+        '</div>'
+      );
+    }
+    return '<div class="timeline">' + filtered.map(timelineItemHTML).join('') + '</div>';
+  }
+
+  function timelineCountText(allVisits, filtered) {
+    if (!allVisits.length) return '暂无记录';
+    if (filtered.length === allVisits.length) return '共 ' + allVisits.length + ' 条';
+    return '显示 ' + filtered.length + ' / 共 ' + allVisits.length + ' 条';
+  }
+
+  function syncTimelineUI() {
+    var listEl = $('#timeline-list');
+    if (!listEl) return;
+    var allVisits = sortedVisits();
+    var filtered = timelineFilteredVisits(allVisits);
+    listEl.innerHTML = timelineBodyHTML(allVisits, filtered);
+    var countEl = $('#timeline-count');
+    if (countEl) countEl.textContent = timelineCountText(allVisits, filtered);
+  }
+
   function renderMe() {
     var today = Core.todayISO();
     var stats = Core.getStats(ATTRACTIONS, state.visits, state.cardPrice);
     var info = getCardInfo(today);
     var visits = sortedVisits();
+    var filteredVisits = timelineFilteredVisits(visits);
 
     var statusText = info.label;
     var remainingText = '—';
@@ -2273,47 +2448,27 @@
     }
 
     var timelineHTML = '';
-    if (!visits.length) {
+    if (visits.length) {
       timelineHTML =
-        '<div class="empty-state empty-state--soft">' +
-          '<span class="empty-seal" aria-hidden="true">记</span>' +
-          '<h3>还没有入园记录</h3>' +
-          '<p>每次入园后在权益清单里点开对应景点，记下日期与一句备注；次数、省下的钱和回本进度都会自动更新。</p>' +
-          '<button class="btn btn--primary" type="button" data-action="go-benefits">' + icon('search') + '去权益清单记第一笔</button>' +
-        '</div>';
+        '<div class="timeline-tools">' +
+          '<div class="search-box search-box--sm timeline-search">' +
+            icon('search') +
+            '<label class="visually-hidden" for="timeline-search">搜索入园记录</label>' +
+            '<input class="search-input" id="timeline-search" type="search" value="' + esc(ui.timelineQuery || '') + '" placeholder="搜地点、城市、日期或备注" autocomplete="off" spellcheck="false">' +
+          '</div>' +
+          '<label class="timeline-type" for="timeline-filter">' +
+            '<span class="visually-hidden">按记录类型筛选</span>' +
+            '<select id="timeline-filter" data-timeline-filter>' +
+              '<option value="all"' + ((!ui.timelineType || ui.timelineType === 'all') ? ' selected' : '') + '>全部类型</option>' +
+              '<option value="card"' + (ui.timelineType === 'card' ? ' selected' : '') + '>年卡权益</option>' +
+              '<option value="free"' + (ui.timelineType === 'free' ? ' selected' : '') + '>免费开放地点</option>' +
+              '<option value="paid"' + (ui.timelineType === 'paid' ? ' selected' : '') + '>付费参考地点</option>' +
+            '</select>' +
+          '</label>' +
+        '</div>' +
+        '<div id="timeline-list">' + timelineBodyHTML(visits, filteredVisits) + '</div>';
     } else {
-      timelineHTML = '<div class="timeline">';
-      visits.forEach(function (v) {
-        var a = ATTR_BY_ID[v.attractionId];
-        if (!a) return;
-        var p = dateParts(v.date);
-        var freeOpen = isFreeOpen(a);
-        var paidOpen = isPaidOpen(a);
-        var referenceOpen = freeOpen || paidOpen;
-        var save = referenceOpen ? 0 : Core.round2(a.gatePrice - a.cardPrice);
-        var metaLine = freeOpen
-          ? (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 免费开放地点（非年卡）')
-          : (paidOpen
-            ? (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 付费参考地点（非年卡） · 参考门票 ¥' + money(a.gatePrice))
-            : (v.date + ' ' + p.weekday + ' · ' + a.city + ' · ' + a.area + ' · 门票 ¥' + money(a.gatePrice) + (a.cardPrice === 0 ? ' · 免费权益' : ' · 卡内 ¥' + money(a.cardPrice))));
-        var saveBadge = freeOpen ? '<span class="tl-save tl-save--free">免费开放地点</span>' : (paidOpen ? '<span class="tl-save tl-save--free">付费参考地点</span>' : '<span class="tl-save">' + signedMoney(save) + '</span>');
-        timelineHTML +=
-          '<div class="timeline-item">' +
-            '<div class="tl-date" aria-hidden="true"><strong>' + p.day + '</strong><span>' + p.month + '月 ' + esc(p.weekday) + '</span></div>' +
-            '<div class="tl-body">' +
-              '<div class="tl-head">' +
-                '<strong>' + esc(a.shortName || a.name) + '</strong>' +
-                '<div class="tl-head-right">' +
-                  saveBadge +
-                  '<button class="icon-btn icon-btn--danger" type="button" data-action="delete-visit" data-visit-id="' + esc(v.id) + '" data-source="timeline" aria-label="删除 ' + esc(v.date) + ' 在' + esc(a.shortName || a.name) + '的' + (referenceOpen ? '到访' : '入园') + '记录" title="删除这条记录">' + icon('trash') + '</button>' +
-                '</div>' +
-              '</div>' +
-              '<div class="tl-meta">' + esc(metaLine) + '</div>' +
-              (v.note ? '<div class="tl-note">' + esc(v.note) + '</div>' : '') +
-            '</div>' +
-          '</div>';
-      });
-      timelineHTML += '</div>';
+      timelineHTML = '<div id="timeline-list">' + timelineBodyHTML(visits, filteredVisits) + '</div>';
     }
 
     var msgHTML = '';
@@ -2392,7 +2547,7 @@
           '<section class="paper-panel timeline-panel" aria-labelledby="timeline-title">' +
             '<div class="section-head">' +
               '<div><h2 class="section-title" id="timeline-title">入园记录</h2><p class="section-sub">按入园日期倒序排列，可删除记错或重复的记录。</p></div>' +
-              '<span class="section-note">' + (visits.length ? '共 ' + visits.length + ' 条' : '暂无记录') + '</span>' +
+              '<span class="section-note" id="timeline-count">' + esc(timelineCountText(visits, filteredVisits)) + '</span>' +
             '</div>' +
             timelineHTML +
           '</section>' +
@@ -2523,7 +2678,10 @@
     locateToken: 0,
     resizeHandler: null,
     stageHandler: null,
-    lastPinClickAt: 0
+    lastPinClickAt: 0,
+    legendAutoShowTimer: null,
+    legendAutoHideTimer: null,
+    legendAutoDone: false
   };
   var amapPromise = null;
 
@@ -2573,10 +2731,8 @@
   }
 
   function mapCandidates() {
+    // 月份条件由 selectMapAttractions 统一过滤（参数 month 对应数据字段 bestMonths）。
     var list = ALL_SPOTS;
-    if (ui.mapView.month !== 'all') {
-      list = list.filter(function (a) { return spotSuitableInMonth(a, Number(ui.mapView.month)); });
-    }
     if (mapFocusActive()) {
       var cm = currentMonth();
       list = list.filter(function (a) {
@@ -2814,6 +2970,45 @@
     var legendLabel = open ? '收起图例' : '图例';
     toggle.setAttribute('aria-label', legendLabel);
     toggle.title = legendLabel;
+  }
+
+  // A2：首次进入地图且未互动时，5 秒后自动展开图例，约 4 秒后自动收起。
+  function clearLegendAutoTimers() {
+    if (mapCtl.legendAutoShowTimer) {
+      window.clearTimeout(mapCtl.legendAutoShowTimer);
+      mapCtl.legendAutoShowTimer = null;
+    }
+    if (mapCtl.legendAutoHideTimer) {
+      window.clearTimeout(mapCtl.legendAutoHideTimer);
+      mapCtl.legendAutoHideTimer = null;
+    }
+  }
+
+  function cancelLegendAuto(opts) {
+    clearLegendAutoTimers();
+    if (opts && opts.done) mapCtl.legendAutoDone = true;
+  }
+
+  function scheduleLegendAutoShow() {
+    clearLegendAutoTimers();
+    if (mapCtl.legendAutoDone) return;
+    mapCtl.legendAutoShowTimer = window.setTimeout(function () {
+      mapCtl.legendAutoShowTimer = null;
+      if (!mapCtl.mounted || ui.currentRoute !== 'map' || mapCtl.status !== 'ready') return;
+      if (ui.mapView.legendOpen || mapCtl.legendAutoDone) return;
+      var legend = document.getElementById('map-legend');
+      if (!legend || legend.hidden) return;
+      mapCtl.legendAutoDone = true;
+      ui.mapView.legendOpen = true;
+      syncMapLegendUI();
+      mapCtl.legendAutoHideTimer = window.setTimeout(function () {
+        mapCtl.legendAutoHideTimer = null;
+        if (!mapCtl.mounted || ui.currentRoute !== 'map' || mapCtl.status !== 'ready') return;
+        if (!ui.mapView.legendOpen) return;
+        ui.mapView.legendOpen = false;
+        syncMapLegendUI();
+      }, 4000);
+    }, 5000);
   }
 
   function mapPanelFilterCount(mv) {
@@ -3308,7 +3503,7 @@
     var u = Core.usageOf(a, state.visits);
     var free = !referenceOpen && a.cardPrice === 0;
     var short = a.shortName || a.name;
-    var kicker = a.city + ' · ' + a.area + (a.grade && a.grade !== '—' ? ' · ' + a.grade : '') + ' · ' + a.category + (freeOpen ? ' · 免费开放地点' : (paidOpen ? ' · 付费参考地点' : ''));
+    var kicker = a.city + ' · ' + a.area + ' · ' + gradeDetailLabel(a.grade) + ' · ' + a.category + (freeOpen ? ' · 免费开放地点' : (paidOpen ? ' · 付费参考地点' : ''));
     var statusText = referenceOpen ? (u.used > 0 ? '已到访' : '未到访') : mapStatusLabel(st);
     var benefitLine;
     if (freeOpen) {
@@ -3436,6 +3631,7 @@
   function selectMapAttraction(id, opts) {
     opts = opts || {};
     if (!mapCtl.mounted) return;
+    cancelLegendAuto({ done: true });
     var n = Number(id);
     var a = ATTR_BY_ID[n];
     if (!a) return;
@@ -3467,6 +3663,7 @@
   function focusAttractionOnMap(id) {
     var a = ATTR_BY_ID[Number(id)];
     if (!a) return;
+    cancelLegendAuto({ done: true });
     var mv = ui.mapView;
     mv.mode = 'benefits';
     mv.filtersOpen = false;
@@ -3803,6 +4000,7 @@
     if (!stage) return;
     if (mapCtl.stageHandler) stage.removeEventListener('click', mapCtl.stageHandler);
     mapCtl.stageHandler = function (e) {
+      cancelLegendAuto({ done: true });
       var pin = closestEl(e.target, '.map-pin[data-attraction-id], .map-stop-marker[data-attraction-id]');
       if (pin) {
         if (Date.now() - (mapCtl.lastPinClickAt || 0) < 350) return;
@@ -3817,12 +4015,19 @@
       }
     };
     stage.addEventListener('click', mapCtl.stageHandler);
+    if (!stage.__roamLegendAutoBound) {
+      stage.__roamLegendAutoBound = true;
+      var stopAuto = function () { cancelLegendAuto({ done: true }); };
+      stage.addEventListener('pointerdown', stopAuto, { passive: true });
+      stage.addEventListener('wheel', stopAuto, { passive: true });
+    }
   }
 
   function bindMapInstance(map) {
     try {
       if (typeof map.on === 'function') {
         map.on('click', function (ev) {
+          cancelLegendAuto({ done: true });
           if (ui.mapView.pickMode === 'home') {
             if (Date.now() - (mapCtl.lastPinClickAt || 0) < 350) return;
             handleHomePickClick(ev);
@@ -3866,6 +4071,7 @@
 
   function initMapPage() {
     var token = (mapCtl.token += 1);
+    clearLegendAutoTimers();
     mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
     mapCtl.status = 'loading';
     mapCtl.error = null;
@@ -3930,6 +4136,8 @@
           if (Core.normalizePlacePoint(state.myLocation)) centerOnMyLocation();
           locateMe({ auto: true, keepHomeMenu: homeMenuConsumed });
         }
+        if (pendingConsumed || homeMenuConsumed) cancelLegendAuto({ done: true });
+        else scheduleLegendAutoShow();
       };
       var ready = function () {
         if (finished) return;
@@ -3956,6 +4164,7 @@
 
   function teardownMapPage() {
     mapCtl.token += 1;
+    clearLegendAutoTimers();
     mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
     ui.pendingMapAttractionId = null;
     ui.pendingHomeMenu = false;
@@ -4190,7 +4399,7 @@
       window.setTimeout(function () {
         if (el.parentNode) el.parentNode.removeChild(el);
       }, 260);
-    }, type === 'error' ? 5400 : 3400);
+    }, type === 'error' ? 5400 : 5000);
   }
 
   function notifySaved(msg) {
@@ -4380,6 +4589,7 @@
 
   function closeSheet(opts) {
     opts = opts || {};
+    cancelEditorDrag();
     var dialog = $('#sheet');
     if (dialog && dialog.open) {
       if (typeof dialog.close === 'function') dialog.close();
@@ -4421,7 +4631,7 @@
     var referenceOpen = freeOpen || paidOpen;
     var save = referenceOpen ? 0 : Core.round2(a.gatePrice - a.cardPrice);
     var free = !referenceOpen && a.cardPrice === 0;
-    var kicker = a.city + ' · ' + a.area + (a.grade && a.grade !== '—' ? ' · ' + a.grade : '') + ' · ' + a.category + (freeOpen ? ' · 免费开放地点' : (paidOpen ? ' · 付费参考地点' : ''));
+    var kicker = a.city + ' · ' + a.area + ' · ' + gradeDetailLabel(a.grade) + ' · ' + a.category + (freeOpen ? ' · 免费开放地点' : (paidOpen ? ' · 付费参考地点' : ''));
     var seasonDetailFlag = season.highlight
       ? (referenceOpen ? '<span class="season-flag detail-season-flag">本月推荐</span>' : '<span class="season-flag detail-season-flag">本月推荐 · 还有 ' + esc(String(season.remaining)) + ' 次</span>')
       : '';
@@ -4619,7 +4829,7 @@
         '</details>';
     }
 
-    var gradePart = a.grade && a.grade !== '—' ? a.grade + ' · ' : '';
+    var gradePart = a.grade && a.grade !== '—' ? a.grade + ' · ' : '无等级 · ';
     var referenceMeta = gradePart + a.category;
     var bannerSeal = '<span class="detail-banner-seal" aria-hidden="true">' + icon('stamp') + '</span>';
     var bannerHTML = referenceOpen
@@ -4713,7 +4923,8 @@
       var paidOpen = isPaidOpen(a);
       var metaText = freeOpen ? '免费开放地点 · 非年卡' : (paidOpen ? '付费参考地点 · 非年卡 · 参考门票 ¥' + money(a.gatePrice) : (a.cardPrice === 0 ? '免费 · 限 ' + a.limit + ' 次' : '卡内 ¥' + money(a.cardPrice) + ' · 限 ' + a.limit + ' 次'));
       html +=
-        '<div class="selected-item">' +
+        '<div class="selected-item" data-stop-index="' + idx + '" title="按住拖动可调整站序">' +
+          '<span class="sel-grip" aria-hidden="true"></span>' +
           '<span class="sel-order" aria-hidden="true">' + (idx + 1) + '</span>' +
           '<span class="sel-main"><strong>' + esc(a.shortName || a.name) + '</strong><small>' + esc(a.city + ' · ' + a.area + ' · ' + metaText) + '</small></span>' +
           '<span class="sel-actions">' +
@@ -5496,6 +5707,7 @@
     var d = ui.planDraft;
     var dialog = $('#sheet');
     if (!d || !dialog) return;
+    if (editorDragSession) cancelEditorDrag();
     var sel = dialog.querySelector('#editor-selected-list');
     if (sel) sel.innerHTML = editorSelectedListHTML(d);
     var sc = dialog.querySelector('#editor-selected-count');
@@ -5574,6 +5786,133 @@
     d.stops.splice(index, 1);
     setFormError('editor-error', '');
     updatePlanEditorSelectionUI({ type: 'remove', index: index });
+  }
+
+  // B3：拖拽排序（鼠标拖动 / 触屏长按），与上下按钮共用同一 stops 顺序。
+  function reorderEditorStop(from, to) {
+    var d = ui.planDraft;
+    if (!d) return false;
+    if (from < 0 || from >= d.stops.length || to < 0 || to >= d.stops.length || from === to) return false;
+    var id = d.stops.splice(from, 1)[0];
+    d.stops.splice(to, 0, id);
+    setFormError('editor-error', '');
+    updatePlanEditorSelectionUI({ type: 'move', index: to, dir: from < to ? -1 : 1 });
+    return true;
+  }
+
+  function cancelEditorDrag() {
+    var s = editorDragSession;
+    if (!s) return;
+    editorDragSession = null;
+    if (s.timer) window.clearTimeout(s.timer);
+    if (s.item) {
+      s.item.classList.remove('is-dragging');
+      s.item.style.transform = '';
+    }
+    if (s.list) {
+      s.list.classList.remove('is-sorting');
+      $all('.selected-item.is-drop-target', s.list).forEach(function (el) { el.classList.remove('is-drop-target'); });
+    }
+    document.body.classList.remove('is-editor-dragging');
+    try {
+      if (s.item && s.item.releasePointerCapture && s.item.hasPointerCapture && s.item.hasPointerCapture(s.pointerId)) {
+        s.item.releasePointerCapture(s.pointerId);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  function activateEditorDrag(s) {
+    if (!s || editorDragSession !== s || s.active) return;
+    s.active = true;
+    s.list.classList.add('is-sorting');
+    s.item.classList.add('is-dragging');
+    document.body.classList.add('is-editor-dragging');
+    s.toIndex = s.fromIndex;
+  }
+
+  function onEditorStopPointerDown(e) {
+    if (!ui.planDraft || !e || typeof e.clientY !== 'number') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    var list = closestEl(e.target, '#editor-selected-list');
+    if (!list) return;
+    var item = closestEl(e.target, '.selected-item');
+    if (!item || item.parentElement !== list) return;
+    if (closestEl(e.target, 'button, a, input, select, textarea')) return;
+    cancelEditorDrag();
+    var items = Array.prototype.slice.call(list.querySelectorAll('.selected-item'));
+    var index = items.indexOf(item);
+    if (index < 0) return;
+    var s = {
+      pointerId: e.pointerId,
+      pointerType: e.pointerType || 'mouse',
+      startX: e.clientX,
+      startY: e.clientY,
+      fromIndex: index,
+      toIndex: index,
+      item: item,
+      list: list,
+      active: false,
+      timer: null
+    };
+    editorDragSession = s;
+    if (s.pointerType === 'mouse') {
+      // 鼠标需移动超过阈值才进入拖拽，避免普通点击误触。
+    } else {
+      s.timer = window.setTimeout(function () {
+        if (editorDragSession !== s) return;
+        s.timer = null;
+        activateEditorDrag(s);
+      }, 320);
+    }
+  }
+
+  function onEditorStopPointerMove(e) {
+    var s = editorDragSession;
+    if (!s || s.pointerId !== e.pointerId) return;
+    if (!s.active) {
+      var dx = e.clientX - s.startX;
+      var dy = e.clientY - s.startY;
+      if (s.pointerType === 'mouse') {
+        if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+        if (s.timer) { window.clearTimeout(s.timer); s.timer = null; }
+        activateEditorDrag(s);
+      } else {
+        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) cancelEditorDrag();
+        return;
+      }
+    }
+    if (e.cancelable) e.preventDefault();
+    var deltaY = e.clientY - s.startY;
+    s.item.style.transform = 'translateY(' + deltaY + 'px)';
+    var items = Array.prototype.slice.call(s.list.querySelectorAll('.selected-item'));
+    var others = items.filter(function (el) { return el !== s.item; });
+    var ins = 0;
+    others.forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      if (e.clientY > r.top + r.height / 2) ins += 1;
+    });
+    s.toIndex = ins;
+    $all('.selected-item.is-drop-target', s.list).forEach(function (el) { el.classList.remove('is-drop-target'); });
+    if (ins !== s.fromIndex && others.length) {
+      var mark = others[Math.min(ins, others.length - 1)];
+      if (mark) mark.classList.add('is-drop-target');
+    }
+  }
+
+  function onEditorStopPointerUp(e) {
+    var s = editorDragSession;
+    if (!s || s.pointerId !== e.pointerId) return;
+    var active = s.active;
+    var from = s.fromIndex;
+    var to = s.toIndex;
+    cancelEditorDrag();
+    if (active && from !== to) reorderEditorStop(from, to);
+  }
+
+  function onEditorStopPointerCancel(e) {
+    var s = editorDragSession;
+    if (!s || s.pointerId !== e.pointerId) return;
+    cancelEditorDrag();
   }
 
   function fillStopsByPreference() {
@@ -5986,6 +6325,12 @@
       $all('.ledger-row.is-swiped').forEach(function (r) { r.classList.remove('is-swiped'); });
     }, true);
 
+    // B3：行程编辑器站序拖拽（pointer events，桌面拖动 / 触屏长按）。
+    document.addEventListener('pointerdown', onEditorStopPointerDown);
+    document.addEventListener('pointermove', onEditorStopPointerMove, { passive: false });
+    document.addEventListener('pointerup', onEditorStopPointerUp);
+    document.addEventListener('pointercancel', onEditorStopPointerCancel);
+
     document.addEventListener('click', function (e) {
       if (Date.now() < (ui.swipeGuardUntil || 0) && closestEl(e.target, '.ledger-row')) {
         e.preventDefault();
@@ -6055,6 +6400,7 @@
           break;
         case 'map-mode': {
           var nextMode = actionEl.getAttribute('data-mode');
+          cancelLegendAuto({ done: true });
           if ((nextMode === 'benefits' || nextMode === 'trips') && ui.mapView.mode !== nextMode) {
             ui.mapView.mode = nextMode;
             ui.mapView.selectedId = null;
@@ -6064,10 +6410,12 @@
           break;
         }
         case 'map-filter-toggle':
+          cancelLegendAuto({ done: true });
           ui.mapView.filtersOpen = !ui.mapView.filtersOpen;
           syncMapFilterUI();
           break;
         case 'map-focus-toggle': {
+          cancelLegendAuto({ done: true });
           if (!Core.normalizePlacePoint(state.home)) {
             toast('先点右下角「设置家」，再只看近处 20 km 内的地点。');
             break;
@@ -6078,6 +6426,7 @@
           break;
         }
         case 'map-clear-filters':
+          cancelLegendAuto({ done: true });
           ui.mapView.city = '全部';
           ui.mapView.grade = '全部';
           ui.mapView.category = '全部';
@@ -6098,20 +6447,25 @@
           })();
           break;
         case 'map-close-card':
+          cancelLegendAuto({ done: true });
           closeMapCard();
           break;
         case 'map-locate':
+          cancelLegendAuto({ done: true });
           ui.mapView.homeMenuOpen = false;
           centerOnMyLocation();
           syncMapControls();
           break;
         case 'map-home-menu':
+          cancelLegendAuto({ done: true });
           toggleHomeMenu();
           break;
         case 'map-home-pick':
+          cancelLegendAuto({ done: true });
           startHomePick();
           break;
         case 'map-legend-toggle':
+          cancelLegendAuto({ done: true });
           ui.mapView.legendOpen = !ui.mapView.legendOpen;
           syncMapLegendUI();
           break;
@@ -6119,12 +6473,15 @@
           closeHomeMenu();
           break;
         case 'map-home-from-me':
+          cancelLegendAuto({ done: true });
           useMyLocationAsHome();
           break;
         case 'map-home-clear':
+          cancelLegendAuto({ done: true });
           clearHome();
           break;
         case 'map-retry':
+          cancelLegendAuto({ done: true });
           initMapPage();
           break;
         case 'map-focus-stop':
@@ -6239,25 +6596,16 @@
           if (nextView !== 'list' && nextView !== 'matrix') break;
           if (ui.benefitView !== nextView) {
             ui.benefitView = nextView;
-            syncBenefitResults({ viewLabel: nextView === 'matrix' ? '月份 × 距离' : '明细' });
-          }
-          var viewBtn = document.querySelector('#benefit-results [data-action="benefit-view"][data-view="' + nextView + '"]');
-          if (viewBtn) {
-            try { viewBtn.focus({ preventScroll: true }); } catch (e1) { viewBtn.focus(); }
+            syncBenefitResults({ viewLabel: nextView === 'matrix' ? '月份 × 距离' : '明细', viewFocus: nextView, immediate: true });
           }
           break;
         }
         case 'matrix-wide-toggle': {
           ui.matrixShowWide = !ui.matrixShowWide;
-          syncBenefitResults({});
-          focusWithPreventScroll(document.querySelector('#benefit-results [data-action="matrix-wide-toggle"]'));
-          var wideAnnouncer = $('#benefit-announcer');
-          if (wideAnnouncer) {
-            var wideBar = document.querySelector('#benefit-results .filter-bar[data-result-count]');
-            var wideCount = wideBar ? wideBar.getAttribute('data-result-count') : '';
-            var wideText = (ui.matrixShowWide ? '已显示 50 km 以上距离列，筛出 ' : '已隐藏 50 km 以上距离列，筛出 ') + wideCount + ' 项';
-            if (wideAnnouncer.textContent !== wideText) wideAnnouncer.textContent = wideText;
-          }
+          syncBenefitResults({
+            wideToggleFocus: true,
+            widePrefix: ui.matrixShowWide ? '已显示 50 km 以上距离列，筛出 ' : '已隐藏 50 km 以上距离列，筛出 '
+          });
           break;
         }
         case 'sort-ledger': {
@@ -6290,6 +6638,20 @@
           break;
         case 'delete-visit':
           handleDeleteVisit(actionEl.getAttribute('data-visit-id'), actionEl.getAttribute('data-source') || 'timeline');
+          break;
+        case 'timeline-clear-filters':
+          ui.timelineQuery = '';
+          ui.timelineType = 'all';
+          (function () {
+            var input = $('#timeline-search');
+            var sel = $('#timeline-filter');
+            if (input) input.value = '';
+            if (sel) sel.value = 'all';
+            syncTimelineUI();
+            if (input) {
+              try { input.focus({ preventScroll: true }); } catch (e1) { input.focus(); }
+            }
+          })();
           break;
         case 'export-data':
           exportData();
@@ -6333,6 +6695,12 @@
         return;
       }
 
+      if (t.matches('[data-timeline-filter]')) {
+        ui.timelineType = t.value;
+        syncTimelineUI();
+        return;
+      }
+
       if (t.matches('[data-filter]')) {
         var key = t.getAttribute('data-filter');
         if (key === 'query') return;
@@ -6352,6 +6720,7 @@
       if (t.matches('[data-map-filter]')) {
         var mapFilterKey = t.getAttribute('data-map-filter');
         if (['city', 'grade', 'category', 'benefit', 'status', 'bookable', 'month'].indexOf(mapFilterKey) !== -1) {
+          cancelLegendAuto({ done: true });
           ui.mapView[mapFilterKey] = t.value;
           ui.mapView.selectedId = null;
           syncMapPage({ fit: true });
@@ -6360,6 +6729,7 @@
       }
 
       if (t.id === 'map-plan-select') {
+        cancelLegendAuto({ done: true });
         ui.mapView.planId = t.value;
         ui.mapView.selectedId = null;
         syncMapPage({ fit: true });
@@ -6397,6 +6767,12 @@
         return;
       }
 
+      if (t.id === 'timeline-search') {
+        ui.timelineQuery = t.value;
+        syncTimelineUI();
+        return;
+      }
+
       if (t.id === 'quick-log-search') {
         if (ui.sheet && ui.sheet.type === 'quick-log') {
           ui.sheet.query = t.value;
@@ -6406,6 +6782,7 @@
       }
 
       if (t.id === 'map-search') {
+        cancelLegendAuto({ done: true });
         ui.mapView.query = t.value;
         syncMapPage({ fit: true });
         return;
@@ -6489,11 +6866,32 @@
           var mapMv = ui.mapView;
           if (mapMv.pickMode || mapMv.locating || mapMv.homeMenuOpen) {
             e.preventDefault();
+            cancelLegendAuto({ done: true });
             if (mapMv.locating) mapCtl.locateToken = (mapCtl.locateToken || 0) + 1;
             mapMv.pickMode = null;
             mapMv.locating = false;
             mapMv.homeMenuOpen = false;
             syncMapControls();
+            return;
+          }
+          if (mapMv.selectedId != null) {
+            e.preventDefault();
+            cancelLegendAuto({ done: true });
+            closeMapCard();
+            return;
+          }
+          if (mapMv.legendOpen) {
+            e.preventDefault();
+            cancelLegendAuto({ done: true });
+            mapMv.legendOpen = false;
+            syncMapLegendUI();
+            return;
+          }
+          if (mapMv.filtersOpen) {
+            e.preventDefault();
+            cancelLegendAuto({ done: true });
+            mapMv.filtersOpen = false;
+            syncMapFilterUI();
             return;
           }
         }

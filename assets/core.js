@@ -158,14 +158,15 @@
       totalVisits += 1;
       seen[a.id] = true;
       totalGate += a.gatePrice;
-      totalCardPaid += a.cardPrice;
-      totalSaved += a.gatePrice - a.cardPrice;
-      if (a.cardPrice > 0) paidVisits += 1;
+      var aCard = Number(a.cardPrice) || 0;
+      totalCardPaid += aCard;
+      totalSaved += a.gatePrice - aCard;
+      if (aCard > 0) paidVisits += 1;
     });
     var remainingFreeValue = 0, freeRemainingUses = 0;
     (attractions || []).forEach(function (a) {
       if (isReferenceSpot(a)) return;
-      if (a.cardPrice === 0) {
+      if ((Number(a.cardPrice) || 0) === 0) {
         var u = usageOf(a, list);
         remainingFreeValue += (u.remaining || 0) * a.gatePrice;
         freeRemainingUses += (u.remaining || 0);
@@ -214,8 +215,17 @@
       }
 
       var resDays = a.reservationDays || 0;
+      // UI 筛选键 bookable 的 sameDay / advance 即按数据字段 reservationDays
+      //（0 = 当天可约，>0 = 需提前预约）归并，避免把“预约要求”误读为独立数据字段。
       if (f.bookable === 'sameDay' && resDays !== 0) return false;
       if (f.bookable === 'advance' && resDays === 0) return false;
+
+      // 适宜月份：数据源字段为 bestMonths，筛选参数沿用 month（1–12 / all）。
+      if (f.month !== undefined && f.month !== null && f.month !== '' && f.month !== 'all') {
+        var monthNum = Number(f.month);
+        if (!isFinite(monthNum) || Math.floor(monthNum) !== monthNum || monthNum < 1 || monthNum > 12) return false;
+        if (!Array.isArray(a.bestMonths) || a.bestMonths.indexOf(monthNum) === -1) return false;
+      }
 
       if (f.status && f.status !== 'all') {
         var u = usageOf(a, vis);
@@ -277,7 +287,7 @@
       var save = isReferenceSpot(a) ? 0 : round2(a.gatePrice - a.cardPrice);
       totalSave += save;
       if (!isReferenceSpot(a)) {
-        totalCardCost += a.cardPrice;
+        totalCardCost += Number(a.cardPrice) || 0;
         totalGate += a.gatePrice;
       }
       return {
@@ -507,6 +517,8 @@
 
   function monthStateOf(attraction, visits, todayISOValue) {
     var a = attraction && typeof attraction === 'object' && !Array.isArray(attraction) ? attraction : null;
+    // monthStateOf 返回的 months 是由数据字段 bestMonths 清洗、去重、排序后的派生数组；
+    // 兼容旧调用名的 seasonStateOf 也返回同一结构。
     var months = [];
     if (a && Array.isArray(a.bestMonths)) {
       var seen = {};
@@ -914,7 +926,8 @@
       category: f.category,
       benefit: f.benefit,
       status: status,
-      bookable: f.bookable
+      bookable: f.bookable,
+      month: f.month
     }, visits);
     return { items: items, total: list.length };
   }
