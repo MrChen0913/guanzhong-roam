@@ -306,7 +306,7 @@ git commit -m "feat: 月份距离表默认隐藏 50 km 以上距离列"
 - `index.html` 第 7 行 meta description：`24 处免费开放地点与 24 处付费参考地点` → `56 处免费开放地点与 57 处付费参考地点`。
 - `README.md`：
   - 首段及当前口径段落中的 24/24/148/1041/142 等旧口径同步为 56/57/213/1694（历史轮次摘要中标注历史纪实的旧数字保留，新增「第八轮调整摘要（2026-12-25：重编 10 城参考地点与矩阵冻结）」）。
-  - 第八轮摘要写明：免费 201–256 56 处 + 付费 301–357 57 处（西安 34、咸阳 12、渭南 10、商洛/铜川/安康/汉中/运城/十堰各 8、延安 9）+ 年卡 100 = 213；新增主题乐园 / 亲子 / 步行街 / 博物馆 / 公园等；`referenceVersion: '2027.4'` 与旧编号自动迁移；月份 × 距离表桌面冻结表头与首列、移动端横向滚动；`sw.js` v23、`PRECACHE` 15 项；测试与字体说明。
+  - 第八轮摘要写明：免费 201–256 56 处 + 付费 301–357 57 处（西安 34、咸阳 12、渭南 10、商洛/铜川/安康/汉中/运城/十堰各 8、延安 9）+ 年卡 100 = 213；新增主题乐园 / 亲子 / 步行街 / 博物馆 / 公园等；`referenceVersion: '2027.4'` 与旧编号自动迁移；月份 × 距离表桌面冻结表头与首列、移动端横向滚动，且 50 km 以上三列默认隐藏（可点「显示 50 km 以上」展开）；`sw.js` v23、`PRECACHE` 15 项；测试与字体说明。
   - 数据来源 / 坐标 / 参考提示段落更新为 213 项、56/57、元数据；地图段落更新 213 图钉、56 免费 / 57 付费、12 月 97 项本月、图标 15 类分布（mountain 48 / wall 1 / historic 49 / zoo 3 / resort 8 / ocean 3 / theater 8 / museum 27 / snow 3 / redflag 6 / ferris 20 / street 19 / park 15 / book 1 / palette 2）。
   - 目录结构 `data.js / coords.js / app.js / core.js / sw.js (v23)` 与测试输出说明更新；字体不变（未重新子集化，缺失字符仍系统回退）。
 - 运行 `node tests/dataset.test.js`、`node tests/core.test.js` 确认通过（改文档后再确认测试）。
@@ -316,20 +316,20 @@ git commit -m "feat: 月份距离表默认隐藏 50 km 以上距离列"
 - 前提：本地服务 `node server.js --port 4173` 运行中；不读取 / 输出 / 提交 `assets/map-config.js` 内容。
 - 写临时 Playwright 验收脚本（放 `tests/_live-check.mjs`，结束删除）使用与第七轮相同的演示状态（家 `{108.947, 34.261}`、我的位置 `{108.968723, 34.217444}`、激活日 `2026-12-01`、打卡 #5 / #12、行程「长安亲子一日」`{5,83,76}`，并写入 `referenceVersion: '2027.4'`），在 1440×1000 / 390×844 / 320×640 真实上下文打开 `#/map` 与 `#/benefits`：
   - 三端真实 DOM：213 图钉（92 年卡 + 8 补贴票 + 56 免费 + 57 付费）、0 等级数字牌 / 0「本月」纸签、97 项本月单圈金环（3 层阴影金色 1 处、无 transform）、15 类图标分布与数据一致、10 城 18 环边界、0 聚合、恰 1 个 `tabindex="0"`、高德 `.amap-logo` 可见、无横向溢出、0 console.error / pageerror。
-  - 桌面 1440 权益表 213 行、`.ledger-table-wrap` 冻结表头（沿用第七轮验证）；切到「月份 × 距离」视图验证 `.ledger-matrix-wrap` 限高、纵向 / 横向滚动后 `thead th` 与 `.mx-corner` 保持贴顶 / 贴左、首列 `.mx-season` 固定且背景不透明。
-  - 390 / 320 移动端权益表仍为卡片布局（213 行、表头隐藏、无横向溢出）；月份 × 距离表容器横向可滚、首列固定、`max-height: none`、无页面横向溢出。
-  - 重拍 4 张地图截图（`desktop-map.png` 搜索「陕西历史博物馆」打开 201 预览卡；`desktop-map-trips.png` 行程地图 3 站；`mobile-map.png` 390 全部 213 图钉；`mobile-map-card.png` 展开筛选搜索「秦始皇帝陵」打开 301 兵马俑预览卡）。
+  - 桌面 1440 权益表 213 行、`.ledger-table-wrap` 冻结表头（沿用第七轮验证）；切到「月份 × 距离」视图验证默认隐藏 50–100 / 100–200 / >200 km 三列（`.ledger-matrix.is-wide-hidden`）、仅 4 个 ≤50 km 档可见、控制条按钮「显示 50 km 以上」可展开 7 列并再次隐藏；`.ledger-matrix-wrap` 限高、纵向 / 横向滚动后 `thead th` 与 `.mx-corner` 保持贴顶 / 贴左、首列 `.mx-season` 固定且背景不透明。
+  - 390 / 320 移动端权益表仍为卡片布局（213 行、表头隐藏、无横向溢出）；月份 × 距离表默认隐藏宽列、可展开、容器横向可滚、首列固定、`max-height: none`、无页面横向溢出。
+  - 重拍 4 张地图截图（`desktop-map.png` 搜索「陕西历史博物馆」打开 201 预览卡；`desktop-map-trips.png` 行程地图 3 站；`mobile-map.png` 390 全部 213 图钉；`mobile-map-card.png` 展开筛选搜索「秦始皇帝陵」打开 301 兵马俑预览卡）；同时保留 e2e 生成的 `desktop-benefits-matrix.png`、`mobile-benefits-matrix.png` 以反映 50 km 以上默认隐藏后的矩阵界面。
 - 更新 README 截图说明中的真实 DOM 数字（213 图钉、56/57、97 本月、2026-12-25 重拍）。
 
 - [ ] **Step 3: 清理与最终验证**
 
-- 删除临时脚本（`tests/_live-check.mjs` 等）、临时截图；删除 `tests/node_modules` junction（不要提交）；停止本地服务；`git restore` 还原 e2e 改写的非地图标准截图（确认只剩 4 张地图截图、README、index.html 修改）。
+- 删除临时脚本（`tests/_live-check.mjs`、`tests/_geo-check.mjs`、`tests/_geo-query.mjs` 等）、临时截图；删除 `tests/node_modules` junction（不要提交）；停止本地服务；`git restore` 还原 e2e 改写的其它非地图标准截图（确认修改只剩 README.md、index.html、4 张地图截图与 `desktop-benefits-matrix.png` / `mobile-benefits-matrix.png`）。
 - 运行 `node tests/dataset.test.js`、`node tests/core.test.js`、`node tests/e2e.mjs` 全部 PASS；脚本确认 `tests/e2e.mjs` 中 `check(` 总数仍为 812 / 行首 754（e2e 报告 880/880）。
 - 检查 `git status --short`：不得出现 `assets/map-config.js` 或 `docs/ai-upgrade-check-prompt.md` 变更；不得有多余未跟踪文件。
 
 - [ ] **Step 4: 提交**
 
 ```bash
-git add README.md index.html docs/screenshots/desktop-map.png docs/screenshots/desktop-map-trips.png docs/screenshots/mobile-map.png docs/screenshots/mobile-map-card.png
-git commit -m "docs: 记录 10 城参考地点重编与矩阵冻结并重拍地图截图"
+git add README.md index.html docs/screenshots/desktop-map.png docs/screenshots/desktop-map-trips.png docs/screenshots/mobile-map.png docs/screenshots/mobile-map-card.png docs/screenshots/desktop-benefits-matrix.png docs/screenshots/mobile-benefits-matrix.png
+git commit -m "docs: 记录 10 城参考地点重编与矩阵冻结并重拍截图"
 ```
