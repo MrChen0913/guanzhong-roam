@@ -5,9 +5,35 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>关中漫游册 · 2027 关中平原主题卡手帖</title>
   <meta name="description" content="一本为 2027 版关中平原主题卡做的私人手帖：100 项签约权益清单、56 处免费开放地点与 57 处付费参考地点、入园打卡、回本进度、漫游地图、预约提醒与周末行程规划。">
-  <meta name="theme-color" content="#102E29">
-  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#102E29" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B1A17" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <link rel="canonical" href="https://mrchen0913.github.io/guanzhong-roam/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="关中漫游册">
+  <meta property="og:title" content="关中漫游册 · 2027 关中平原主题卡手帖">
+  <meta property="og:description" content="一本为 2027 版关中平原主题卡做的私人手帖：100 项签约权益清单、56 处免费开放地点与 57 处付费参考地点、入园打卡、回本进度、漫游地图、预约提醒与周末行程规划。">
+  <meta property="og:url" content="https://mrchen0913.github.io/guanzhong-roam/">
+  <meta property="og:image" content="https://mrchen0913.github.io/guanzhong-roam/docs/screenshots/desktop-home.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="关中漫游册 · 2027 关中平原主题卡手帖">
+  <meta name="twitter:description" content="一本为 2027 版关中平原主题卡做的私人手帖：权益清单、入园打卡、回本进度、漫游地图与周末行程规划。">
+  <meta name="twitter:image" content="https://mrchen0913.github.io/guanzhong-roam/docs/screenshots/desktop-home.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "关中漫游册",
+    "url": "https://mrchen0913.github.io/guanzhong-roam/",
+    "description": "为 2027 版关中平原主题卡做的私人手帖：100 项签约权益清单、56 处免费开放地点与 57 处付费参考地点、入园打卡、回本进度、漫游地图、预约提醒与周末行程规划。",
+    "applicationCategory": "TravelApplication",
+    "operatingSystem": "Any",
+    "inLanguage": "zh-CN",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" }
+  }
+  </script>
   <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
   <script>
@@ -46,6 +72,9 @@
     <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
     <symbol id="i-home" viewBox="0 0 24 24"><path d="m4 11 8-7 8 7"/><path d="M6.5 9.5V20h11V9.5"/><path d="M10 20v-5.5h4V20"/></symbol>
     <symbol id="i-legend" viewBox="0 0 24 24"><path d="M7 6h13M7 12h13M7 18h9"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 4 2.45 4.96 5.48.8-3.97 3.86.94 5.46L12 16.5l-4.9 2.58.94-5.46L4.07 9.76l5.48-.8L12 4Z"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1"/></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 8V4h10v4"/><rect x="4" y="8" width="16" height="9" rx="2"/><path d="M7 14h10v6H7v-6Z"/><circle cx="17" cy="11" r=".6"/></symbol>
     <!-- 地图图钉地点类别图标（24 线描，颜色/线宽由 .map-pin-cat 控制） -->
     <symbol id="i-cat-wall" viewBox="0 0 24 24"><path d="M3 20V10h3V7h2v3h4V7h2v3h4V7h2v3h1v10H3Z"/><path d="M10 20v-3.5a2 2 0 0 1 4 0V20"/></symbol>
     <symbol id="i-cat-zoo" viewBox="0 0 24 24"><circle cx="7" cy="9" r="1.7"/><circle cx="10.8" cy="6.2" r="1.7"/><circle cx="15" cy="6.2" r="1.7"/><circle cx="18.4" cy="9.2" r="1.7"/><path d="M8.2 16c0-2.5 1.7-4.2 4.1-4.2s4.1 1.7 4.1 4.2c0 1.9-1.4 3.2-2.9 3.2-.7 0-1.1-.4-1.1-.4s-.4.4-1.1.4c-1.5 0-3.1-1.3-3.1-3.2Z"/></symbol>
@@ -103,6 +132,11 @@
       </nav>
 
       <div class="spine-foot">
+        <button class="spine-search" type="button" data-action="open-global-search" aria-label="全站搜索（Ctrl K）" title="全站搜索（Ctrl K）">
+          <svg aria-hidden="true"><use href="#i-search"></use></svg>
+          <span>全站搜索</span>
+          <kbd aria-hidden="true">Ctrl K</kbd>
+        </button>
         <div id="spine-status" class="spine-pass" aria-live="polite"></div>
         <p class="spine-local">
           <svg aria-hidden="true"><use href="#i-pin"></use></svg>
@@ -118,6 +152,9 @@
           <span class="brand-name">关中漫游册</span>
         </a>
         <span id="mobile-page-label" class="mobile-page-label">总览</span>
+        <button class="mobile-search-btn" type="button" data-action="open-global-search" aria-label="全站搜索" title="全站搜索">
+          <svg aria-hidden="true"><use href="#i-search"></use></svg>
+        </button>
       </header>
 
       <div id="app-banner" class="app-banner" role="status" hidden></div>
@@ -172,6 +209,11 @@
 
   <dialog id="sheet" class="sheet" aria-labelledby="sheet-title"></dialog>
   <dialog id="confirm" class="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-message"></dialog>
+  <div id="install-banner" class="install-banner" role="region" aria-label="安装应用" hidden>
+    <span class="install-banner-text">把「关中漫游册」装到主屏幕，离线也能翻开。</span>
+    <button class="btn btn--primary btn--sm" type="button" data-action="install-app">安装</button>
+    <button class="icon-btn install-banner-close" type="button" data-action="dismiss-install" aria-label="暂不安装">×</button>
+  </div>
   <div id="toast-region" class="toast-region" role="status" aria-live="polite" aria-atomic="false"></div>
 
   <script src="assets/data.js"></script>

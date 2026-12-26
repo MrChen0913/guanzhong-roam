@@ -35,6 +35,8 @@
   };
   var STORAGE_WARNING = '浏览器禁用了本地存储，本次记录只在当前页面有效，刷新后会丢失。请关闭无痕模式，或允许本站保存数据后再使用。';
   var MAP_STORAGE_KEY = 'guanzhong-roam-map-v1';
+  var FAVORITES_KEY = 'guanzhong-roam-favorites-v1';
+  var INSTALL_DISMISS_KEY = 'guanzhong-roam-install-dismissed-v1';
   var COORDS = window.ROAM_COORDS || {};
   var FILE_MAP_CONFIG = window.ROAM_MAP_CONFIG || null;
   var AMAP_LOAD_TIMEOUT = 12000;
@@ -47,6 +49,195 @@
   var esc = Core.escapeHTML;
   var money = Core.money;
   var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ————— 收藏「想去」：独立存储键，不改主状态 schemaVersion 1 —————
+  var favoriteIds = (function () {
+    try {
+      var raw = window.localStorage.getItem(FAVORITES_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(arr)) return [];
+      var seen = {};
+      return arr.map(Number).filter(function (id) {
+        if (!ATTR_BY_ID[id] || seen[id]) return false;
+        seen[id] = true;
+        return true;
+      });
+    } catch (e) {
+      return [];
+    }
+  })();
+
+  function saveFavorites() {
+    try {
+      window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(favoriteIds));
+    } catch (e) { /* 存储不可用时仅保留内存状态 */ }
+  }
+
+  function isFavorite(id) {
+    return favoriteIds.indexOf(Number(id)) !== -1;
+  }
+
+  function toggleFavorite(id) {
+    var n = Number(id);
+    if (!ATTR_BY_ID[n]) return false;
+    var idx = favoriteIds.indexOf(n);
+    if (idx === -1) favoriteIds.push(n);
+    else favoriteIds.splice(idx, 1);
+    saveFavorites();
+    return idx === -1;
+  }
+
+  // ————— 全局错误兜底 —————
+  function showGlobalError(message) {
+    var el = document.getElementById('global-error');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'global-error';
+      el.className = 'global-error';
+      el.setAttribute('role', 'alert');
+      el.innerHTML =
+        '<span class="global-error-text"></span>' +
+        '<button class="btn btn--ghost btn--sm" type="button" data-action="reload-page">刷新页面</button>' +
+        '<button class="icon-btn global-error-close" type="button" data-action="dismiss-global-error" aria-label="关闭错误提示" title="关闭">' + icon('close') + '</button>';
+      document.body.appendChild(el);
+    }
+    var textEl = el.querySelector('.global-error-text');
+    if (textEl) textEl.textContent = '手帖遇到问题：' + String(message || '请刷新页面重试。');
+    el.hidden = false;
+  }
+
+  function dismissGlobalError() {
+    var el = document.getElementById('global-error');
+    if (el) el.hidden = true;
+  }
+
+  function registerGlobalErrorHandlers() {
+    window.addEventListener('error', function (ev) {
+      if (!ev || !ev.message) return;
+      showGlobalError(ev.message);
+    });
+    window.addEventListener('unhandledrejection', function (ev) {
+      var reason = ev && ev.reason;
+      var msg = reason && (reason.message || String(reason));
+      showGlobalError(msg || '异步操作失败，请刷新重试。');
+    });
+  }
+
+  // ————— PWA 安装引导 —————
+  function installDismissed() {
+    try { return window.localStorage.getItem(INSTALL_DISMISS_KEY) === '1'; } catch (e) { return false; }
+  }
+
+  function syncInstallBanner() {
+    var el = document.getElementById('install-banner');
+    if (!el) return;
+    var show = !!(ui && ui.installPrompt) && !installDismissed();
+    el.hidden = !show;
+  }
+
+  function handleInstallClick() {
+    var promptEvt = ui && ui.installPrompt;
+    if (!promptEvt) return;
+    try {
+      var result = typeof promptEvt.prompt === 'function' ? promptEvt.prompt() : null;
+      if (promptEvt.userChoice && typeof promptEvt.userChoice.then === 'function') {
+        promptEvt.userChoice.then(function () {
+          ui.installPrompt = null;
+          syncInstallBanner();
+        }, function () {
+          ui.installPrompt = null;
+          syncInstallBanner();
+        });
+      } else {
+        ui.installPrompt = null;
+        syncInstallBanner();
+      }
+      if (result && typeof result.catch === 'function') result.catch(function () { /* ignore */ });
+    } catch (e) {
+      ui.installPrompt = null;
+      syncInstallBanner();
+    }
+  }
+
+  function dismissInstallBanner() {
+    try { window.localStorage.setItem(INSTALL_DISMISS_KEY, '1'); } catch (e) { /* ignore */ }
+    if (ui) ui.installPrompt = null;
+    syncInstallBanner();
+  }
+
+  // ————— 分享与复制 —————
+  function fallbackCopyText(text, okMsg) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      ta.style.top = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand && document.execCommand('copy'); } catch (e1) { ok = false; }
+      document.body.removeChild(ta);
+      toast(ok ? (okMsg || '已复制') : '复制失败，请手动复制链接', ok ? undefined : 'error');
+    } catch (e) {
+      toast('复制失败，请手动复制链接', 'error');
+    }
+  }
+
+  function copyTextToClipboard(text, okMsg) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        navigator.clipboard.writeText(text).then(function () {
+          toast(okMsg || '已复制');
+        }, function () {
+          fallbackCopyText(text, okMsg);
+        });
+        return;
+      } catch (e) { /* fall through */ }
+    }
+    fallbackCopyText(text, okMsg);
+  }
+
+  function attractionShareURL(id) {
+    var base = String(location.href || '').split('#')[0];
+    return base + '#/benefits?open=' + encodeURIComponent(String(id));
+  }
+
+  function shareAttraction(id) {
+    var a = ATTR_BY_ID[Number(id)];
+    if (!a) return;
+    var url = attractionShareURL(a.id);
+    var title = a.name + ' · 关中漫游册';
+    var text = a.name + '（' + a.city + ' · ' + a.area + '）' + (a.blurb ? ' — ' + a.blurb : '');
+    if (navigator.share && typeof navigator.share === 'function') {
+      try {
+        navigator.share({ title: title, text: text, url: url }).catch(function () { /* 用户取消或失败不打扰 */ });
+        return;
+      } catch (e) { /* fall through */ }
+    }
+    copyTextToClipboard(url, '链接已复制，发给朋友一起翻开');
+  }
+
+  function sharePlan(planId) {
+    var plan = findPlan(String(planId));
+    if (!plan) return;
+    var stops = (plan.stops || []).map(function (id) {
+      var a = ATTR_BY_ID[id];
+      return a ? (a.shortName || a.name) : '';
+    }).filter(Boolean).join(' → ');
+    var title = plan.title + ' · ' + plan.date;
+    var text = '【关中漫游册行程】' + plan.title + '\n日期：' + plan.date + ' ' + Core.weekdayCN(plan.date) +
+      (stops ? '\n站点：' + stops : '') + (plan.note ? '\n备注：' + plan.note : '') +
+      '\n来自：' + String(location.href || '').split('#')[0];
+    if (navigator.share && typeof navigator.share === 'function') {
+      try {
+        navigator.share({ title: title, text: text }).catch(function () { /* ignore */ });
+        return;
+      } catch (e) { /* fall through */ }
+    }
+    copyTextToClipboard(text, '行程文字已复制');
+  }
 
   function $(selector, root) {
     return (root || document).querySelector(selector);
@@ -350,6 +541,8 @@
     nearby: { locating: false, point: null, origin: '', notice: '', tried: false },
     timelineQuery: '',
     timelineType: 'all',
+    wantedOnly: false,
+    installPrompt: null,
     mapView: { mode: 'benefits', city: '全部', grade: '全部', category: '全部', benefit: 'all', status: 'all', bookable: 'all', month: 'all', query: '', planId: null, selectedId: null, activePinId: null, pickMode: null, locating: false, homeMenuOpen: false, legendOpen: false, filtersOpen: false, justVisitedId: null, focus: false }
   };
   var routeEnterTimer = null;
@@ -522,6 +715,30 @@
     return ROUTE_NAMES.indexOf(name) !== -1 ? name : 'home';
   }
 
+  function hashQuery() {
+    var raw = String(location.hash || '');
+    var qi = raw.indexOf('?');
+    if (qi === -1) return {};
+    var out = {};
+    raw.slice(qi + 1).split('&').forEach(function (pair) {
+      if (!pair) return;
+      var eq = pair.indexOf('=');
+      var key = eq === -1 ? pair : pair.slice(0, eq);
+      var val = eq === -1 ? '' : pair.slice(eq + 1);
+      try { out[decodeURIComponent(key)] = decodeURIComponent(val); } catch (e) { out[key] = val; }
+    });
+    return out;
+  }
+
+  // 深链：#/benefits?open=5 直接打开对应景点详情
+  function handleHashQuery() {
+    var q = hashQuery();
+    if (!q.open) return;
+    var id = Number(q.open);
+    if (!isFinite(id) || !ATTR_BY_ID[id]) return;
+    openAttraction(id);
+  }
+
   function updateNav() {
     $all('.nav-item[data-nav], .tab-item[data-nav]').forEach(function (btn) {
       var active = btn.getAttribute('data-nav') === ui.currentRoute;
@@ -576,6 +793,7 @@
     opts = opts || {};
     if (opts.city || opts.month) {
       ui.filters = defaultFilters();
+      ui.wantedOnly = false;
       ui.ledgerSort = { key: 'default', dir: 'asc' };
       if (opts.city) ui.filters.city = opts.city;
       if (opts.month) ui.filters.month = String(opts.month);
@@ -1575,7 +1793,9 @@
 
   function benefitFilteredSpots() {
     // 月份等全部条件统一由 RoamCore.filterAttractions 处理（参数 month 对应数据字段 bestMonths）。
-    return Core.filterAttractions(ALL_SPOTS, ui.filters, state.visits);
+    var list = Core.filterAttractions(ALL_SPOTS, ui.filters, state.visits);
+    if (ui.wantedOnly) list = list.filter(function (a) { return isFavorite(a.id); });
+    return list;
   }
 
   function renderBenefitResults() {
@@ -1669,6 +1889,7 @@
     var f = ui.filters;
     var s = ui.ledgerSort || { key: 'default', dir: 'asc' };
     if (String(f.query || '').trim() || f.city !== '全部' || f.grade !== '全部' || f.category !== '全部' || f.bookable !== 'all') return false;
+    if (quick !== 'wanted' && ui.wantedOnly) return false;
     if (quick === 'month') {
       var cm = currentMonth();
       return cm !== null && f.month === String(cm) && f.benefit === 'all' && f.status === 'all' && s.key === 'default';
@@ -1679,6 +1900,9 @@
     if (quick === 'value') {
       return f.month === 'all' && f.benefit === 'free' && f.status === 'unused' && s.key === 'value' && s.dir === 'desc';
     }
+    if (quick === 'wanted') {
+      return !!ui.wantedOnly && f.month === 'all' && f.benefit === 'all' && f.status === 'all' && s.key === 'default' && s.dir === 'asc';
+    }
     return false;
   }
 
@@ -1686,7 +1910,8 @@
     var defs = [
       { key: 'month', label: '本月可去', title: '只看本月适宜的地点' },
       { key: 'near', label: '离我最近', title: '设家后按距家直线距离由近到远' },
-      { key: 'value', label: '高价值未用', title: '还没用过的免费权益，按可省价值由高到低' }
+      { key: 'value', label: '高价值未用', title: '还没用过的免费权益，按可省价值由高到低' },
+      { key: 'wanted', label: '我的想去', title: '只看在详情里标记了「想去」的地点' }
     ];
     return '<div class="quick-chips" role="group" aria-label="快捷筛选">' +
       '<span class="quick-chips-label">快捷看</span>' +
@@ -1963,6 +2188,7 @@
             '</div>' +
             '<div class="plan-actions">' +
               '<button class="btn btn--ghost" type="button" data-action="edit-plan" data-plan-id="' + esc(plan.id) + '">' + icon('edit') + '编辑</button>' +
+              '<button class="btn btn--ghost" type="button" data-action="share-plan" data-plan-id="' + esc(plan.id) + '">' + icon('share') + '分享</button>' +
               '<button class="icon-btn icon-btn--danger" type="button" data-action="delete-plan" data-plan-id="' + esc(plan.id) + '" aria-label="删除行程「' + esc(plan.title) + '」" title="删除行程">' + icon('trash') + '</button>' +
             '</div>' +
           '</div>' +
@@ -2108,6 +2334,7 @@
           '</div>' +
           '<div class="page-head-aside">' +
             '<button class="btn btn--primary" type="button" data-action="new-plan">' + icon('plus') + '新建行程</button>' +
+            '<button class="btn btn--ghost" type="button" data-action="print-page">' + icon('print') + '打印行程</button>' +
           '</div>' +
         '</header>' +
         plansCalendarHTML(entries) +
@@ -2432,6 +2659,79 @@
     if (countEl) countEl.textContent = timelineCountText(allVisits, filtered);
   }
 
+  function statsVizHTML() {
+    var monthMap = {};
+    var cityMap = {};
+    state.visits.forEach(function (v) {
+      var a = ATTR_BY_ID[v.attractionId];
+      if (!a) return;
+      var mk = String(v.date || '').slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(mk)) monthMap[mk] = (monthMap[mk] || 0) + 1;
+      cityMap[a.city] = (cityMap[a.city] || 0) + 1;
+    });
+    var months = Object.keys(monthMap).sort().slice(-6);
+    var maxMonth = 0;
+    months.forEach(function (mk) { if (monthMap[mk] > maxMonth) maxMonth = monthMap[mk]; });
+    var monthBars = months.map(function (mk) {
+      var c = monthMap[mk];
+      var pct = maxMonth ? Math.max(8, Math.round(c / maxMonth * 100)) : 0;
+      return '<li class="viz-bar-row"><span class="viz-bar-label">' + esc(mk) + '</span><span class="viz-bar-track"><i style="width:' + pct + '%"></i></span><strong>' + c + '</strong></li>';
+    }).join('');
+    var cityRows = CITIES.map(function (c) {
+      return { name: c.name, count: cityMap[c.name] || 0 };
+    }).filter(function (r) { return r.count > 0; }).sort(function (a, b) {
+      return b.count - a.count || a.name.localeCompare(b.name);
+    });
+    var cityMax = 0;
+    cityRows.forEach(function (r) { if (r.count > cityMax) cityMax = r.count; });
+    var cityBars = cityRows.map(function (r) {
+      var pct = cityMax ? Math.max(8, Math.round(r.count / cityMax * 100)) : 0;
+      return '<li class="viz-bar-row"><span class="viz-bar-label">' + esc(r.name) + '</span><span class="viz-bar-track"><i style="width:' + pct + '%"></i></span><strong>' + r.count + '</strong></li>';
+    }).join('');
+    var empty = !state.visits.length;
+    return (
+      '<section class="paper-panel viz-panel" aria-labelledby="viz-title">' +
+        '<div class="section-head">' +
+          '<div><h2 class="section-title" id="viz-title">足迹一览</h2><p class="section-sub">按你记录的入园与到访统计；月度最近 6 个有记录的月份，城市覆盖 ' + cityRows.length + ' / ' + CITIES.length + ' 城。</p></div>' +
+          '<span class="section-note">共 ' + state.visits.length + ' 条</span>' +
+        '</div>' +
+        (empty
+          ? '<p class="viz-empty">还没有入园记录，记下第一笔后这里会出现月度柱状图与城市足迹。</p>'
+          : '<div class="viz-grid">' +
+              '<div class="viz-block"><h3 class="viz-title">月度到访</h3><ul class="viz-bars" id="viz-months">' + monthBars + '</ul></div>' +
+              '<div class="viz-block"><h3 class="viz-title">城市足迹</h3><ul class="viz-bars viz-bars--city" id="viz-cities">' + cityBars + '</ul></div>' +
+            '</div>') +
+      '</section>'
+    );
+  }
+
+  function wantedPanelHTML() {
+    var items = favoriteIds.map(function (id) { return ATTR_BY_ID[id]; }).filter(Boolean);
+    var listHTML;
+    if (!items.length) {
+      listHTML = '<p class="muted-line">还没有标记想去的地点。在任意景点详情里点「想去」，这里会替你收好。</p>';
+    } else {
+      listHTML = '<div class="wanted-list">' + items.map(function (a) {
+        return '<button class="wanted-item" type="button" data-action="open-attraction" data-id="' + a.id + '">' +
+          '<span class="wanted-item-main">' +
+            '<span class="wanted-item-name">' + esc(a.shortName || a.name) + '</span>' +
+            '<span class="wanted-item-meta">' + esc(a.city + ' · ' + a.area) + ' · ' + esc(ledgerTypeText(a)) + '</span>' +
+          '</span>' +
+          icon('arrow', 'wanted-item-go') +
+        '</button>';
+      }).join('') + '</div>';
+    }
+    return (
+      '<section class="paper-panel wanted-panel" aria-labelledby="wanted-title">' +
+        '<div class="section-head">' +
+          '<div><h2 class="section-title" id="wanted-title">想去清单</h2><p class="section-sub">在景点详情里点「想去」即可收藏，只保存在本机。</p></div>' +
+          '<span class="section-note" id="wanted-count">' + (items.length ? '共 ' + items.length + ' 处' : '暂无') + '</span>' +
+        '</div>' +
+        listHTML +
+      '</section>'
+    );
+  }
+
   function renderMe() {
     var today = Core.todayISO();
     var stats = Core.getStats(ATTRACTIONS, state.visits, state.cardPrice);
@@ -2543,6 +2843,8 @@
             '<div class="stat-cell"><span>待用免费价值</span><strong>¥' + money(stats.remainingFreeValue) + '</strong><small>还剩 ' + stats.freeRemainingUses + ' 次免费权益 · 足迹 ' + stats.visitedUnique + ' 处</small></div>' +
           '</div>' +
         '</section>' +
+        statsVizHTML() +
+        wantedPanelHTML() +
         '<div class="me-columns">' +
           '<section class="paper-panel timeline-panel" aria-labelledby="timeline-title">' +
             '<div class="section-head">' +
@@ -4520,6 +4822,72 @@
     return '</div></div>';
   }
 
+  function globalSearchResultsHTML(query) {
+    var q = String(query || '').trim();
+    if (!q) {
+      var suggestions = ['西安', '博物馆', '亲子', '免费开放', '华山'];
+      return '<div class="global-search-hint">' +
+        '<p>输入地点名称、城市、区县、类别、标签或行程名称；按 Ctrl / Cmd + K 可随时打开。</p>' +
+        '<p class="global-search-sugg">试试：' + suggestions.map(function (term) {
+          return '<button class="global-search-sugg-btn" type="button" data-action="global-search-fill" data-term="' + esc(term) + '">' + esc(term) + '</button>';
+        }).join('') + '</p>' +
+      '</div>';
+    }
+    var spots = Core.filterAttractions(ALL_SPOTS, { query: q }, state.visits).slice(0, 30);
+    var lower = q.toLowerCase();
+    var plans = state.plans.filter(function (p) {
+      return (String(p.title || '') + ' ' + String(p.note || '') + ' ' + String(p.date || '')).toLowerCase().indexOf(lower) !== -1;
+    }).slice(0, 10);
+    if (!spots.length && !plans.length) {
+      return '<div class="global-search-empty"><p>没有找到与「' + esc(q) + '」匹配的地点或行程。</p><p class="muted-line">可以换一个关键词，或去权益清单按城市、等级与类型筛选。</p></div>';
+    }
+    var html = '';
+    if (spots.length) {
+      html += '<section class="global-search-section" aria-label="地点结果">' +
+        '<h3 class="global-search-heading">地点 <small>' + spots.length + ' 条' + (spots.length === 30 ? ' · 仅显示前 30 条' : '') + '</small></h3>' +
+        '<div class="quick-log-list global-search-list">' + spots.map(function (a) { return quickLogItemHTML(a); }).join('') + '</div>' +
+      '</section>';
+    }
+    if (plans.length) {
+      html += '<section class="global-search-section" aria-label="行程结果">' +
+        '<h3 class="global-search-heading">行程 <small>' + plans.length + ' 条</small></h3>' +
+        '<div class="global-search-plans">' + plans.map(function (p) {
+          return '<button class="global-search-plan" type="button" data-action="go-plan" data-plan-id="' + esc(p.id) + '">' +
+            '<span class="global-search-plan-title">' + esc(p.title) + '</span>' +
+            '<span class="global-search-plan-meta">' + esc(p.date + ' ' + Core.weekdayCN(p.date)) + ' · ' + (p.stops ? p.stops.length : 0) + ' 站</span>' +
+          '</button>';
+        }).join('') + '</div>' +
+      '</section>';
+    }
+    return html;
+  }
+
+  function renderGlobalSearchSheet() {
+    var sheet = ui.sheet;
+    var q = sheet && typeof sheet.query === 'string' ? sheet.query : '';
+    return (
+      sheetHeadHTML('全站搜索', '搜索地点与行程', false) +
+        '<div class="global-search-bar">' +
+          '<div class="search-box search-box--sm">' +
+            icon('search') +
+            '<label class="visually-hidden" for="global-search-input">全站搜索</label>' +
+            '<input class="search-input" id="global-search-input" type="search" value="' + esc(q) + '" placeholder="搜地点、城市、类别、别名或行程" autocomplete="off" spellcheck="false">' +
+          '</div>' +
+        '</div>' +
+        '<div id="global-search-results" class="global-search-results" aria-live="polite">' + globalSearchResultsHTML(q) + '</div>' +
+      sheetFootHTML()
+    );
+  }
+
+  function openGlobalSearch() {
+    if (ui.sheet && ui.sheet.type === 'global-search') {
+      focusInSheet('#global-search-input');
+      return;
+    }
+    ui.sheet = { type: 'global-search', query: '' };
+    presentSheet({ focusSelector: '#global-search-input' });
+  }
+
   function focusInSheet(selector) {
     var dialog = $('#sheet');
     if (!dialog) return;
@@ -4539,6 +4907,7 @@
     var html;
     if (ui.sheet.type === 'detail') html = renderDetailSheet();
     else if (ui.sheet.type === 'quick-log') html = renderQuickLogSheet();
+    else if (ui.sheet.type === 'global-search') html = renderGlobalSearchSheet();
     else if (ui.sheet.type === 'plan-editor') html = renderPlanEditorSheet();
     else if (ui.sheet.type === 'route-adopt') html = renderRouteAdoptSheet();
     else html = '';
@@ -4873,12 +5242,15 @@
         : '<p class="detail-rule"><span>使用规则</span><strong>' + esc(a.rule) + '</strong></p>');
 
     var sealType = freeOpen ? 'freeopen' : (paidOpen ? 'paid' : (a.cardPrice > 0 ? 'discount' : 'free'));
+    var wanted = isFavorite(a.id);
     var introHTML =
       '<div class="detail-intro">' +
         '<p class="detail-blurb">' + esc(a.blurb || '') + '</p>' +
         '<span class="detail-kind-seal detail-kind-seal--' + sealType + '">' + esc(ledgerTypeText(a)) + '</span>' +
         '<div class="detail-tags">' + (a.tags || []).map(function (t) { return '<span class="detail-tag">' + esc(t) + '</span>'; }).join('') + '</div>' +
         '<button class="btn btn--ghost detail-map-btn" type="button" data-action="show-on-map" data-id="' + a.id + '">' + icon('map') + '在地图上看</button>' +
+        '<button class="btn btn--ghost detail-fav-btn' + (wanted ? ' is-wanted' : '') + '" type="button" data-action="toggle-favorite" data-id="' + a.id + '" aria-pressed="' + (wanted ? 'true' : 'false') + '" title="' + (wanted ? '已在想去清单' : '加入想去清单') + '">' + icon('star') + (wanted ? '已想去' : '想去') + '</button>' +
+        '<button class="btn btn--ghost detail-share-btn" type="button" data-action="share-attraction" data-id="' + a.id + '">' + icon('share') + '分享</button>' +
         (referenceOpen ? '<p class="detail-coord-note">' + icon('info') + '参考地点的坐标与开放信息来自公开资料整理，未逐一现场核验；出发前请以景区官方位置与公告为准。</p>' : '') +
       '</div>';
 
@@ -6160,6 +6532,7 @@
       var applyImport = function () {
         state = incoming;
         ui.filters = defaultFilters();
+        ui.wantedOnly = false;
         ui.highlightPlan = null;
         saveState();
         ui.importMessage = {
@@ -6237,6 +6610,7 @@
         state = Core.emptyState(META.cardPrice);
         state.referenceVersion = META.referenceVersion;
         ui.filters = defaultFilters();
+        ui.wantedOnly = false;
         ui.highlightPlan = null;
         ui.importMessage = null;
         saveState();
@@ -6498,10 +6872,59 @@
           focusAttractionOnMap(Number(actionEl.getAttribute('data-id')));
           break;
         case 'open-attraction':
-          openAttraction(actionEl.getAttribute('data-id'), (ui.sheet && ui.sheet.type === 'quick-log') ? { resetScroll: true } : undefined);
+          openAttraction(actionEl.getAttribute('data-id'), (ui.sheet && (ui.sheet.type === 'quick-log' || ui.sheet.type === 'global-search')) ? { resetScroll: true } : undefined);
           break;
         case 'open-quick-log':
           openQuickLog();
+          break;
+        case 'open-global-search':
+          openGlobalSearch();
+          break;
+        case 'global-search-fill': {
+          var gsTerm = actionEl.getAttribute('data-term') || '';
+          if (ui.sheet && ui.sheet.type === 'global-search') {
+            ui.sheet.query = gsTerm;
+            var gsInput = $('#global-search-input');
+            var gsBox = $('#global-search-results');
+            if (gsInput) {
+              gsInput.value = gsTerm;
+              try { gsInput.focus(); } catch (eGs) { /* ignore */ }
+            }
+            if (gsBox) gsBox.innerHTML = globalSearchResultsHTML(gsTerm);
+          }
+          break;
+        }
+        case 'toggle-favorite': {
+          var favId = Number(actionEl.getAttribute('data-id'));
+          if (!ATTR_BY_ID[favId]) break;
+          var favAdded = toggleFavorite(favId);
+          toast(favAdded ? '已加入想去清单' : '已从想去清单移除');
+          if (ui.currentRoute === 'me') render();
+          if (ui.sheet && ui.sheet.type === 'detail') {
+            renderSheet({ keepScroll: true, focusSelector: '.detail-fav-btn' });
+          }
+          break;
+        }
+        case 'share-attraction':
+          shareAttraction(actionEl.getAttribute('data-id'));
+          break;
+        case 'share-plan':
+          sharePlan(actionEl.getAttribute('data-plan-id'));
+          break;
+        case 'print-page':
+          try { window.print(); } catch (ePrint) { /* ignore */ }
+          break;
+        case 'install-app':
+          handleInstallClick();
+          break;
+        case 'dismiss-install':
+          dismissInstallBanner();
+          break;
+        case 'reload-page':
+          try { location.reload(); } catch (eReload) { /* ignore */ }
+          break;
+        case 'dismiss-global-error':
+          dismissGlobalError();
           break;
         case 'quick-log-nearby':
           startQuickLogNearby();
@@ -6523,6 +6946,7 @@
           break;
         case 'clear-filters':
           ui.filters = defaultFilters();
+          ui.wantedOnly = false;
           render();
           syncBenefitFilterChrome();
           (function () {
@@ -6541,9 +6965,14 @@
           break;
         case 'benefit-quick': {
           var quickKey = actionEl.getAttribute('data-quick');
-          if (quickKey !== 'month' && quickKey !== 'near' && quickKey !== 'value') break;
+          if (quickKey !== 'month' && quickKey !== 'near' && quickKey !== 'value' && quickKey !== 'wanted') break;
           if (benefitQuickActive(quickKey)) {
             ui.filters = defaultFilters();
+            ui.wantedOnly = false;
+            ui.ledgerSort = { key: 'default', dir: 'asc' };
+          } else if (quickKey === 'wanted') {
+            ui.filters = defaultFilters();
+            ui.wantedOnly = true;
             ui.ledgerSort = { key: 'default', dir: 'asc' };
           } else if (quickKey === 'near') {
             if (!Core.normalizePlacePoint(state.home)) {
@@ -6551,14 +6980,17 @@
               break;
             }
             ui.filters = defaultFilters();
+            ui.wantedOnly = false;
             ui.ledgerSort = { key: 'distance', dir: 'asc' };
           } else if (quickKey === 'month') {
             ui.filters = defaultFilters();
+            ui.wantedOnly = false;
             var quickMonth = currentMonth();
             if (quickMonth !== null) ui.filters.month = String(quickMonth);
             ui.ledgerSort = { key: 'default', dir: 'asc' };
           } else {
             ui.filters = defaultFilters();
+            ui.wantedOnly = false;
             ui.filters.benefit = 'free';
             ui.filters.status = 'unused';
             ui.ledgerSort = { key: 'value', dir: 'desc' };
@@ -6570,6 +7002,7 @@
         case 'benefit-month-toggle': {
           var cmNow = currentMonth();
           if (cmNow === null) break;
+          ui.wantedOnly = false;
           ui.filters.month = ui.filters.month === String(cmNow) ? 'all' : String(cmNow);
           syncBenefitFilterChrome();
           syncBenefitResults();
@@ -6580,6 +7013,7 @@
           var fieldDef = null;
           FILTER_FIELDS.forEach(function (fd) { if (fd.key === filterKey) fieldDef = fd; });
           if (!fieldDef) break;
+          ui.wantedOnly = false;
           ui.filters[fieldDef.key] = fieldDef.def;
           var fieldSelect = document.getElementById('filter-' + fieldDef.key);
           if (fieldSelect) fieldSelect.value = fieldDef.def;
@@ -6704,6 +7138,7 @@
       if (t.matches('[data-filter]')) {
         var key = t.getAttribute('data-filter');
         if (key === 'query') return;
+        ui.wantedOnly = false;
         ui.filters[key] = t.value;
         syncBenefitFilterChrome();
         syncBenefitResults();
@@ -6761,7 +7196,17 @@
       var t = e.target;
       if (!t || !t.matches) return;
 
+      if (t.id === 'global-search-input') {
+        if (ui.sheet && ui.sheet.type === 'global-search') {
+          ui.sheet.query = t.value;
+          var gsResults = $('#global-search-results');
+          if (gsResults) gsResults.innerHTML = globalSearchResultsHTML(t.value);
+        }
+        return;
+      }
+
       if (t.matches('[data-filter="query"]')) {
+        ui.wantedOnly = false;
         ui.filters.query = t.value;
         syncBenefitResults();
         return;
@@ -6896,6 +7341,13 @@
           }
         }
       }
+      if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (!(confirmDialog && confirmDialog.open)) {
+          e.preventDefault();
+          openGlobalSearch();
+          return;
+        }
+      }
       if (confirmDialog && confirmDialog.open) {
         if (e.key === 'Tab') trapTab(e, confirmDialog);
         return;
@@ -6927,6 +7379,17 @@
       }
     });
 
+    window.addEventListener('beforeinstallprompt', function (e) {
+      if (e && typeof e.preventDefault === 'function') e.preventDefault();
+      ui.installPrompt = e;
+      syncInstallBanner();
+    });
+    window.addEventListener('appinstalled', function () {
+      ui.installPrompt = null;
+      syncInstallBanner();
+      toast('已安装到主屏幕');
+    });
+
     if (sheetDialog) {
       sheetDialog.addEventListener('cancel', function (e) {
         e.preventDefault();
@@ -6953,6 +7416,7 @@
       ui.pendingRouteOpts = null;
       if (ui.sheet) closeSheet({ restoreFocus: false });
       applyRoute(name, pending || {});
+      handleHashQuery();
     });
   }
 
@@ -6982,7 +7446,11 @@
       },
       closeSheet: closeSheet,
       toast: toast,
-      exportData: exportData
+      exportData: exportData,
+      reportError: showGlobalError,
+      openGlobalSearch: openGlobalSearch,
+      toggleFavorite: toggleFavorite,
+      getFavorites: function () { return favoriteIds.slice(); }
     };
     try {
       Object.defineProperty(api, 'state', { get: function () { return state; }, enumerable: true });
@@ -7005,9 +7473,13 @@
     ui.sheetLastFocused = null;
     loadInitialState();
     ui.storageNotice = initNotice;
+    registerGlobalErrorHandlers();
     bindEvents();
     var initial = routeFromHash();
+    var rawHash = String(location.hash || '');
     var canonical = '#/' + initial;
+    var qi = rawHash.indexOf('?');
+    if (qi !== -1) canonical += rawHash.slice(qi);
     if (location.hash !== canonical) {
       try {
         history.replaceState(null, '', canonical);
@@ -7016,6 +7488,7 @@
       }
     }
     applyRoute(initial, {});
+    handleHashQuery();
     registerServiceWorker();
     exposeAPI();
   }

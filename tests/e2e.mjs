@@ -21,6 +21,21 @@ function check(name, cond, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
 }
 
+// Windows 上截图文件偶尔会被索引 / 杀毒短暂占用，写入失败时自动重试
+async function screenshotRetry(pg, opts, tries = 4) {
+  let lastErr;
+  for (let i = 0; i < tries; i += 1) {
+    try {
+      await pg.screenshot(opts);
+      return;
+    } catch (e) {
+      lastErr = e;
+      await pg.waitForTimeout(200);
+    }
+  }
+  throw lastErr;
+}
+
 // 与 spotHoursText 同规则：官方时段优先，其次高德原文，最后官方公告兜底
 function expectedHoursText(a) {
   if (!a || !a.openTime || !a.closeTime) {
@@ -468,7 +483,7 @@ const hideToasts = async (pg) => {
 const shot = async (name, opts = {}) => {
   const full = opts.fullPage !== false;
   if (full) await hideToasts(page);
-  await page.screenshot({ path: path.join(SHOTS, name), fullPage: full });
+  await screenshotRetry(page, { path: path.join(SHOTS, name), fullPage: full });
 };
 const noOverflow = async (label) => {
   const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
@@ -2128,7 +2143,7 @@ const confirmFolio = await page.evaluate(() => {
   };
 });
 check('确认框带 .confirm-inner--folio、印章为小圆角（≤4px）且默认聚焦取消按钮', confirmFolio.folio && confirmFolio.title === '删除这条入园记录？' && confirmFolio.markText === '删' && confirmFolio.markRadius <= 4 && confirmFolio.markW >= 32 && confirmFolio.markH >= 32 && confirmFolio.markDisplay === 'grid' && confirmFolio.cancelFocus && confirmFolio.topBorder >= 1, JSON.stringify(confirmFolio));
-await page.screenshot({ path: path.join(SHOTS, 'desktop-confirm.png'), fullPage: false });
+await screenshotRetry(page, { path: path.join(SHOTS, 'desktop-confirm.png'), fullPage: false });
 await page.mouse.click(12, 12);
 await page.waitForSelector('#confirm', { state: 'hidden' });
 await settle(100);
@@ -2281,7 +2296,7 @@ const urgentCount = await page.locator('.plan-card .res-badge--urgent').count();
 check('卡片提示预约状态（下周六：按当天日期倒推预约截止提醒）', urgentCount === (urgentExpected ? 1 : 0) && (await page.locator('.plan-card .res-badge').count()) === 3 && (urgentExpected ? cardText.includes('今天必须约') : (cardText.includes('来得及') && cardText.includes('最晚 ' + (await page.evaluate((d) => RoamCore.addDays(d, -1), nextSat)) + ' 预约'))), cardText.replace(/\n/g, ' | ').slice(0, 320));
 await noOverflow('桌面行程页（含行程）');
 await shot('desktop-trips.png');
-await page.waitForTimeout(3600); // 等高亮计时结束，方便后续截图
+await page.waitForFunction(() => document.querySelectorAll('.plan-card.is-highlight').length === 0, null, { timeout: 6000 });
 check('高亮 3.2 秒后自动移除', (await page.locator('.plan-card.is-highlight').count()) === 0);
 
 // —— 编辑行程：改到今天 → 预约已过 ——
@@ -2392,7 +2407,7 @@ check('采用后跳到行程页并高亮第一条新行程', (await page.evaluat
 check('路线备注中的脚本未执行、标题按文本显示', (await page.evaluate(() => window.__xss3)) === undefined && (await page.locator('.plan-title b').count()) === 0 && (await page.locator('.plan-title').allInnerTexts()).includes('运城两日 <b>慢游</b> · 第一天'));
 check('行程总数 4 条', (await page.evaluate(() => RoamApp.state.plans.length)) === 4);
 // 采用单日路线（默认名称）并取消弹层各一次
-await page.waitForTimeout(5200);
+await page.waitForFunction(() => !document.querySelector('#toast-region .toast') && document.querySelectorAll('.plan-card.is-highlight').length === 0, null, { timeout: 9000 });
 await page.locator('.route-card [data-action="adopt-route"][data-route-id="xian-changan-family"]').click();
 await page.waitForSelector('#sheet[open] #route-adopt-form');
 await page.locator('#route-adopt-form .sheet-actions [data-action="sheet-close"]').click();
@@ -2443,7 +2458,7 @@ check('我的行囊时间线含刚才的入园记录与转义备注；支持关�
 check('我的行囊含地图设置面板且来源为配置文件', (await page.locator('#me-map-settings').count()) === 1 && (await page.locator('#map-settings-status').getAttribute('data-source')) === 'file' && (await page.locator('#map-settings-status').innerText()).includes('已配置 · 来自本机配置文件'), await page.locator('#map-settings-status').innerText());
 check('地图设置两个输入均为密码框且不回显明文', (await page.locator('#map-key').getAttribute('type')) === 'password' && (await page.locator('#map-secret').getAttribute('type')) === 'password' && (await page.locator('#map-key').inputValue()) === '' && (await page.locator('#map-secret').inputValue()) === '' && (await page.locator('#map-key').getAttribute('autocomplete')) === 'off');
 check('已有凭据时输入框 placeholder 提示已保存', (await page.locator('#map-key').getAttribute('placeholder')).includes('已保存'), await page.locator('#map-key').getAttribute('placeholder'));
-await page.screenshot({ path: path.join(SHOTS, 'desktop-me-map-settings.png'), fullPage: false });
+await screenshotRetry(page, { path: path.join(SHOTS, 'desktop-me-map-settings.png'), fullPage: false });
 await page.locator('#map-settings-form button[type="submit"]').click();
 check('地图设置两项为空提交报错', (await page.locator('#map-settings-error').innerText()).includes('请同时填写 Key 与安全密钥'));
 await page.fill('#map-key', 'test-key');
@@ -2463,7 +2478,7 @@ const XSS_NICK = '<b>老张</b><i>x</i>&';
 await page.fill('#settings-nickname', XSS_NICK);
 await page.fill('#settings-activation', today);
 await page.fill('#settings-card-price', '238');
-await page.screenshot({ path: path.join(SHOTS, 'desktop-me-form.png'), fullPage: false });
+await screenshotRetry(page, { path: path.join(SHOTS, 'desktop-me-form.png'), fullPage: false });
 await page.locator('#settings-form button[type="submit"]').click();
 await page.waitForFunction(() => RoamApp.state.cardPrice === 238);
 await settle(150);
@@ -3335,7 +3350,7 @@ const mShot = async (name, fullPage = false) => {
   if (fullPage) await hideToasts(mp);
   else await mp.evaluate(() => { document.querySelectorAll('#toast-region .toast').forEach(t => { t.style.display = 'none'; }); window.scrollTo(0, 0); });
   await mp.waitForTimeout(90);
-  await mp.screenshot({ path: path.join(SHOTS, name), fullPage });
+  await screenshotRetry(mp, { path: path.join(SHOTS, name), fullPage });
 };
 const mNoOverflow = async (label) => {
   const m = await mp.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
@@ -3650,7 +3665,7 @@ check('移动端设家后二维表默认隐藏 50 km 以上三档、4 窄列可�
 await hideToasts(mp);
 await mp.evaluate(() => { document.querySelectorAll('.tabbar').forEach(t => { t.style.visibility = 'hidden'; }); window.scrollTo(0, 0); });
 await mp.waitForTimeout(100);
-await mp.screenshot({ path: path.join(SHOTS, 'mobile-benefits-matrix.png'), fullPage: true });
+await screenshotRetry(mp, { path: path.join(SHOTS, 'mobile-benefits-matrix.png'), fullPage: true });
 await mp.evaluate(() => { document.querySelectorAll('.tabbar').forEach(t => { t.style.visibility = ''; }); });
 await mp.evaluate(() => { RoamApp.state.home = null; RoamApp.refresh(); }); await mp.waitForTimeout(150);
 await mp.locator('[data-action="benefit-view"][data-view="list"]').click(); await mp.waitForTimeout(150);
@@ -4986,7 +5001,7 @@ const nFallbackCard = await np.evaluate(() => {
   return { card: true, sealText: seal ? seal.textContent.trim() : '', sealVisible: !!sr && sr.width > 0 && sr.height > 0, sw: card.scrollWidth, cw: card.clientWidth, left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, docSW: doc.scrollWidth, docCW: doc.clientWidth, bg: getComputedStyle(card).backgroundColor };
 });
 check('未配置回退为纸色图版 + 印章卡片且不横向溢出', nFallbackCard.card && nFallbackCard.sealText === '图' && nFallbackCard.sealVisible && nFallbackCard.sw <= nFallbackCard.cw + 1 && nFallbackCard.left >= 0 && nFallbackCard.right <= nFallbackCard.vw && nFallbackCard.docSW <= nFallbackCard.docCW + 1 && nFallbackCard.bg === 'rgb(251, 246, 234)', JSON.stringify(nFallbackCard));
-await np.screenshot({ path: path.join(SHOTS, 'desktop-map-fallback.png'), fullPage: false });
+await screenshotRetry(np, { path: path.join(SHOTS, 'desktop-map-fallback.png'), fullPage: false });
 await np.locator('#map-fallback [data-action="go-map-settings"]').click();
 await np.waitForFunction(() => location.hash === '#/me' && document.activeElement && document.activeElement.id === 'map-key');
 check('回退面板「去地图设置」到我的行囊并聚焦 Key 输入', (await np.evaluate(() => location.hash)) === '#/me' && (await np.evaluate(() => document.activeElement.id)) === 'map-key');
@@ -8378,6 +8393,200 @@ for (const sc of sMobileCases) {
   await smctx.close();
 }
 
+// ———————————————————————— 第十一轮：全站审计修复与新功能 ————————————————————————
+const r11ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
+await r11ctx.addInitScript(freezeNowScript);
+await r11ctx.addInitScript(() => {
+  window.__shareCalls = [];
+  try {
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: function (data) { window.__shareCalls.push(data); return Promise.resolve(); }
+    });
+  } catch (e) { /* ignore */ }
+});
+const r11p = await r11ctx.newPage();
+const r11Errors = [];
+r11p.on('console', m => { if (m.type() === 'error') r11Errors.push(`[console.error] ${m.text()}`); });
+r11p.on('pageerror', e => r11Errors.push(`[pageerror] ${e.message}`));
+r11p.on('requestfailed', r => r11Errors.push(`[requestfailed] ${r.url()} ${r.failure()?.errorText}`));
+const r11Settle = async (ms = 100) => r11p.waitForTimeout(ms);
+await r11p.goto(BASE, { waitUntil: 'networkidle' });
+await r11p.waitForSelector('.home-page');
+
+// 1. #/nearby 直接路由覆盖
+await r11p.evaluate(() => { location.hash = '#/nearby'; });
+await r11p.waitForSelector('.page--nearby');
+const r11Nearby = await r11p.evaluate(() => ({ hash: location.hash, title: document.querySelector('.page-title')?.textContent.trim() || '', kicker: document.querySelector('.page-kicker')?.textContent.trim() || '', panel: !!document.querySelector('.nearby-panel'), label: document.querySelector('#mobile-page-label')?.textContent.trim() || '' }));
+check('#/nearby 直接路由渲染附近好去处页', r11Nearby.hash === '#/nearby' && r11Nearby.title.includes('附近好去处') && r11Nearby.kicker === '第 05 册 · 附近' && r11Nearby.panel && r11Nearby.label === '附近', JSON.stringify(r11Nearby));
+
+// 2. 全站搜索（桌面入口 + Ctrl+K + 地点结果）
+await r11p.locator('.spine-search').click();
+await r11p.waitForSelector('#sheet[open] #global-search-input');
+const r11SearchOpen = await r11p.evaluate(() => ({ focused: document.activeElement && document.activeElement.id === 'global-search-input', title: document.querySelector('#sheet-title')?.textContent.trim() || '', sugg: document.querySelectorAll('.global-search-sugg-btn').length }));
+await r11p.fill('#global-search-input', '西安城墙'); await r11Settle(140);
+const r11SearchHit = await r11p.evaluate(() => ({ items: document.querySelectorAll('#global-search-results .quick-log-item').length, first: (document.querySelector('#global-search-results .quick-log-item')?.innerText || '').replace(/\s+/g, ' ').trim() }));
+await r11p.locator('#global-search-results .quick-log-item').first().click();
+await r11p.waitForFunction(() => document.querySelector('#sheet-title')?.textContent.trim() === '西安城墙');
+const r11SearchOpenDetail = await r11p.evaluate(() => ({ title: document.querySelector('#sheet-title')?.textContent.trim() || '', detail: !!document.querySelector('.detail-intro') }));
+await r11p.keyboard.press('Escape');
+await r11p.waitForSelector('#sheet', { state: 'hidden' });
+await r11p.keyboard.press('Control+k'); await r11Settle(150);
+const r11SearchShortcut = await r11p.evaluate(() => ({ open: !!document.querySelector('#sheet[open] #global-search-input'), focused: document.activeElement && document.activeElement.id === 'global-search-input' }));
+await r11p.keyboard.press('Escape');
+await r11p.waitForSelector('#sheet', { state: 'hidden' });
+check('全站搜索：桌面书脊入口打开、建议词可见、输入关键词命中并打开详情', r11SearchOpen.focused && r11SearchOpen.title === '搜索地点与行程' && r11SearchOpen.sugg >= 3 && r11SearchHit.items >= 1 && r11SearchHit.first.includes('西安城墙') && r11SearchOpenDetail.title === '西安城墙' && r11SearchOpenDetail.detail, JSON.stringify({ open: r11SearchOpen, hit: r11SearchHit, detail: r11SearchOpenDetail }));
+check('全站搜索：Ctrl+K 快捷键重新打开并聚焦搜索框', r11SearchShortcut.open && r11SearchShortcut.focused, JSON.stringify(r11SearchShortcut));
+
+// 3. 收藏「想去」：详情切换 / 本地存储 / 权益页筛选 / 行囊清单
+await r11p.evaluate(() => RoamApp.openAttraction(5));
+await r11p.waitForSelector('#sheet[open] .detail-fav-btn');
+const r11FavBefore = await r11p.evaluate(() => { const b = document.querySelector('.detail-fav-btn'); return { text: b.innerText.trim(), pressed: b.getAttribute('aria-pressed'), stored: localStorage.getItem('guanzhong-roam-favorites-v1') }; });
+await r11p.locator('.detail-fav-btn').click(); await r11Settle(120);
+const r11FavAfter = await r11p.evaluate(() => { const b = document.querySelector('.detail-fav-btn'); return { text: b.innerText.trim(), pressed: b.getAttribute('aria-pressed'), stored: JSON.parse(localStorage.getItem('guanzhong-roam-favorites-v1') || '[]'), focused: document.activeElement === b }; });
+check('收藏想去：详情按钮切换为已想去，写入独立存储键并保持焦点', r11FavBefore.text === '想去' && r11FavBefore.pressed === 'false' && !r11FavBefore.stored && r11FavAfter.text === '已想去' && r11FavAfter.pressed === 'true' && JSON.stringify(r11FavAfter.stored) === '[5]' && r11FavAfter.focused, JSON.stringify({ before: r11FavBefore, after: r11FavAfter }));
+
+// 4. 分享：Web Share 参数与深链地址
+const r11Share = await r11p.evaluate(() => new Promise((resolve) => {
+  const btn = document.querySelector('.detail-share-btn');
+  if (btn) btn.click();
+  setTimeout(() => {
+    const calls = window.__shareCalls || [];
+    resolve({ btn: !!btn, calls: calls.length, url: calls[0] && calls[0].url, title: calls[0] && calls[0].title });
+  }, 80);
+}));
+check('分享景点：调用 Web Share 且链接包含 #/benefits?open=5 深链', r11Share.btn && r11Share.calls === 1 && String(r11Share.url).includes('#/benefits?open=5') && String(r11Share.title).includes('西安秦岭野生动物园'), JSON.stringify(r11Share));
+await r11p.keyboard.press('Escape');
+await r11p.waitForSelector('#sheet', { state: 'hidden' });
+const r11deep = await r11ctx.newPage();
+const r11DeepErrors = [];
+r11deep.on('pageerror', e => r11DeepErrors.push(e.message));
+await r11deep.goto(BASE + '#/benefits?open=5', { waitUntil: 'networkidle' });
+await r11deep.waitForSelector('#sheet[open] .detail-intro');
+const r11Deep = await r11deep.evaluate(() => ({ hash: location.hash, route: RoamApp.route, title: document.querySelector('#sheet-title')?.textContent.trim() || '' }));
+check('深链 #/benefits?open=5 直接打开景点详情并保留查询参数', r11Deep.hash === '#/benefits?open=5' && r11Deep.route === 'benefits' && r11Deep.title === '西安秦岭野生动物园' && r11DeepErrors.length === 0, JSON.stringify(r11Deep));
+await r11deep.close();
+
+await r11p.evaluate(() => RoamApp.setRoute('benefits'));
+await r11p.waitForSelector('.ledger-row');
+const r11WantedChip = await r11p.evaluate(() => { const chip = document.querySelector('.quick-chip[data-quick="wanted"]'); return { exists: !!chip, text: chip ? chip.textContent.trim() : '', pressed: chip ? chip.getAttribute('aria-pressed') : '' }; });
+await r11p.locator('.quick-chip[data-quick="wanted"]').click();
+await r11p.waitForFunction(() => document.querySelectorAll('.ledger-row').length === 1);
+const r11WantedFilter = await r11p.evaluate(() => ({ rows: [...document.querySelectorAll('.ledger-row')].map(r => r.getAttribute('data-id')), pressed: document.querySelector('.quick-chip[data-quick="wanted"]')?.getAttribute('aria-pressed'), count: document.querySelector('#benefit-results .filter-bar')?.getAttribute('data-result-count') }));
+await r11p.locator('.quick-chip[data-quick="wanted"]').click();
+await r11p.waitForFunction(() => document.querySelectorAll('.ledger-row').length === 213);
+const r11WantedOff = await r11p.evaluate(() => ({ rows: document.querySelectorAll('.ledger-row').length, pressed: document.querySelector('.quick-chip[data-quick="wanted"]')?.getAttribute('aria-pressed') }));
+check('权益页快捷筛选「我的想去」只显示收藏地点，再次点击恢复 213 项', r11WantedChip.exists && r11WantedChip.text === '我的想去' && r11WantedChip.pressed === 'false' && JSON.stringify(r11WantedFilter.rows) === '["5"]' && r11WantedFilter.pressed === 'true' && r11WantedFilter.count === '1' && r11WantedOff.rows === 213 && r11WantedOff.pressed === 'false', JSON.stringify({ chip: r11WantedChip, filter: r11WantedFilter, off: r11WantedOff }));
+await r11p.evaluate(() => RoamApp.setRoute('me'));
+await r11p.waitForSelector('#wanted-title');
+const r11WantedPanel = await r11p.evaluate(() => ({ count: document.querySelector('#wanted-count')?.textContent.trim() || '', items: document.querySelectorAll('.wanted-item').length, name: (document.querySelector('.wanted-item-name')?.textContent || '').trim() }));
+check('我的行囊显示想去清单与收藏地点', r11WantedPanel.items === 1 && r11WantedPanel.name === '秦岭野生动物园' && r11WantedPanel.count === '共 1 处', JSON.stringify(r11WantedPanel));
+
+// 5. 种子数据：足迹可视化 + 行程搜索
+await r11p.evaluate(() => {
+  localStorage.setItem('guanzhong-roam-v1', JSON.stringify({
+    catalogVersion: '2027.3', referenceVersion: '2027.4',
+    activationDate: null, nickname: '', cardPrice: 200,
+    visits: [
+      { id: 'r11-v1', attractionId: 5, date: '2026-11-20', note: '' },
+      { id: 'r11-v2', attractionId: 1, date: '2026-12-01', note: '' },
+      { id: 'r11-v3', attractionId: 3, date: '2026-12-02', note: '' }
+    ],
+    plans: [{ id: 'r11-p1', title: '冬日内测行程', date: '2026-12-26', note: '', stops: [5, 3], createdAt: '' }],
+    home: null, myLocation: null
+  }));
+});
+await r11p.reload({ waitUntil: 'networkidle' });
+await r11p.waitForSelector('#viz-title');
+const r11Viz = await r11p.evaluate(() => ({
+  vizTitle: document.querySelector('#viz-title')?.textContent.trim() || '',
+  months: [...document.querySelectorAll('#viz-months .viz-bar-row .viz-bar-label')].map(el => el.textContent.trim()),
+  cities: [...document.querySelectorAll('#viz-cities .viz-bar-row .viz-bar-label')].map(el => el.textContent.trim()),
+  cityCounts: [...document.querySelectorAll('#viz-cities .viz-bar-row strong')].map(el => el.textContent.trim()),
+  cityPct: [...document.querySelectorAll('#viz-cities .viz-bar-row .viz-bar-track i')].map(el => el.style.width)
+}));
+check('我的行囊足迹可视化：最近 2 个月柱状图与 2 城足迹分布', r11Viz.vizTitle === '足迹一览' && JSON.stringify(r11Viz.months) === JSON.stringify(['2026-11', '2026-12']) && JSON.stringify(r11Viz.cities.slice().sort()) === JSON.stringify(['十堰', '西安']) && r11Viz.cityCounts.length === 2 && r11Viz.cityPct.length === 2, JSON.stringify(r11Viz));
+await r11p.locator('.spine-search').click();
+await r11p.waitForSelector('#sheet[open] #global-search-input');
+await r11p.fill('#global-search-input', '冬日内测'); await r11Settle(140);
+const r11PlanHit = await r11p.evaluate(() => ({ plans: document.querySelectorAll('#global-search-results .global-search-plan').length, text: (document.querySelector('#global-search-results .global-search-plan')?.innerText || '').replace(/\s+/g, ' ').trim() }));
+await r11p.locator('#global-search-results .global-search-plan').first().click();
+await r11p.waitForFunction(() => location.hash === '#/trips');
+await r11Settle(140);
+const r11PlanNav = await r11p.evaluate(() => ({ hash: location.hash, highlight: document.querySelectorAll('.plan-card.is-highlight').length, title: document.querySelector('.plan-card.is-highlight .plan-title')?.textContent.trim() || '' }));
+check('全站搜索命中行程并跳转到行程页高亮', r11PlanHit.plans === 1 && r11PlanHit.text.includes('冬日内测行程') && r11PlanNav.hash === '#/trips' && r11PlanNav.highlight === 1 && r11PlanNav.title === '冬日内测行程', JSON.stringify({ hit: r11PlanHit, nav: r11PlanNav }));
+
+// 6. 打印行程
+const r11PrintBtn = await r11p.evaluate(() => {
+  const b = document.querySelector('[data-action="print-page"]');
+  window.__printCalls = 0;
+  const orig = window.print;
+  window.print = function () { window.__printCalls += 1; };
+  if (b) b.click();
+  window.print = orig;
+  return { exists: !!b, text: b ? b.innerText.trim() : '', h: b ? Math.round(b.getBoundingClientRect().height) : 0, calls: window.__printCalls };
+});
+await r11p.emulateMedia({ media: 'print' });
+const r11Print = await r11p.evaluate(() => ({ spine: getComputedStyle(document.querySelector('.spine')).display, aside: getComputedStyle(document.querySelector('.page-head-aside')).display, routes: getComputedStyle(document.querySelector('.routes-section')).display, card: document.querySelector('.plan-card') ? getComputedStyle(document.querySelector('.plan-card')).display : 'none' }));
+await r11p.emulateMedia({ media: 'screen' });
+await r11Settle(80);
+const r11PrintBack = await r11p.evaluate(() => ({ spine: getComputedStyle(document.querySelector('.spine')).display, aside: getComputedStyle(document.querySelector('.page-head-aside')).display }));
+check('打印行程：按钮存在且调用 window.print；打印媒体下隐藏导航与路线、保留行程卡片', r11PrintBtn.exists && r11PrintBtn.text.includes('打印行程') && r11PrintBtn.h >= 44 && r11PrintBtn.calls === 1 && r11Print.spine === 'none' && r11Print.aside === 'none' && r11Print.routes === 'none' && r11Print.card !== 'none' && r11PrintBack.spine !== 'none' && r11PrintBack.aside !== 'none', JSON.stringify({ btn: r11PrintBtn, print: r11Print, back: r11PrintBack }));
+
+// 7. 全局错误兜底
+const r11Err = await r11p.evaluate(() => {
+  RoamApp.reportError('测试错误 <b>x</b>');
+  const el = document.getElementById('global-error');
+  const first = { exists: !!el, hidden: el ? el.hidden : true, role: el ? el.getAttribute('role') : '', text: el ? el.textContent : '', bTags: el ? el.querySelectorAll('b').length : 0 };
+  const btn = el ? el.querySelector('[data-action="dismiss-global-error"]') : null;
+  if (btn) btn.click();
+  const after = { hidden: el ? el.hidden : true };
+  window.dispatchEvent(new ErrorEvent('error', { message: '监听错误' }));
+  const second = { hidden: el ? el.hidden : true, text: el ? el.textContent : '' };
+  if (btn) btn.click();
+  return { first, after, second };
+});
+check('全局错误兜底：错误条以文本显示消息、可关闭；window error 事件同样触发', r11Err.first.exists && !r11Err.first.hidden && r11Err.first.role === 'alert' && r11Err.first.text.includes('测试错误 <b>x</b>') && r11Err.first.bTags === 0 && r11Err.after.hidden && !r11Err.second.hidden && r11Err.second.text.includes('监听错误'), JSON.stringify(r11Err));
+
+// 8. PWA 安装引导
+const r11Install = await r11p.evaluate(() => new Promise((resolve) => {
+  let prompted = 0;
+  const ev = new Event('beforeinstallprompt');
+  ev.prompt = function () { prompted += 1; };
+  ev.userChoice = Promise.resolve({ outcome: 'accepted' });
+  window.dispatchEvent(ev);
+  const banner = document.getElementById('install-banner');
+  const shown = banner && !banner.hidden;
+  const installBtn = banner ? banner.querySelector('[data-action="install-app"]') : null;
+  if (installBtn) installBtn.click();
+  setTimeout(() => {
+    const hiddenAfterInstall = banner ? banner.hidden : true;
+    const ev2 = new Event('beforeinstallprompt');
+    ev2.prompt = function () {};
+    ev2.userChoice = Promise.resolve({ outcome: 'dismissed' });
+    window.dispatchEvent(ev2);
+    const shown2 = banner && !banner.hidden;
+    const dismissBtn = banner ? banner.querySelector('[data-action="dismiss-install"]') : null;
+    if (dismissBtn) dismissBtn.click();
+    resolve({ shown: !!shown, prompted, hiddenAfterInstall, shown2: !!shown2, dismissed: banner ? banner.hidden : true, flag: localStorage.getItem('guanzhong-roam-install-dismissed-v1') });
+  }, 40);
+}));
+check('PWA 安装引导：beforeinstallprompt 显示安装条，点击安装调用 prompt 并收起；关闭后记住不再显示', r11Install.shown && r11Install.prompted === 1 && r11Install.hiddenAfterInstall && r11Install.shown2 && r11Install.dismissed && r11Install.flag === '1', JSON.stringify(r11Install));
+
+// 9. 暗色模式
+await r11p.emulateMedia({ colorScheme: 'dark' });
+await r11Settle(360);
+const r11Dark = await r11p.evaluate(() => {
+  const cs = getComputedStyle(document.documentElement);
+  return { paper: cs.getPropertyValue('--paper').trim(), ink: cs.getPropertyValue('--ink').trim(), bodyBg: getComputedStyle(document.body).backgroundColor, ghostColor: getComputedStyle(document.querySelector('.btn--ghost')).color };
+});
+await r11p.emulateMedia({ colorScheme: 'light' });
+await r11Settle(360);
+const r11Light = await r11p.evaluate(() => ({ paper: getComputedStyle(document.documentElement).getPropertyValue('--paper').trim() }));
+check('暗色模式：prefers-color-scheme: dark 下切换纸色 / 墨色变量与按钮文字对比', r11Dark.paper === '#121B18' && r11Dark.ink === '#ECE6D8' && r11Dark.bodyBg === 'rgb(18, 27, 24)' && r11Dark.ghostColor === 'rgb(236, 230, 216)' && r11Light.paper === '#F4ECDC', JSON.stringify({ dark: r11Dark, light: r11Light }));
+check('第十一轮流程无 console.error / pageerror / requestfailed', r11Errors.length === 0, r11Errors.join(' || '));
+await r11ctx.close();
+
 // ———————————————————————— file:// 直接打开 ————————————————————————
 const fctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 const fp = await fctx.newPage();
@@ -8411,7 +8620,7 @@ await fp.waitForSelector('#sheet', { state: 'hidden' });
 await fp.reload({ waitUntil: 'load' });
 await fp.waitForSelector('.ledger-row');
 check('file:// 下入园记录刷新后保留', (await fp.evaluate(() => RoamApp.state.visits.length)) === 1);
-await fp.screenshot({ path: path.join(SHOTS, 'file-home.png') });
+await screenshotRetry(fp, { path: path.join(SHOTS, 'file-home.png') });
 await fctx.close();
 
 await browser.close();
